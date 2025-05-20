@@ -1,0 +1,21 @@
+{
+  "name": "management_rest_prototype",
+  "scripts": {
+    "dev": "bun run --hot src/index.ts",
+    "check:format": "bunx biome format",
+    "check:lint": "bunx biome lint",
+    "reformat": "bunx biome format --write",
+    "lint": "bunx biome lint --fix",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "hono": "^4.7.10"
+  },
+  "peerDependencies": {
+    "typescript": "~5.8.3"
+  },
+   "devDependencies": {
+    "@biomejs/biome": "1.9.4",
+    "@types/bun": "latest"
+  }
+}

@@ -1,2 +1,11 @@
-# management_rest_prototype
-For playing around with a prototype V2 management rest backend in TypeScript
+To install dependencies:
+```sh
+bun install
+```
+
+To run:
+```sh
+bun run dev
+```
+
+open http://localhost:3000
