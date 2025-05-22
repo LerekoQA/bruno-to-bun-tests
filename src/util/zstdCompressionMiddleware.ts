@@ -51,7 +51,6 @@ export function createZstdCompressionMiddleware({
     const outputBuffer = skipCompression ? inputBuffer : await Bun.zstdCompress(inputBuffer, { level: level });
     if (skipCompression && verbose) {
       console.debug(`Buffer length ${inputBuffer.byteLength} is less than ${minLength}, skipping compression`);
-      console.log(c.res.status, c.res.statusText, contentType);
     }
 
     // We still have to construct a new Response regardless of compression because we've already consumed the stream at this point
