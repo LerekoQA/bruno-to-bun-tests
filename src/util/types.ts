@@ -18,3 +18,6 @@ export const zQueryBool = z.preprocess(val => {
   }
   return val;
 }, z.boolean());
+
+// Our ID types are positive integers
+export const zQueryId = z.coerce.number().positive().int();
