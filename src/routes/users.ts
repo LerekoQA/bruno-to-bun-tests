@@ -4,12 +4,18 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db";
 import { orgs, userOrgRoles, users } from "../db/schema";
-import { ROOT_ORG_ID, canAccessOrg } from "../util/guards.ts";
-import { zQueryBool, zQueryId } from "../util/types.ts";
+import { checkPermissions } from "../middleware/checkPermissions";
+import type { ValidatedVariables } from "../middleware/decodeUser";
+import { ROOT_ORG_ID, canAccessOrg } from "../middleware/orgAccess";
+import { Permissions, Resource } from "../models/user/user.role";
+import { logger as baseLogger } from "../util/logger";
+import { zQueryBool, zQueryId } from "../util/zodHelpers";
+
+const logger = baseLogger.child({ label: "USER-ROUTER" });
 
 const verboseQuery = z.object({ verbose: zQueryBool.optional() });
 
-const usersRouter = new Hono();
+const usersRouter = new Hono<{ Variables: ValidatedVariables }>();
 
 const listValidator = z.object({
   orgId: zQueryId,
@@ -17,11 +23,9 @@ const listValidator = z.object({
   includeDisabled: zQueryBool.optional(),
 });
 
-const orgClaims = [3, 1069];
-
-usersRouter.get("/", zValidator("query", listValidator), async c => {
+usersRouter.get("/", zValidator("query", listValidator), checkPermissions([Resource.User, Permissions.Read]), async c => {
   const { orgId, includeSubOrgs, includeDisabled } = c.req.valid("query");
-  const orgAccess = await canAccessOrg(orgId, orgClaims);
+  const orgAccess = await canAccessOrg(orgId, c.var.user.entryOrgId);
   if (!orgAccess) {
     return c.json({ message: "Forbidden" }, 403);
   }
@@ -56,7 +60,7 @@ usersRouter.get("/", zValidator("query", listValidator), async c => {
     .orderBy(users.id);
 
   const result = await baseQuery;
-  console.debug(`Found ${result.length} users`);
+  logger.debug(`Found ${result.length} users`);
   return c.json(result);
 });
 

@@ -1,5 +1,4 @@
 import { sql } from "drizzle-orm";
-import { relations } from "drizzle-orm";
 import { boolean, integer, jsonb, pgTable, serial, smallint, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 
 export const users = pgTable("deepalert_user", {
@@ -76,21 +75,3 @@ export const userOrgRoles = pgTable(
     userOrgRoleUnique: uniqueIndex("user_org_role_uc").on(table.userId, table.orgId, table.roleId),
   }),
 );
-
-export const usersRelations = relations(users, ({ many }) => ({
-  userOrgRoles: many(userOrgRoles),
-}));
-
-export const orgsRelations = relations(orgs, ({ many }) => ({
-  userOrgRoles: many(userOrgRoles),
-}));
-
-export const rolesRelations = relations(roles, ({ many }) => ({
-  userOrgRoles: many(userOrgRoles),
-}));
-
-export const userOrgRolesRelations = relations(userOrgRoles, ({ one }) => ({
-  user: one(users, { fields: [userOrgRoles.userId], references: [users.id] }),
-  org: one(orgs, { fields: [userOrgRoles.orgId], references: [orgs.id] }),
-  role: one(roles, { fields: [userOrgRoles.roleId], references: [roles.id] }),
-}));

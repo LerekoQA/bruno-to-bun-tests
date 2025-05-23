@@ -1,27 +1,33 @@
 import type { MiddlewareHandler } from "hono";
+import { logger as baseLogger } from "../util/logger";
 
 type ZstdCompressionOptions = {
   level?: number;
-  minLength?: number;
+  threshold?: number;
   contentTypeFilter?: RegExp;
   verbose?: boolean;
 };
 
 // Default type filter supports common text-based formats
 const DEFAULT_CONTENT_FILTER = /^(application\/json|application\/xml|text\/\S+)(;.*)?$/;
+const logger = baseLogger.child({ label: "ZSTD-COMPRESS" });
 
-export function createZstdCompressionMiddleware({
+export function createZstdMiddleware({
   level = 3,
-  minLength = 1024,
+  threshold = 1024,
   contentTypeFilter = new RegExp(DEFAULT_CONTENT_FILTER),
   verbose = false,
 }: ZstdCompressionOptions = {}): MiddlewareHandler {
   return async function zstdCompressionMiddleware(c, next) {
+    // Early exit if the client does not accept zstd
+    if (!c.req.header("Accept-Encoding")?.includes("zstd")) {
+      return next();
+    }
+
     await next();
 
-    // Early exit if the client does not accept zstd or there's no body to compress, or if the response is not successful
-    const acceptsEncoding = c.req.header("Accept-Encoding")?.includes("zstd");
-    if (!acceptsEncoding || !c.res.body || c.res.status > 201) {
+    // Early exit if there is no body or the response is not successful
+    if (!c.res.body || c.res.status > 201) {
       return;
     }
 
@@ -29,16 +35,16 @@ export function createZstdCompressionMiddleware({
     const contentType = c.res.headers.get("Content-Type");
     if (contentTypeFilter && (!contentType || !contentTypeFilter.test(contentType))) {
       if (verbose) {
-        console.debug(`Content-Type ${contentType} is not in the filtered content types, skipping compression`);
+        logger.debug(`Content-Type ${contentType} is not in the filtered content types, skipping compression`);
       }
       return;
     }
 
     // Early exit if content length header is specified and is less than minLength
     const contentLength = c.res.headers.get("Content-Length");
-    if (contentLength && +contentLength < minLength) {
+    if (contentLength && +contentLength < threshold) {
       if (verbose) {
-        console.debug(`Content-Length header ${contentLength} is less than ${minLength}, skipping compression`);
+        logger.debug(`Content-Length header ${contentLength} is less than ${threshold}, skipping compression`);
       }
       return;
     }
@@ -47,10 +53,10 @@ export function createZstdCompressionMiddleware({
     const inputBuffer = await Bun.readableStreamToArrayBuffer(c.res.body);
 
     // Skip compression if the input buffer is less than minLength
-    const skipCompression = inputBuffer.byteLength < minLength;
+    const skipCompression = inputBuffer.byteLength < threshold;
     const outputBuffer = skipCompression ? inputBuffer : await Bun.zstdCompress(inputBuffer, { level: level });
     if (skipCompression && verbose) {
-      console.debug(`Buffer length ${inputBuffer.byteLength} is less than ${minLength}, skipping compression`);
+      logger.debug(`Buffer length ${inputBuffer.byteLength} is less than ${threshold}, skipping compression`);
     }
 
     // We still have to construct a new Response regardless of compression because we've already consumed the stream at this point
@@ -68,7 +74,7 @@ export function createZstdCompressionMiddleware({
     const dt = performance.now() - tStart;
     if (verbose && !skipCompression) {
       const compressionPercent = (100.0 * outputBuffer.byteLength) / inputBuffer.byteLength;
-      console.debug(
+      logger.debug(
         `Compressed ${contentType} response from ${inputBuffer.byteLength} bytes to ${outputBuffer.byteLength} bytes (${compressionPercent.toFixed(2)}%) using zstd-${level} in ${dt.toFixed(1)}ms`,
       );
     }

@@ -1,0 +1,33 @@
+import { createMiddleware } from "hono/factory";
+import type { JwtVariables } from "hono/jwt";
+import { jwt } from "hono/jwt";
+import { JwtDataSchema, type UserClaimsModel, type UserModel } from "../models/user/user.model";
+import { convertCase } from "../util/cases";
+
+export type ValidatedVariables = JwtVariables & {
+  user: UserModel;
+  claims: UserClaimsModel;
+  tokenType: string;
+};
+
+const jwtMiddleware = jwt({ secret: process.env.DA_JWT_SECRET_KEY });
+
+export const decodeUser = createMiddleware<{ Variables: ValidatedVariables }>(async (c, next) => {
+  try {
+    // Use the JWT middleware to verify the token
+    await jwtMiddleware(c, async () => {
+      // JWT middleware will set the "jwtPayload" variable
+      const payload = c.get("jwtPayload");
+      const modifiedPayload = convertCase(payload);
+      const validatedPayload = JwtDataSchema.parse(modifiedPayload);
+      c.set("user", validatedPayload.identity);
+      c.set("claims", validatedPayload.userClaims);
+      c.set("tokenType", validatedPayload.type);
+    });
+
+    await next();
+  } catch (error) {
+    console.error("JWT verification failed:", error);
+    return c.json({ error: "Invalid or expired token" }, 401);
+  }
+});
