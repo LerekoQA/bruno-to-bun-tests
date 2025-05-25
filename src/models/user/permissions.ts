@@ -1,3 +1,6 @@
+import { z } from "zod/v4";
+import { logger } from "../../util/logger";
+import defaultPermissions from "./default-permissions.json";
 import { UserRole } from "./user.role";
 
 export enum Permissions {
@@ -13,128 +16,23 @@ export enum Resource {
   Site = "site",
 }
 
-type ResourcePermissions = {
-  [key in Resource]: Permissions[];
-};
-type PermissionsMap = {
-  [key in UserRole]: ResourcePermissions;
-};
+// Some schemas for validating the permissions map
+const permissionSchema = z.enum(Permissions);
+const resourcePermissionsSchema = z.record(z.enum(Resource), permissionSchema.or(z.array(permissionSchema)).optional());
+const permissionsMapSchema = z.record(z.enum(UserRole), resourcePermissionsSchema.optional());
+export type PermissionsMap = z.infer<typeof permissionsMapSchema>;
 
-// Placeholder RBAC map
-export const PermissionsMap: PermissionsMap = {
-  [UserRole.UserAdmin]: {
-    [Resource.User]: [Permissions.All],
-    [Resource.Org]: [Permissions.Read],
-    [Resource.Site]: [Permissions.Read],
-  },
-  [UserRole.OrgAdmin]: {
-    [Resource.User]: [Permissions.Read, Permissions.Write],
-    [Resource.Org]: [Permissions.All],
-    [Resource.Site]: [Permissions.Read],
-  },
-  [UserRole.SiteAdmin]: {
-    [Resource.User]: [Permissions.Read, Permissions.Write],
-    [Resource.Org]: [Permissions.Read],
-    [Resource.Site]: [Permissions.All],
-  },
-  [UserRole.SysAdmin]: {
-    [Resource.User]: [Permissions.All],
-    [Resource.Org]: [Permissions.All],
-    [Resource.Site]: [Permissions.All],
-  },
-  [UserRole.Support]: {
-    [Resource.User]: [Permissions.Read],
-    [Resource.Org]: [Permissions.Read],
-    [Resource.Site]: [Permissions.Read],
-  },
-  [UserRole.BillingAdmin]: {
-    [Resource.User]: [Permissions.Read],
-    [Resource.Org]: [Permissions.Read],
-    [Resource.Site]: [Permissions.Read],
-  },
-  [UserRole.BillingSysAdmin]: {
-    [Resource.User]: [Permissions.All],
-    [Resource.Org]: [Permissions.All],
-    [Resource.Site]: [Permissions.All],
-  },
-  [UserRole.Default]: {
-    [Resource.User]: [Permissions.Read],
-    [Resource.Org]: [Permissions.Read],
-    [Resource.Site]: [Permissions.Read],
-  },
-  [UserRole.ChangeTeleBot]: {
-    [Resource.User]: [Permissions.Read],
-    [Resource.Org]: [Permissions.Read],
-    [Resource.Site]: [Permissions.Read],
-  },
-  [UserRole.ClassifierJwt]: {
-    [Resource.User]: [Permissions.Read],
-    [Resource.Org]: [Permissions.Read],
-    [Resource.Site]: [Permissions.Read],
-  },
-  [UserRole.MoveSite]: {
-    [Resource.User]: [Permissions.Read],
-    [Resource.Org]: [Permissions.Read],
-    [Resource.Site]: [Permissions.Read],
-  },
-  [UserRole.WebAlerts]: {
-    [Resource.User]: [Permissions.Read],
-    [Resource.Org]: [Permissions.Read],
-    [Resource.Site]: [Permissions.Read],
-  },
-  [UserRole.WebMuteControls]: {
-    [Resource.User]: [Permissions.Read],
-    [Resource.Org]: [Permissions.Read],
-    [Resource.Site]: [Permissions.Read],
-  },
-  [UserRole.WebAlertHistory]: {
-    [Resource.User]: [Permissions.Read],
-    [Resource.Org]: [Permissions.Read],
-    [Resource.Site]: [Permissions.Read],
-  },
-  [UserRole.WebAlertEscalations]: {
-    [Resource.User]: [Permissions.Read],
-    [Resource.Org]: [Permissions.Read],
-    [Resource.Site]: [Permissions.Read],
-  },
-  [UserRole.WebAlertCameraFilter]: {
-    [Resource.User]: [Permissions.Read],
-    [Resource.Org]: [Permissions.Read],
-    [Resource.Site]: [Permissions.Read],
-  },
-  [UserRole.WebBulkActions]: {
-    [Resource.User]: [Permissions.Read],
-    [Resource.Org]: [Permissions.Read],
-    [Resource.Site]: [Permissions.Read],
-  },
-  [UserRole.WebMuteOneHour]: {
-    [Resource.User]: [Permissions.Read],
-    [Resource.Org]: [Permissions.Read],
-    [Resource.Site]: [Permissions.Read],
-  },
-  [UserRole.Uat]: {
-    [Resource.User]: [],
-    [Resource.Org]: [],
-    [Resource.Site]: [],
-  },
-  [UserRole.BusinessIntelligence]: {
-    [Resource.User]: [Permissions.Read],
-    [Resource.Org]: [Permissions.Read],
-    [Resource.Site]: [Permissions.Read],
-  },
-  [UserRole.BusinessIntelligenceAdmin]: {
-    [Resource.User]: [Permissions.Read],
-    [Resource.Org]: [Permissions.Read, Permissions.Write],
-    [Resource.Site]: [Permissions.Read],
-  },
-};
+const permissionsMap = permissionsMapSchema.parse(defaultPermissions);
+logger.info("Loaded permissions map from default permissions file");
 
 export function getResourcePermissions(resource: Resource, roles: UserRole[]) {
   const resourcePermissions: Set<Permissions> = new Set<Permissions>();
   for (const role of roles) {
-    const rolePermissions = PermissionsMap[role][resource];
+    const rolePermissions = permissionsMap[role]?.[resource];
     if (rolePermissions) {
-      for (const permission of rolePermissions) {
+      // Permissions can be granted as an array of permissions or a single permission
+      const permissionsArray = Array.isArray(rolePermissions) ? rolePermissions : [rolePermissions];
+      for (const permission of permissionsArray) {
         if (permission === Permissions.All) {
           return new Set([Permissions.Read, Permissions.Write, Permissions.Delete]);
         }
