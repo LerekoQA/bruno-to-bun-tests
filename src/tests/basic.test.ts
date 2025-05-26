@@ -1,11 +1,9 @@
-import { test, expect } from "bun:test";
-import { Hono } from "hono";
+import { expect, test } from "bun:test";
+import { version } from "../../package.json";
+import app from "../index";
 
-test("hello world", async () => {
-  const app = new Hono();
-  app.get("/", c => c.text("Hello World!"));
-
-  const res = await app.request("/");
+test("app alive endpoint works", async () => {
+  const res = await app.request("/api/v2.0/public/alive");
   expect(res.status).toBe(200);
-  expect(await res.text()).toBe("Hello World!");
+  expect(await res.json()).toEqual({ name: "management_rest_prototype", version });
 });

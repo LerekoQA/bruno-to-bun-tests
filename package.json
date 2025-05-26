@@ -1,5 +1,6 @@
 {
   "name": "management_rest_prototype",
+  "version": "0.0.1",
   "scripts": {
     "start": "bun run src/index.ts",
     "dev": "bun run --hot src/index.ts",
