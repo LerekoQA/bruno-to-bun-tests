@@ -3,6 +3,9 @@ import type { JwtVariables } from "hono/jwt";
 import { jwt } from "hono/jwt";
 import { JwtDataSchema, type UserClaimsModel, type UserModel } from "../models/user/user.model";
 import { convertCase } from "../util/cases";
+import { logger as baseLogger } from "../util/logger";
+
+const logger = baseLogger.child({ label: "JWT-DECODE" });
 
 export type ValidatedVariables = JwtVariables & {
   user: UserModel;
@@ -27,7 +30,7 @@ export const decodeUser = createMiddleware<{ Variables: ValidatedVariables }>(as
 
     await next();
   } catch (error) {
-    console.error("JWT verification failed:", error);
+    logger.error("JWT verification failed:", error);
     return c.json({ error: "Invalid or expired token" }, 401);
   }
 });

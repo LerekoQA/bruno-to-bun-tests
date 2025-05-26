@@ -12,7 +12,7 @@ export const UserSchema = z.object({
 });
 
 export const UserClaimsSchema = z.object({
-  roles: zodArrayIgnoreUnknown(UserRoleEnum),
+  roles: zodArrayIgnoreUnknown(UserRoleEnum, 1),
   entryOrgId: ModelIdSchema,
   entryOrgLevel: z.number().int().nonnegative(),
   entryOrgs: z.array(

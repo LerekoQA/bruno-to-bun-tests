@@ -7,6 +7,7 @@
     "check:lint": "bunx biome lint",
     "reformat": "bunx biome format --write",
     "lint": "bunx biome lint --fix",
+    "typecheck": "bunx tsc --noEmit",
     "test": "bun test"
   },
   "dependencies": {
@@ -16,7 +17,7 @@
     "hono": "^4.7.10",
     "postgres": "^3.4.7",
     "winston": "^3.17.0",
-    "zod": "^3.25.20"
+    "zod": "^3.25.28"
   },
   "peerDependencies": {
     "typescript": "~5.8.3"
