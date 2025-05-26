@@ -1,7 +1,9 @@
 import type { MiddlewareHandler } from "hono";
 import { logger as baseLogger } from "../util/logger";
 
-type ZstdCompressionOptions = {
+const logger = baseLogger.child({ label: "ZSTD-COMPRESS" });
+
+export type ZstdCompressionOptions = {
   level?: number;
   threshold?: number;
   contentTypeFilter?: RegExp;
@@ -10,8 +12,9 @@ type ZstdCompressionOptions = {
 
 // Default type filter supports common text-based formats
 const DEFAULT_CONTENT_FILTER = /^(application\/json|application\/xml|text\/\S+)(;.*)?$/;
-const logger = baseLogger.child({ label: "ZSTD-COMPRESS" });
 
+// Hono has some built-in middlewares for compression, but it relies on CompressionStream, which does not support zstd
+// Zstd is an ideal fit for dynamic content compression. Browser support is good and it's fast. Upcoming features include shared dictionary compression
 export function createZstdMiddleware({
   level = 3,
   threshold = 1024,
@@ -26,7 +29,7 @@ export function createZstdMiddleware({
 
     await next();
 
-    // Early exit if there is no body or the response is not successful
+    // Early exit if there is no response body or the response is not successful
     if (!c.res.body || c.res.status > 201) {
       return;
     }
