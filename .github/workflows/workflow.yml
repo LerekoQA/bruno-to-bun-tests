@@ -45,3 +45,5 @@ jobs:
         run: bun install
       - name: Run test
         run: bun test
+        env:
+          DA_JWT_SECRET_KEY: testkey
