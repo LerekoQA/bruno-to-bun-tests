@@ -13,11 +13,10 @@ export type ValidatedVariables = JwtVariables & {
   tokenType: string;
 };
 
-const jwtMiddleware = jwt({ secret: process.env.DA_JWT_SECRET_KEY });
-
 export const decodeUser = createMiddleware<{ Variables: ValidatedVariables }>(async (c, next) => {
   try {
     // Use the JWT middleware to verify the token
+    const jwtMiddleware = jwt({ secret: process.env.DA_JWT_SECRET_KEY });
     await jwtMiddleware(c, async () => {
       // JWT middleware will set the "jwtPayload" variable
       const payload = c.get("jwtPayload");

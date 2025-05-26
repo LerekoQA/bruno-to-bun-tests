@@ -6,16 +6,13 @@ import { type ValidatedVariables, decodeUser } from "../middleware/decodeUser";
 import type { UserClaimsModel, UserModel } from "../models/user/user.model";
 import { UserRole } from "../models/user/user.role";
 
-// Set up test environment variable for JWT secret
-process.env.DA_JWT_SECRET_KEY = "mysigningsecret";
-
 type ResponseType = { success: boolean; error?: string; user: UserModel; claims: UserClaimsModel; tokenType: string };
 
 describe("decodeUser middleware", () => {
   let app: Hono<{ Variables: ValidatedVariables }>;
-  const secret = process.env.DA_JWT_SECRET_KEY;
 
   beforeEach(() => {
+    process.env.DA_JWT_SECRET_KEY = "helloworld";
     app = new Hono<{ Variables: ValidatedVariables }>();
     app.use("*", decodeUser);
     app.get("/test", c => c.json({ success: true, user: c.get("user"), claims: c.get("claims"), tokenType: c.get("tokenType") }));
@@ -23,7 +20,7 @@ describe("decodeUser middleware", () => {
 
   const makeRequest = async (payload: JWTPayload) => {
     return app.request("/test", {
-      headers: { Authorization: `Bearer ${await sign(payload, secret)}` },
+      headers: { Authorization: `Bearer ${await sign(payload, process.env.DA_JWT_SECRET_KEY)}` },
     });
   };
 
