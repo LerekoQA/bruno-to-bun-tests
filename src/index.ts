@@ -8,18 +8,15 @@ import usersRouter from "./routes/users";
 import { checkConfig } from "./util/config";
 
 checkConfig();
-const BASE_PATH = process.env.DA_API_BASE_PATH || "/api/v2.0";
 
-const app = new Hono({ strict: false });
-
+const app = new Hono({ strict: false }).basePath(process.env.DA_API_BASE_PATH || "/api/v2.0");
 app.use(createZstdMiddleware({ verbose: true }), prettyJSON());
+app.use("/*", except("/public/*", decodeUser));
 
-app.use(`${BASE_PATH}/*`, except(`${BASE_PATH}/public/*`, decodeUser));
-
-app.get(`${BASE_PATH}/public/alive`, c => {
+app.get("/public/alive", c => {
   return c.json({ name, version });
 });
 
-app.route(`${BASE_PATH}/users`, usersRouter);
+app.route("/users", usersRouter);
 
 export default app;
