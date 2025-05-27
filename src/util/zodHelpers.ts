@@ -1,4 +1,4 @@
-import { type ZodEnum, type ZodTypeAny, type ZodUnion, z } from "zod";
+import { type ZodType, z } from "zod/v4";
 import { ModelIdSchema } from "../models/common/modelId";
 
 // String boolean type validator for query params
@@ -30,12 +30,12 @@ export const zQueryId = z.preprocess(val => {
 
 // Filters out non-matching elements of an array. For example, if the element is not a member of an enum
 // Adapted from https://gist.github.com/flofehrenbacher/71f93f7a423cfc11e1dd018325c241ec
-export function zodArrayIgnoreUnknown<T extends [string, ...string[]]>(zodEnum: ZodEnum<T>, minLength?: number) {
-  let arrayType = z.array(zodEnum);
+export function zodArrayIgnoreUnknown<T extends ZodType>(schema: T, minLength?: number) {
+  let arrayType = z.array(schema);
   if (minLength && minLength >= 1) {
-    arrayType = z.array(zodEnum).min(minLength);
+    arrayType = z.array(schema).min(minLength);
   }
-  const isKnownItem = (item: unknown) => zodEnum.safeParse(item).success;
+  const isKnownItem = (item: unknown) => schema.safeParse(item).success;
   return z.preprocess(val => toSafeArray(val).filter(isKnownItem), arrayType);
 }
 
