@@ -1,0 +1,52 @@
+import { RedisClient } from "bun";
+
+import { logger as baseLogger } from "../util/logger";
+
+const logger = baseLogger.child({ label: "REDIS-CACHE" });
+
+export const DEFAULT_CACHE_TTL = 3600; // 1 hour in seconds
+export const redis = new RedisClient(process.env.DA_REDIS_URL);
+
+redis.connect().then(() => logger.info("Redis client connected"));
+
+// Very simple redis-backed cache wrapper, might want to use something more complex (cachable, bentocache) in the future
+
+export async function checkCacheOrQuery<T>(cacheKey: string, factory: () => Promise<T>, ttl = DEFAULT_CACHE_TTL, binary = false) {
+  try {
+    // Get a buffer initially, and convert it to JSON if needed
+    const cached = await redis.getBuffer(cacheKey);
+    if (cached) {
+      if (binary) {
+        return cached as T;
+      }
+      // Note that this doesn't perform any runtime validation
+      return JSON.parse(cached.toString()) as T;
+    }
+    logger.debug(`Redis cache miss for ${cacheKey}`);
+  } catch (error) {
+    logger.error("Redis cache get error:", error);
+  }
+
+  // Perform the factory callback and cache the result
+  const result = await factory();
+
+  try {
+    const payload = binary ? (result as Uint8Array) : JSON.stringify(result);
+    await redis.set(cacheKey, payload);
+    await redis.expire(cacheKey, ttl);
+  } catch (error) {
+    logger.error("Redis cache set error:", error);
+  }
+
+  return result;
+}
+
+// Invalidate a given cache key and returns the number of keys deleted
+export async function invalidateCache(cacheKey: string) {
+  try {
+    return await redis.del(cacheKey);
+  } catch (error) {
+    logger.error("Redis cache invalidate error:", error);
+    return 0;
+  }
+}

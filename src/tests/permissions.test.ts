@@ -1,6 +1,7 @@
+import { describe, expect, test } from "bun:test";
+
 import { Permissions, Resource, getResourcePermissions } from "../models/user/permissions";
 import { UserRole } from "../models/user/user.role";
-import { describe, expect, test } from "bun:test";
 
 describe("Hierarchical Permissions", () => {
   test("Permissions.All should grant all permissions", () => {

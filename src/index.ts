@@ -1,11 +1,13 @@
 import { Hono } from "hono";
 import { except } from "hono/combine";
 import { prettyJSON } from "hono/pretty-json";
-import { name, version } from "../package.json";
+
 import { decodeUser } from "./middleware/decodeUser";
 import { createZstdMiddleware } from "./middleware/zstd";
 import usersRouter from "./routes/users";
 import { checkConfig } from "./util/config";
+
+import { name, version } from "../package.json";
 
 checkConfig();
 

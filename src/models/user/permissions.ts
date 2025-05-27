@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+
 import { logger } from "../../util/logger";
 import defaultPermissions from "./default-permissions.json";
 import { UserRole } from "./user.role";

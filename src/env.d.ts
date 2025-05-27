@@ -2,5 +2,7 @@ declare module "bun" {
   interface Env {
     DA_DB_CONNECTION_STRING: string;
     DA_JWT_SECRET_KEY: string;
+    DA_REDIS_URL?: string;
+    DA_API_BASE_PATH?: string;
   }
 }

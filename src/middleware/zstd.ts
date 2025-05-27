@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from "hono";
+
 import { logger as baseLogger } from "../util/logger";
 
 const logger = baseLogger.child({ label: "ZSTD-COMPRESS" });
