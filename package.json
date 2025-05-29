@@ -9,6 +9,7 @@
     "reformat": "bunx biome format --write",
     "lint": "bunx biome lint --fix",
     "typecheck": "bunx tsc --noEmit",
+    "bruno": "cd bruno; bunx -bun @usebruno/cli  run --env local",
     "test": "bun test"
   },
   "dependencies": {

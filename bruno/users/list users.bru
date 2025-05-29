@@ -13,3 +13,8 @@ get {
 params:query {
   orgId: 3
 }
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+}
