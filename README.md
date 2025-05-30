@@ -113,6 +113,7 @@ Very few endpoints have been implemented so far. They're all under the default b
 
 ### User Management
 - `GET /users` - List users (Requires an `orgId` query parameter for filtering)
+- `POST /users` - Create a new user. Users must be created with an associated organisation and role, supplied via `orgId` and `roleId` fields in the request body.
 - `GET /users/:userId` - Get details for a specific user
 - `PUT /users/:userId` - Update user information
 
