@@ -15,7 +15,7 @@ export const users = pgTable("deepalert_user", {
   contactNumber: varchar({ length: 20 }),
   meta: jsonb(),
   created: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  lastUpdated: timestamp({ withTimezone: true }),
+  lastUpdated: timestamp({ withTimezone: true }).$onUpdateFn(() => new Date()),
   disabledDate: timestamp({ withTimezone: true }),
   totpSecret: varchar({ length: 32 }),
   totpVerified: boolean().notNull().default(false),
@@ -51,6 +51,20 @@ export const userCreateDtoSchema = createInsertSchema(users).pick({
   contactNumber: true,
   jobDescription: true,
 });
+
+export const defaultReturningUserColumns = {
+  id: users.id,
+  enabled: users.enabled,
+  username: users.username,
+  email: users.email,
+  firstName: users.firstName,
+  lastName: users.lastName,
+  contactNumber: users.contactNumber,
+  jobDescription: users.jobDescription,
+  created: users.created,
+  lastUpdated: users.lastUpdated,
+  disabledDate: users.disabledDate,
+};
 
 export type UserUpdateDto = z.infer<typeof userUpdateDtoSchema>;
 export type UserCreateDto = z.infer<typeof userCreateDtoSchema>;

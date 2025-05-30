@@ -17,9 +17,6 @@ export function trim(email: AnyPgColumn): SQL {
 }
 
 export function populateDateUpdates(enabled: boolean | undefined) {
-  const now = new Date();
-  const lastUpdated = now;
   // Set disabledDate to now if disabling, or null if enabling.
-  const disabledDate = enabled ? null : enabled === false ? now : undefined;
-  return { lastUpdated, disabledDate };
+  return enabled ? null : enabled === false ? new Date() : undefined;
 }

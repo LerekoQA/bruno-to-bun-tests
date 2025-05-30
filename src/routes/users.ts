@@ -6,12 +6,13 @@ import { z } from "zod/v4";
 import { db } from "../db";
 import { orgs } from "../db/schemas/orgs";
 import { userOrgRoles } from "../db/schemas/userOrgRoles";
-import { userUpdateDtoSchema, users } from "../db/schemas/users";
+import { defaultReturningUserColumns, userCreateDtoSchema, userUpdateDtoSchema, users } from "../db/schemas/users";
 import { populateDateUpdates } from "../db/utils";
 import { ROOT_ORG_ID, canAccessOrg } from "../guards/orgAccess";
 import { canAccessUser, canModifyUser } from "../guards/userAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
+import { ModelIdSchema } from "../models/common/modelId";
 import { Permissions, Resource } from "../models/user/permissions";
 import { logger as baseLogger } from "../util/logger";
 import { zQueryBool, zQueryId } from "../util/zodHelpers";
@@ -19,18 +20,65 @@ import { zQueryBool, zQueryId } from "../util/zodHelpers";
 const logger = baseLogger.child({ label: "USER-ROUTER" });
 const usersRouter = new Hono<{ Variables: ValidatedVariables }>();
 
-const listValidator = z.object({
-  orgId: zQueryId,
-  includeSubOrgs: zQueryBool.optional(),
-  includeDisabled: zQueryBool.optional(),
-});
+usersRouter.post(
+  "/",
+  zValidator(
+    "json",
+    userCreateDtoSchema.strict().extend({
+      orgId: ModelIdSchema,
+      roleId: ModelIdSchema,
+    }),
+  ),
+  checkPermissions([Resource.User, Permissions.Create]),
+  async c => {
+    const { orgId, roleId, ...newUser } = c.req.valid("json");
+
+    // Check that the current user has access to the org
+    const orgAccess = await canAccessOrg(orgId, c.var.user.entryOrgId);
+    if (!orgAccess) {
+      return c.json({ message: "Forbidden" }, 403);
+    }
+
+    const [user] = await db.insert(users).values(newUser).returning(defaultReturningUserColumns);
+
+    if (!user) {
+      return c.json({ message: "Failed to create user" }, 500);
+    }
+
+    const [userOrgRole] = await db.insert(userOrgRoles).values({ userId: user.id, orgId, roleId }).returning({
+      id: userOrgRoles.id,
+      orgId: userOrgRoles.orgId,
+      userId: userOrgRoles.userId,
+      roleId: userOrgRoles.roleId,
+    });
+
+    if (!userOrgRole) {
+      return c.json({ message: "Failed to add user to organisation" }, 500);
+    }
+
+    logger.info(`Created user ${user.id} in org ${orgId} with role ${roleId}`);
+
+    // Return extended info about the user, should match GET /:userId with verbose=true
+    return c.json({ ...user, userOrgRoles: { orgId, roleId } }, 201);
+  },
+);
 
 // List all users. Must be restricted to a given org via a query parameter
 usersRouter.get(
   "/",
-  zValidator("query", listValidator),
+  zValidator(
+    "query",
+    z.object({
+      orgId: zQueryId,
+      includeSubOrgs: zQueryBool.optional(),
+      includeDisabled: zQueryBool.optional(),
+    }),
+  ),
   // Listing all users on the org requires read access to the org as well as user read access
-  checkPermissions([Resource.User, Permissions.Read], [Resource.Org, Permissions.Read]),
+  checkPermissions([
+    [Resource.User, Permissions.Read],
+    [Resource.Org, Permissions.Read],
+  ]),
   async c => {
     const { orgId, includeSubOrgs, includeDisabled } = c.req.valid("query");
     const orgAccess = await canAccessOrg(orgId, c.var.user.entryOrgId);
@@ -59,7 +107,6 @@ usersRouter.get(
         email: users.email,
         firstName: users.firstName,
         lastName: users.lastName,
-        created: users.created,
         ...(includeDisabled ? { enabled: users.enabled } : {}),
       })
       .from(users)
@@ -78,7 +125,7 @@ usersRouter.get(
   "/:userId",
   zValidator("param", z.object({ userId: zQueryId })),
   zValidator("query", z.object({ verbose: zQueryBool.optional() })),
-  checkPermissions([Resource.User, Permissions.Read]),
+  checkPermissions([Resource.User, Permissions.Read], true),
   async c => {
     const { userId } = c.req.valid("param");
     const isSelf = userId === c.var.user.userId;
@@ -138,17 +185,12 @@ usersRouter.get(
   },
 );
 
-// Update current user
-usersRouter.put("/", checkPermissions([Resource.User, Permissions.Update]), async c => {
-  return c.json({ message: "Not implemented" }, 501);
-});
-
-// Update a different user
+// Update a user
 usersRouter.put(
   "/:userId",
   zValidator("param", z.object({ userId: zQueryId })),
   zValidator("json", userUpdateDtoSchema.strict()),
-  checkPermissions([Resource.User, Permissions.Update]),
+  checkPermissions([Resource.User, Permissions.Update], true),
   async c => {
     const { userId } = c.req.valid("param");
     const isSelf = userId === c.var.user.userId;
@@ -168,26 +210,9 @@ usersRouter.put(
 
     const updateResult = await db
       .update(users)
-      .set({
-        ...updateDto,
-        ...populateDateUpdates(updateDto.enabled),
-      })
+      .set({ ...updateDto, disabledDate: populateDateUpdates(updateDto.enabled) })
       .where(eq(users.id, userId))
-      .returning({
-        // TODO: there might be a better way to keep these fields organized
-        id: users.id,
-        enabled: users.enabled,
-        username: users.username,
-        email: users.email,
-        firstName: users.firstName,
-        lastName: users.lastName,
-        contactNumber: users.contactNumber,
-        jobDescription: users.jobDescription,
-        created: users.created,
-        lastUpdated: users.lastUpdated,
-        disabledDate: users.disabledDate,
-        ...(isSelf ? { meta: users.meta } : {}),
-      });
+      .returning({ ...defaultReturningUserColumns, ...(isSelf ? { meta: users.meta } : {}) });
 
     if (updateResult.length === 1) {
       return c.json(updateResult[0]);

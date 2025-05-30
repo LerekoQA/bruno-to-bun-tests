@@ -1,9 +1,9 @@
 import { relations } from "drizzle-orm";
-import { integer, jsonb, pgTable, text, timestamp, varchar } from "drizzle-orm/pg-core";
+import { jsonb, pgTable, serial, text, timestamp, varchar } from "drizzle-orm/pg-core";
 import { userOrgRoles } from "./userOrgRoles";
 
 export const roles = pgTable("role", {
-  id: integer().primaryKey(),
+  id: serial().primaryKey(),
   role: text().notNull().unique(),
   description: text(),
   // Ignore the foreign key constraint for now

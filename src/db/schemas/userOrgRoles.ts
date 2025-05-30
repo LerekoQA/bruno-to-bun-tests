@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { integer, jsonb, pgTable, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { integer, jsonb, pgTable, serial, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { orgs } from "./orgs";
 import { roles } from "./roles";
 import { users } from "./users";
@@ -7,7 +7,7 @@ import { users } from "./users";
 export const userOrgRoles = pgTable(
   "user_org_role",
   {
-    id: integer().primaryKey(),
+    id: serial().primaryKey(),
     userId: integer()
       .notNull()
       .references(() => users.id),

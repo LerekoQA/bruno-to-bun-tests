@@ -1,11 +1,11 @@
 import { relations, sql } from "drizzle-orm";
-import { boolean, integer, jsonb, pgTable, smallint, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, pgTable, serial, smallint, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 import { userOrgRoles } from "./userOrgRoles";
 
 export const orgs = pgTable(
   "org",
   {
-    id: integer().primaryKey(),
+    id: serial().primaryKey(),
     enabled: boolean().notNull().default(true),
     orgLevel: smallint().notNull(),
     orgTree: integer().array().notNull().unique(),
