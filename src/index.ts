@@ -4,6 +4,7 @@ import { prettyJSON } from "hono/pretty-json";
 
 import { decodeUser } from "./middleware/decodeUser";
 import { createZstdMiddleware } from "./middleware/zstd";
+import orgsRouter from "./routes/orgs";
 import usersRouter from "./routes/users";
 import { checkConfig } from "./util/config";
 
@@ -20,5 +21,6 @@ app.get("/public/alive", c => {
 });
 
 app.route("/users", usersRouter);
+app.route("/orgs", orgsRouter);
 
 export default app;

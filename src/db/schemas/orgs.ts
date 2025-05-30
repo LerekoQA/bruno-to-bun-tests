@@ -1,5 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { boolean, integer, jsonb, pgTable, serial, smallint, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { createSchemaFactory } from "drizzle-zod";
+import { z } from "zod/v4";
 import { userOrgRoles } from "./userOrgRoles";
 
 export const orgs = pgTable(
@@ -30,3 +32,45 @@ export const orgs = pgTable(
 export const orgsRelations = relations(orgs, ({ many }) => ({
   userOrgRoles: many(userOrgRoles),
 }));
+
+const { createInsertSchema, createUpdateSchema } = createSchemaFactory({
+  zodInstance: z,
+  coerce: { date: true },
+});
+
+// Not all fields can be set on create or update
+export const orgUpdateDtoSchema = createUpdateSchema(orgs).pick({
+  enabled: true,
+  name: true,
+  typeStr: true,
+  tag: true,
+  meta: true,
+  logo: true,
+  defaultAlertRules: true,
+});
+
+export const orgCreateDtoSchema = createInsertSchema(orgs).pick({
+  name: true,
+  typeStr: true,
+  tag: true,
+  meta: true,
+  logo: true,
+  defaultAlertRules: true,
+});
+
+export const defaultReturningOrgColumns = {
+  id: orgs.id,
+  enabled: orgs.enabled,
+  orgLevel: orgs.orgLevel,
+  orgTree: orgs.orgTree,
+  name: orgs.name,
+  typeStr: orgs.typeStr,
+  tag: orgs.tag,
+  defaultAlertRules: orgs.defaultAlertRules,
+  created: orgs.created,
+  lastUpdated: orgs.lastUpdated,
+  disabledDate: orgs.disabledDate,
+};
+
+export type OrgUpdateDto = z.infer<typeof orgUpdateDtoSchema>;
+export type OrgCreateDto = z.infer<typeof orgCreateDtoSchema>;
