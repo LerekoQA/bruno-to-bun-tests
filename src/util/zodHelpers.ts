@@ -40,7 +40,7 @@ export function zodArrayIgnoreUnknown<T extends ZodType>(schema: T, minLength?: 
   return z.preprocess(val => toSafeArray(val).filter(isKnownItem), arrayType);
 }
 
-function toSafeArray(item: unknown): Array<unknown> {
+export function toSafeArray(item: unknown): Array<unknown> {
   if (Array.isArray(item)) {
     return item;
   }
