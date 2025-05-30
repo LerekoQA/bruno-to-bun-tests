@@ -1,23 +1,129 @@
-To install dependencies:
-```sh
-bun install
+# DeepAlert Management REST API Prototype
+
+A prototype for replacing the existing `management_rest_server` API with a more modern and performant REST API for DeepAlert's user, organization, site and alert rule management system, built with **Bun**, **Hono**, **Drizzle**, and **Zod**.
+
+## Overview
+This prototype serves as the backend API for managing users, organizations, and role-based permissions within the DeepAlert platform. It provides a secure, scalable foundation for user authentication, authorization, and organizational hierarchy management.
+
+Currently, this is designed to work alongside the legacy API, but the intent is to eventually replace it completely and rely an DeepAPI for more complex requests.
+
+### **Authentication & Authorization**
+- JWT-based authentication (using the same payloads as `management_rest_server`)
+- No login handling or token refresh implemented, this is still handled by the legacy API
+- Role-based access control (RBAC) with granular permissions
+- Support for Create, Read, Update, Delete permissions per resource
+- Organizational hierarchy with inherited permissions based on org tree
+
+###  **Security Features**
+- Middleware-based request validation
+- Zod schema validation for type safety
+- Permission guards for resource access control
+
+### Tech Stack
+
+- **Runtime**: [Bun](https://bun.sh/) - Fast JavaScript runtime and package manager
+- **Framework**: [Hono](https://hono.dev/) - Lightweight web framework
+- **Database**: PostgreSQL with [Drizzle ORM](https://orm.drizzle.team/)
+- **Validation**: [Zod](https://zod.dev/) for schema validation
+- **Testing**: Bun's built-in test runner
+- **API Testing**: [Bruno](https://www.usebruno.com/) for API collection management
+
+## Project Structure
+
+```
+src/
+├── db/                 # Database schemas, DTOs, queries, and utilities
+├── guards/             # Access control guards
+├── middleware/         # Request middleware (auth, validation, etc.)
+├── models/             # Other data models and permission definitions
+├── routes/             # API route handlers
+├── tests/              # Unit and integration tests
+└── util/               # Utility functions and helpers
+
+bruno/                  # Bruno collection for API testing
 ```
 
-To run:
-```sh
+## Getting Started
+
+### Prerequisites
+- [Bun](https://bun.sh/) installed
+- PostgreSQL database with some data from staging
+- Redis instance (for caching queries, limited to sub-org query at the moment)
+
+### Installation
+
+1. Clone the repository
+2. Install dependencies:
+   ```bash
+   bun install
+   ```
+
+3. Set up environment variables:
+   ```bash
+   cp .env.example .env
+   # Edit .env with your configuration
+   ```
+
+4. Configure your environment:
+   ```env
+   DA_DB_CONNECTION_STRING=postgresql://postgres:<password>@localhost:5432/postgres
+   DA_REDIS_URL=redis://localhost:6379
+   DA_JWT_SECRET_KEY=<your_secret_key>
+   ```
+
+### Development
+
+```bash
+# Start development server with hot reload
 bun run dev
-```
 
-open http://localhost:3000
+# Start without hot reload
+bun run start
 
-## Testing
-### Unit tests
-There are some unit tests in the `src/tests` directory. To run them:
-```sh
+# Run tests
 bun test
+
+# Format code
+bun run reformat
+
+# Lint code
+bun run lint
+
+# Type check
+bun run typecheck
 ```
 
-### Integration tests
-There is a [Bruno](https://www.usebruno.com/) collection of integration tests in the `bruno` directory. You can fetch then with the button below.
+### API Testing
+
+The project includes a Bruno API collection for testing:
+
+```bash
+# Run API tests
+bun run bruno
+```
+Alternatively you can grab the collection from the repo and use the Bruno application:
 
 [<img src="https://fetch.usebruno.com/button.svg" alt="Fetch in Bruno" style="width: 130px; height: 30px;" width="128" height="32">](https://fetch.usebruno.com?url=https%3A%2F%2Fgithub.com%2Fdeepalertai%2Fmanagement_rest_prototype.git "target=_blank rel=noopener noreferrer")
+
+## API Endpoints
+Very few endpoints have been implemented so far. They're all under the default base path of `/api/v2.0`.
+
+### Public Endpoints
+- `GET /public/alive` - Health check endpoint
+
+### User Management
+- `GET /users` - List users (Requires an `orgId` query parameter for filtering)
+- `GET /users/:userId` - Get details for a specific user
+- `PUT /users/:userId` - Update user information
+
+## Permission System
+
+The API implements a RBAC system. The user's roles are determined from the incoming JWT, and permissions are generated based on the list of roles.
+
+- **Resources**: `user`, `org`, `site`
+- **Permissions**: `create`, `read`, `update`, `delete`,
+- **Roles**: Configurable via `default-permissions.json`. In future we could push this configuration via an admin endpoint or make use of a secret manager for fetching the role config
+
+### Permission Inheritance
+- `*` permission grants all other permissions for a resource
+- `create`, `update`, and `delete` permissions automatically grant `read` permission
