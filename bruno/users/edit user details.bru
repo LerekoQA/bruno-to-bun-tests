@@ -1,0 +1,25 @@
+meta {
+  name: edit user details
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{BASE_URL}}/users/:id
+  body: json
+  auth: inherit
+}
+
+params:path {
+  id: 4
+}
+
+body:json {
+  {
+    "firstName": "Angus"
+  }
+}
+
+assert {
+  res.status: eq 200
+}

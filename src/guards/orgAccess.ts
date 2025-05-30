@@ -6,7 +6,7 @@ export const ROOT_ORG_ID: ModelId = 1;
 const logger = baseLogger.child({ label: "ORG-GUARD" });
 
 export async function canAccessOrg(orgId: ModelId, memberOrgId: ModelId) {
-  if (Number.isNaN(memberOrgId) || memberOrgId < 0) {
+  if (memberOrgId <= 0) {
     return false;
   }
 

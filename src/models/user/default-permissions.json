@@ -5,12 +5,12 @@
     "site": "read"
   },
   "org_admin": {
-    "user": ["read", "write"],
+    "user": ["read", "create", "update"],
     "org": "*",
     "site": "read"
   },
   "site_admin": {
-    "user": ["read", "write"],
+    "user": ["read", "create", "update"],
     "org": "read",
     "site": "*"
   },
@@ -96,7 +96,7 @@
   },
   "business_intelligence_admin": {
     "user": "read",
-    "org": ["read", "write"],
+    "org": ["read", "create", "update"],
     "site": "read"
   }
 }

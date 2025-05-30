@@ -6,7 +6,8 @@ import { UserRole } from "./user.role";
 
 export enum Permissions {
   Read = "read",
-  Write = "write",
+  Create = "create",
+  Update = "update",
   Delete = "delete",
   All = "*",
 }
@@ -20,13 +21,14 @@ export enum Resource {
 // Some schemas for validating the permissions map
 const permissionSchema = z.enum(Permissions);
 const resourcePermissionsSchema = z.record(z.enum(Resource), permissionSchema.or(z.array(permissionSchema)).optional());
-const permissionsMapSchema = z.record(z.enum(UserRole), resourcePermissionsSchema.optional());
+export const permissionsMapSchema = z.record(z.enum(UserRole), resourcePermissionsSchema.optional());
 export type PermissionsMap = z.infer<typeof permissionsMapSchema>;
 
-const permissionsMap = permissionsMapSchema.parse(defaultPermissions);
+const defaultPermissionsMap = permissionsMapSchema.parse(defaultPermissions);
+
 logger.info("Loaded permissions map from default permissions file");
 
-export function getResourcePermissions(resource: Resource, roles: UserRole[]) {
+export function getResourcePermissions(resource: Resource, roles: UserRole[], permissionsMap = defaultPermissionsMap) {
   const resourcePermissions: Set<Permissions> = new Set<Permissions>();
   for (const role of roles) {
     const rolePermissions = permissionsMap[role]?.[resource];
@@ -35,7 +37,11 @@ export function getResourcePermissions(resource: Resource, roles: UserRole[]) {
       const permissionsArray = Array.isArray(rolePermissions) ? rolePermissions : [rolePermissions];
       for (const permission of permissionsArray) {
         if (permission === Permissions.All) {
-          return new Set([Permissions.Read, Permissions.Write, Permissions.Delete]);
+          return new Set([Permissions.Read, Permissions.Create, Permissions.Update, Permissions.Delete]);
+        }
+        // Read permission is implicitly granted for create, update and delete
+        if (permission === Permissions.Create || permission === Permissions.Update || permission === Permissions.Delete) {
+          resourcePermissions.add(Permissions.Read);
         }
         resourcePermissions.add(permission);
       }

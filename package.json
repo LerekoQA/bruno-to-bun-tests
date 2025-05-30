@@ -13,13 +13,14 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@hono/zod-validator": "^0.6.0",
-    "drizzle-orm": "^0.43.1",
+    "@hono/zod-validator": "^0.7.0",
+    "drizzle-orm": "^0.44.0",
+    "drizzle-zod": "^0.8.2",
     "es-toolkit": "^1.38.0",
     "hono": "^4.7.10",
     "postgres": "^3.4.7",
     "winston": "^3.17.0",
-    "zod": "^3.25.30"
+    "zod": "^3.25.42"
   },
   "peerDependencies": {
     "typescript": "~5.8.3"

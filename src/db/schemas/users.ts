@@ -1,0 +1,56 @@
+import { relations } from "drizzle-orm";
+import { boolean, jsonb, pgTable, serial, text, timestamp, varchar } from "drizzle-orm/pg-core";
+import { createSchemaFactory } from "drizzle-zod";
+import { z } from "zod/v4";
+import { userOrgRoles } from "./userOrgRoles";
+
+export const users = pgTable("deepalert_user", {
+  id: serial().primaryKey(),
+  enabled: boolean().notNull().default(false),
+  username: varchar({ length: 120 }).notNull().unique(),
+  email: varchar({ length: 120 }).notNull(),
+  password: varchar({ length: 128 }).notNull(),
+  firstName: varchar({ length: 120 }).notNull(),
+  lastName: varchar({ length: 120 }).notNull(),
+  contactNumber: varchar({ length: 20 }),
+  meta: jsonb(),
+  created: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  lastUpdated: timestamp({ withTimezone: true }),
+  disabledDate: timestamp({ withTimezone: true }),
+  totpSecret: varchar({ length: 32 }),
+  totpVerified: boolean().notNull().default(false),
+  jobDescription: text(),
+});
+
+export const usersRelations = relations(users, ({ many }) => ({
+  userOrgRoles: many(userOrgRoles),
+}));
+
+const { createInsertSchema, createUpdateSchema } = createSchemaFactory({
+  zodInstance: z,
+  coerce: { date: true },
+});
+
+// Not all fields can be set on create or update
+export const userUpdateDtoSchema = createUpdateSchema(users).pick({
+  enabled: true,
+  username: true,
+  email: true,
+  firstName: true,
+  lastName: true,
+  contactNumber: true,
+  jobDescription: true,
+});
+
+export const userCreateDtoSchema = createInsertSchema(users).pick({
+  username: true,
+  email: true,
+  password: true,
+  firstName: true,
+  lastName: true,
+  contactNumber: true,
+  jobDescription: true,
+});
+
+export type UserUpdateDto = z.infer<typeof userUpdateDtoSchema>;
+export type UserCreateDto = z.infer<typeof userCreateDtoSchema>;

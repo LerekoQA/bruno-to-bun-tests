@@ -1,57 +1,60 @@
 import { describe, expect, test } from "bun:test";
 
-import { Permissions, Resource, getResourcePermissions } from "../models/user/permissions";
+import { Permissions, type PermissionsMap, Resource, getResourcePermissions, permissionsMapSchema } from "../models/user/permissions";
 import { UserRole } from "../models/user/user.role";
 
 describe("Hierarchical Permissions", () => {
   test("Permissions.All should grant all permissions", () => {
-    const permissions = getResourcePermissions(Resource.User, [UserRole.UserAdmin]);
+    const permissionsMap = permissionsMapSchema.parse({ [UserRole.UserAdmin]: { [Resource.User]: Permissions.All } });
+    const permissions = getResourcePermissions(Resource.User, [UserRole.UserAdmin], permissionsMap);
 
     expect(permissions.has(Permissions.Read)).toBe(true);
-    expect(permissions.has(Permissions.Write)).toBe(true);
+    expect(permissions.has(Permissions.Create)).toBe(true);
+    expect(permissions.has(Permissions.Update)).toBe(true);
     expect(permissions.has(Permissions.Delete)).toBe(true);
-    expect(permissions.size).toBe(3);
+    expect(permissions.size).toBe(4);
   });
 
   test("Delete permission should grant Read permission", () => {
-    // Create a test scenario where only Delete permission is explicitly granted
-    const permissions = new Set<Permissions>();
-
-    // Simulate adding Delete permission
-    if (Permissions.Delete) {
-      permissions.add(Permissions.Delete);
-      permissions.add(Permissions.Read); // Should be automatically added
-    }
+    const permissionsMap = permissionsMapSchema.parse({ [UserRole.UserAdmin]: { [Resource.User]: Permissions.Delete } });
+    const permissions = getResourcePermissions(Resource.User, [UserRole.UserAdmin], permissionsMap);
 
     expect(permissions.has(Permissions.Delete)).toBe(true);
     expect(permissions.has(Permissions.Read)).toBe(true);
-    expect(permissions.has(Permissions.Write)).toBe(false);
+    expect(permissions.has(Permissions.Create)).toBe(false);
+    expect(permissions.has(Permissions.Update)).toBe(false);
   });
 
-  test("Write permission should grant Read permission", () => {
-    // OrgAdmin has Read and Write permissions for User resource
-    const permissions = getResourcePermissions(Resource.User, [UserRole.OrgAdmin]);
+  test("Update permissions should grant Read permission", () => {
+    const permissionsMap = permissionsMapSchema.parse({ [UserRole.UserAdmin]: { [Resource.User]: Permissions.Update } });
+    const permissions = getResourcePermissions(Resource.User, [UserRole.UserAdmin], permissionsMap);
 
     expect(permissions.has(Permissions.Read)).toBe(true);
-    expect(permissions.has(Permissions.Write)).toBe(true);
+    expect(permissions.has(Permissions.Create)).toBe(false);
+    expect(permissions.has(Permissions.Update)).toBe(true);
     expect(permissions.has(Permissions.Delete)).toBe(false);
   });
 
   test("Multiple roles should combine permissions correctly", () => {
-    // Combine a role with Read and a role with Write
-    const permissions = getResourcePermissions(Resource.User, [UserRole.Default, UserRole.OrgAdmin]);
+    const permissionsMap = permissionsMapSchema.parse({
+      [UserRole.SiteAdmin]: { [Resource.User]: Permissions.Update },
+      [UserRole.SysAdmin]: { [Resource.User]: Permissions.Delete },
+    });
+    const permissions = getResourcePermissions(Resource.User, [UserRole.SiteAdmin, UserRole.SysAdmin], permissionsMap);
 
-    // Should have both Read and Write, with Read coming from both roles
     expect(permissions.has(Permissions.Read)).toBe(true);
-    expect(permissions.has(Permissions.Write)).toBe(true);
-    expect(permissions.has(Permissions.Delete)).toBe(false);
+    expect(permissions.has(Permissions.Create)).toBe(false);
+    expect(permissions.has(Permissions.Update)).toBe(true);
+    expect(permissions.has(Permissions.Delete)).toBe(true);
   });
 
   test("Read permission alone should not grant other permissions", () => {
-    const permissions = getResourcePermissions(Resource.User, [UserRole.Default]);
+    const permissionsMap = permissionsMapSchema.parse({ [UserRole.Default]: { [Resource.User]: Permissions.Read } });
+    const permissions = getResourcePermissions(Resource.User, [UserRole.Default], permissionsMap);
 
     expect(permissions.has(Permissions.Read)).toBe(true);
-    expect(permissions.has(Permissions.Write)).toBe(false);
+    expect(permissions.has(Permissions.Create)).toBe(false);
+    expect(permissions.has(Permissions.Update)).toBe(false);
     expect(permissions.has(Permissions.Delete)).toBe(false);
   });
 });
