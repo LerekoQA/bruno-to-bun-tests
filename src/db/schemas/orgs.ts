@@ -10,13 +10,13 @@ export const orgs = pgTable(
     id: serial().primaryKey(),
     enabled: boolean().notNull().default(true),
     orgLevel: smallint().notNull(),
-    orgTree: integer().array().notNull().unique(),
+    orgTree: integer().array().$type<(number | null)[]>().notNull().unique(),
     name: varchar({ length: 512 }).notNull(),
     typeStr: varchar({ length: 50 }).notNull(),
     tag: text(),
     meta: jsonb(),
     logo: jsonb(),
-    defaultAlertRules: jsonb(),
+    defaultAlertConfigs: jsonb(),
     disabledDate: timestamp({ withTimezone: true }),
     created: timestamp({ withTimezone: true }).notNull().defaultNow(),
     lastUpdated: timestamp({ withTimezone: true }).$onUpdateFn(() => new Date()),
@@ -46,7 +46,7 @@ export const orgUpdateDtoSchema = createUpdateSchema(orgs).pick({
   tag: true,
   meta: true,
   logo: true,
-  defaultAlertRules: true,
+  defaultAlertConfigs: true,
 });
 
 export const orgCreateDtoSchema = createInsertSchema(orgs).pick({
@@ -55,7 +55,7 @@ export const orgCreateDtoSchema = createInsertSchema(orgs).pick({
   tag: true,
   meta: true,
   logo: true,
-  defaultAlertRules: true,
+  defaultAlertConfigs: true,
 });
 
 export const defaultReturningOrgColumns = {
@@ -66,7 +66,6 @@ export const defaultReturningOrgColumns = {
   name: orgs.name,
   typeStr: orgs.typeStr,
   tag: orgs.tag,
-  defaultAlertRules: orgs.defaultAlertRules,
   created: orgs.created,
   lastUpdated: orgs.lastUpdated,
   disabledDate: orgs.disabledDate,

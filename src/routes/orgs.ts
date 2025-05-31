@@ -50,7 +50,7 @@ orgsRouter.post(
       .values({
         ...newOrg,
         orgLevel: parentOrg.orgLevel + 1,
-        orgTree: [], // Temporary value, will be updated below
+        orgTree: Array(15).fill(-1), // Temporary value, will be updated below
       })
       .returning({ id: orgs.id });
 
