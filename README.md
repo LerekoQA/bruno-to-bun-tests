@@ -3,9 +3,18 @@
 A prototype for replacing the existing `management_rest_server` API with a more modern and performant REST API for DeepAlert's user, organization, site and alert rule management system, built with **Bun**, **Hono**, **Drizzle**, and **Zod**.
 
 ## Overview
-This prototype serves as the backend API for managing users, organizations, and role-based permissions within the DeepAlert platform. It provides a secure, scalable foundation for user authentication, authorization, and organizational hierarchy management.
+This prototype serves as the backend API for managing users, organizations, and role-based permissions within the DeepAlert platform. Currently, this is designed to work alongside the legacy API, but the intent is to eventually replace it completely and rely an DeepAPI for more complex requests.
 
-Currently, this is designed to work alongside the legacy API, but the intent is to eventually replace it completely and rely an DeepAPI for more complex requests.
+### Tech Stack
+
+- **Runtime**: [Bun](https://bun.sh/)
+- **Framework**: [Hono](https://hono.dev/)
+- **Database**: PostgreSQL with [Drizzle ORM](https://orm.drizzle.team/)
+- **Validation**: [Zod](https://zod.dev/)
+- **Testing**: Bun's built-in test runner
+- **API Testing**: [Bruno](https://www.usebruno.com/) for API collection management
+
+
 
 ### **Authentication & Authorization**
 - JWT-based authentication (using the same payloads as `management_rest_server`)
@@ -19,14 +28,6 @@ Currently, this is designed to work alongside the legacy API, but the intent is 
 - Zod schema validation for type safety
 - Permission guards for resource access control
 
-### Tech Stack
-
-- **Runtime**: [Bun](https://bun.sh/) - Fast JavaScript runtime and package manager
-- **Framework**: [Hono](https://hono.dev/) - Lightweight web framework
-- **Database**: PostgreSQL with [Drizzle ORM](https://orm.drizzle.team/)
-- **Validation**: [Zod](https://zod.dev/) for schema validation
-- **Testing**: Bun's built-in test runner
-- **API Testing**: [Bruno](https://www.usebruno.com/) for API collection management
 
 ## Project Structure
 
