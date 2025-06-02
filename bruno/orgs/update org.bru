@@ -16,7 +16,7 @@ params:path {
 
 body:json {
   {
-    "name": "Updated Organization Name",
+    "name": "Updated Organisation Name",
     "meta": {
       "description": "Updated via Bruno test",
       "lastModified": "{{$timestamp}}"
@@ -27,6 +27,6 @@ body:json {
 assert {
   res.status: eq 200
   res.headers["content-type"]: eq application/json
-  res.body.name: eq Updated Organization Name
+  res.body.name: eq Updated Organisation Name
   res.body.id: eq 3
 }

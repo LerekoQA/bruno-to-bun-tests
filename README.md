@@ -1,9 +1,9 @@
 # DeepAlert Management REST API Prototype
 
-A prototype for replacing the existing `management_rest_server` API with a more modern and performant REST API for DeepAlert's user, organization, site and alert rule management system, built with **Bun**, **Hono**, **Drizzle**, and **Zod**.
+A prototype for replacing the existing `management_rest_server` API with a more modern and performant REST API for DeepAlert's user, organisation, site and alert rule management system, built with **Bun**, **Hono**, **Drizzle**, and **Zod**.
 
 ## Overview
-This prototype serves as the backend API for managing users, organizations, and role-based permissions within the DeepAlert platform. Currently, this is designed to work alongside the legacy API, but the intent is to eventually replace it completely and rely an DeepAPI for more complex requests.
+This prototype serves as the backend API for managing users, organisations, and role-based permissions within the DeepAlert platform. Currently, this is designed to work alongside the legacy API, but the intent is to eventually replace it completely and rely an DeepAPI for more complex requests.
 
 ### Tech Stack
 
@@ -21,7 +21,7 @@ This prototype serves as the backend API for managing users, organizations, and 
 - No login handling or token refresh implemented, this is still handled by the legacy API
 - Role-based access control (RBAC) with granular permissions
 - Support for Create, Read, Update, Delete permissions per resource
-- Organizational hierarchy with inherited permissions based on org tree
+- Organisational hierarchy with inherited permissions based on org tree
 
 ###  **Security Features**
 - Middleware-based request validation
@@ -113,10 +113,20 @@ Very few endpoints have been implemented so far. They're all under the default b
 - `GET /public/alive` - Health check endpoint
 
 ### User Management
-- `GET /users` - List users (Requires an `orgId` query parameter for filtering)
+- `GET /users?orgId=<orgId>` - List users belonging to an organisation 
+  - `includeDisabled=true` - Include all users in the response
 - `POST /users` - Create a new user. Users must be created with an associated organisation and role, supplied via `orgId` and `roleId` fields in the request body.
 - `GET /users/:userId` - Get details for a specific user
+  - `verbose=true` - Returns all non-sensitive fields
 - `PUT /users/:userId` - Update user information
+
+### Organisation Management
+- `GET /orgs?orgId=<orgId>` - List sub-organisations of an organisation
+  - `includeSubOrgs=true` - Include nested sub-organisations in the response, rather than just direct children
+  - `includeDisabled=true` - Include all organisations in the response
+- `POST /orgs` - Create a new organisation. Body requires a `parentOrgId` field to establish organisational hierarchy
+- `GET /orgs/:orgId` - Get detailed information for a specific organisation
+- `PUT /orgs/:orgId` - Update organisation information
 
 ## Permission System
 

@@ -12,12 +12,12 @@ post {
 
 body:json {
   {
-    "name": "TestOrganization22",
+    "name": "TestOrganisation22",
     "typeStr": "department",
     "tag": "test-org-{{$timestamp}}",
     "parentOrgId": 3,
     "meta": {
-      "description": "Test organization created via Bruno"
+      "description": "Test organisation created via Bruno"
     }
   }
 }
@@ -25,7 +25,7 @@ body:json {
 assert {
   res.status: eq 201
   res.headers["content-type"]: eq application/json
-  res.body.name: eq TestOrganization22
+  res.body.name: eq TestOrganisation22
   res.body.typeStr: eq department
   res.body.orgLevel: isNumber
   res.body.orgTree: isArray
