@@ -1,0 +1,21 @@
+meta {
+  name: list orgs
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{BASE_URL}}/orgs
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~orgId: 3
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body: isArray
+}

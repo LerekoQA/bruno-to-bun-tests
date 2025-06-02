@@ -2,6 +2,8 @@ import { relations, sql } from "drizzle-orm";
 import { boolean, integer, jsonb, pgTable, serial, smallint, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 import { createSchemaFactory } from "drizzle-zod";
 import { z } from "zod/v4";
+
+import { arrayRemoveNulls } from "../utils";
 import { userOrgRoles } from "./userOrgRoles";
 
 export const orgs = pgTable(
@@ -62,7 +64,7 @@ export const defaultReturningOrgColumns = {
   id: orgs.id,
   enabled: orgs.enabled,
   orgLevel: orgs.orgLevel,
-  orgTree: orgs.orgTree,
+  orgTree: arrayRemoveNulls(orgs.orgTree),
   name: orgs.name,
   typeStr: orgs.typeStr,
   tag: orgs.tag,

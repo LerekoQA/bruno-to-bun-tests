@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { except } from "hono/combine";
+import { logger as honoLogger } from "hono/logger";
 import { prettyJSON } from "hono/pretty-json";
 
 import { decodeUser } from "./middleware/decodeUser";
@@ -13,7 +14,7 @@ import { name, version } from "../package.json";
 checkConfig();
 
 const app = new Hono({ strict: false }).basePath(process.env.DA_API_BASE_PATH || "/api/v2.0");
-app.use(createZstdMiddleware({ verbose: true }), prettyJSON());
+app.use(honoLogger(), createZstdMiddleware({ verbose: true }), prettyJSON());
 app.use("/*", except("/public/*", decodeUser));
 
 app.get("/public/alive", c => {

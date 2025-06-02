@@ -1,0 +1,25 @@
+meta {
+  name: error - update org not found
+  type: http
+  seq: 10
+}
+
+put {
+  url: {{BASE_URL}}/orgs/:orgId
+  body: json
+  auth: inherit
+}
+
+params:path {
+  orgId: 99999
+}
+
+body:json {
+  {
+    "name": "Updated Name"
+  }
+}
+
+assert {
+  res.status: eq 403
+}

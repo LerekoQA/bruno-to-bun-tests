@@ -7,6 +7,7 @@ import { logger } from "../../util/logger";
 import { db } from "../index";
 import { orgs } from "../schemas/orgs";
 import { userOrgRoles } from "../schemas/userOrgRoles";
+import { arrayRemoveNulls } from "../utils";
 
 // Gets a list of all sub-orgs of a given org, by searching through the org tree entries
 // Uses a 1h  TTL for cache lookups
@@ -70,12 +71,12 @@ export async function isUserUnderOrg(userId: ModelId, parentOrgId: ModelId) {
   }
 
   const orgMemberships = await db
-    .select({ orgId: userOrgRoles.orgId, orgTree: orgs.orgTree })
+    .select({ orgId: userOrgRoles.orgId, orgTree: arrayRemoveNulls(orgs.orgTree) })
     .from(userOrgRoles)
     .innerJoin(orgs, eq(orgs.id, userOrgRoles.orgId))
     .where(eq(userOrgRoles.userId, userId));
 
-  // User is not a member of any organizations
+  // User is not a member of any organisations
   if (!orgMemberships.length) {
     return false;
   }

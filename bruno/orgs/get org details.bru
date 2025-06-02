@@ -1,0 +1,25 @@
+meta {
+  name: get org details
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{BASE_URL}}/orgs/:orgId
+  body: none
+  auth: inherit
+}
+
+params:path {
+  orgId: 3
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body.id: eq 3
+  res.body.name: isString
+  res.body.typeStr: isString
+  res.body.orgLevel: isNumber
+  res.body.orgTree: isArray
+}

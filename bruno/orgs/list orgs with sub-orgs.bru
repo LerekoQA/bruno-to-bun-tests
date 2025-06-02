@@ -1,0 +1,22 @@
+meta {
+  name: list orgs with sub-orgs
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{BASE_URL}}/orgs?includeSubOrgs=true
+  body: none
+  auth: inherit
+}
+
+params:query {
+  includeSubOrgs: true
+  ~orgId: 1
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body: isArray
+}

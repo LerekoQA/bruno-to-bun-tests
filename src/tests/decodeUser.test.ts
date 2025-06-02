@@ -34,7 +34,7 @@ describe("decodeUser middleware", () => {
         entry_orgs: [
           {
             id: 456,
-            name: "Test Organization",
+            name: "Test Organisation",
           },
         ],
       },
@@ -63,7 +63,7 @@ describe("decodeUser middleware", () => {
         entry_orgs: [
           {
             id: 456,
-            name: "Test Organization",
+            name: "Test Organisation",
           },
         ],
       },
@@ -89,7 +89,7 @@ describe("decodeUser middleware", () => {
         entry_orgs: [
           {
             id: 456,
-            name: "Test Organization",
+            name: "Test Organisation",
           },
         ],
       },
@@ -118,7 +118,7 @@ describe("decodeUser middleware", () => {
         entry_orgs: [
           {
             id: 456,
-            name: "Test Organization",
+            name: "Test Organisation",
           },
         ],
       },
@@ -188,7 +188,7 @@ describe("decodeUser middleware", () => {
         entry_orgs: [
           {
             id: 456,
-            name: "Test Organization",
+            name: "Test Organisation",
           },
         ],
       },
@@ -217,7 +217,7 @@ describe("decodeUser middleware", () => {
         entry_orgs: [
           {
             id: 456,
-            name: "Test Organization",
+            name: "Test Organisation",
           },
         ],
       },
@@ -275,7 +275,7 @@ describe("decodeUser middleware", () => {
         entry_orgs: [
           {
             id: 456,
-            name: "Test Organization",
+            name: "Test Organisation",
           },
         ],
       },
@@ -304,7 +304,7 @@ describe("decodeUser middleware", () => {
         entry_orgs: [
           {
             id: 456,
-            name: "Test Organization",
+            name: "Test Organisation",
           },
         ],
       },
@@ -336,7 +336,7 @@ describe("decodeUser middleware", () => {
         entry_orgs: [
           {
             id: 456,
-            name: "Test Organization",
+            name: "Test Organisation",
           },
         ],
       },
@@ -363,7 +363,7 @@ describe("decodeUser middleware", () => {
         entry_orgs: [
           {
             id: 456,
-            name: "Test Organization",
+            name: "Test Organisation",
           },
         ],
       },
@@ -393,7 +393,7 @@ describe("decodeUser middleware", () => {
         entry_orgs: [
           {
             id: 456,
-            name: "Test Organization",
+            name: "Test Organisation",
           },
         ],
       },
@@ -422,7 +422,7 @@ describe("decodeUser middleware", () => {
       entryOrgs: [
         {
           id: 456,
-          name: "Test Organization",
+          name: "Test Organisation",
         },
       ],
     });

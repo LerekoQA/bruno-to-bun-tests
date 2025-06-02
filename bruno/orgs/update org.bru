@@ -1,0 +1,32 @@
+meta {
+  name: update org
+  type: http
+  seq: 6
+}
+
+put {
+  url: {{BASE_URL}}/orgs/:orgId
+  body: json
+  auth: inherit
+}
+
+params:path {
+  orgId: 3
+}
+
+body:json {
+  {
+    "name": "Updated Organization Name",
+    "meta": {
+      "description": "Updated via Bruno test",
+      "lastModified": "{{$timestamp}}"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body.name: eq Updated Organization Name
+  res.body.id: eq 3
+}

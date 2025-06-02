@@ -1,0 +1,27 @@
+meta {
+  name: re-enable org
+  type: http
+  seq: 8
+}
+
+put {
+  url: {{BASE_URL}}/orgs/:orgId
+  body: json
+  auth: inherit
+}
+
+params:path {
+  orgId: 3
+}
+
+body:json {
+  {
+    "enabled": true
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body.enabled: eq true
+}

@@ -5,20 +5,20 @@ import { z } from "zod/v4";
 
 import { db } from "../db";
 import { defaultReturningOrgColumns, orgCreateDtoSchema, orgUpdateDtoSchema, orgs } from "../db/schemas/orgs";
-import { populateDateUpdates } from "../db/utils";
+import { arrayRemoveNulls, populateDateUpdates } from "../db/utils";
 import { ROOT_ORG_ID, canAccessOrg } from "../guards/orgAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { ModelIdSchema } from "../models/common/modelId";
 import { Permissions, Resource } from "../models/user/permissions";
 import { logger as baseLogger } from "../util/logger";
-import { calculateOrgTree } from "../util/orgTree";
+import { calculateOrgTree, isParentOrg } from "../util/orgTree";
 import { zQueryBool, zQueryId } from "../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "ORG-ROUTER" });
 const orgsRouter = new Hono<{ Variables: ValidatedVariables }>();
 
-// Create a new organization
+// Create a new organisation
 orgsRouter.post(
   "/",
   zValidator(
@@ -37,14 +37,17 @@ orgsRouter.post(
       return c.json({ message: "Forbidden" }, 403);
     }
 
-    // Get parent organization to calculate orgTree and orgLevel
-    const [parentOrg] = await db.select({ orgTree: orgs.orgTree, orgLevel: orgs.orgLevel }).from(orgs).where(eq(orgs.id, parentOrgId));
+    // Get parent organisation to calculate orgTree and orgLevel
+    const [parentOrg] = await db
+      .select({ orgTree: arrayRemoveNulls(orgs.orgTree), orgLevel: orgs.orgLevel })
+      .from(orgs)
+      .where(eq(orgs.id, parentOrgId));
 
     if (!parentOrg) {
-      return c.json({ message: "Parent organization not found" }, 404);
+      return c.json({ message: "Parent organisation not found" }, 404);
     }
 
-    // First insert the organization to get the ID
+    // First insert the organisation to get the ID
     const [org] = await db
       .insert(orgs)
       .values({
@@ -55,13 +58,13 @@ orgsRouter.post(
       .returning({ id: orgs.id });
 
     if (!org) {
-      return c.json({ message: "Failed to create organization" }, 500);
+      return c.json({ message: "Failed to create organisation" }, 500);
     }
 
     // Calculate the new orgTree using the utility function
     const newOrgTree = calculateOrgTree(parentOrg.orgTree, org.id);
 
-    // Update the organization with the correct orgTree
+    // Update the organisation with the correct orgTree
     const [updatedOrg] = await db
       .update(orgs)
       .set({ orgTree: newOrgTree })
@@ -69,59 +72,76 @@ orgsRouter.post(
       .returning(defaultReturningOrgColumns);
 
     if (!updatedOrg) {
-      return c.json({ message: "Failed to update organization tree" }, 500);
+      return c.json({ message: "Failed to update organisation tree" }, 500);
     }
 
-    logger.info(`Created organization ${updatedOrg.id} under parent ${parentOrgId}`);
+    logger.info(`Created organisation ${updatedOrg.id} under parent ${parentOrgId}`);
 
     return c.json(updatedOrg, 201);
   },
 );
 
-// List all organizations that the user has access to
+// List all organisations under the given organisation. If no orgId is provided, the user's entryOrgId will be used
+// If includeSubOrgs is true, all organisations below the target org in the org tree will be included, otherwise only direct children will be included
 orgsRouter.get(
   "/",
   zValidator(
     "query",
     z.object({
+      orgId: zQueryId.optional(),
       includeSubOrgs: zQueryBool.optional(),
       includeDisabled: zQueryBool.optional(),
     }),
   ),
   checkPermissions([Resource.Org, Permissions.Read]),
   async c => {
-    const { includeSubOrgs, includeDisabled } = c.req.valid("query");
-    const userEntryOrgId = c.var.user.entryOrgId;
+    const { includeSubOrgs, includeDisabled, orgId } = c.req.valid("query");
 
-    const conditions = [];
-
-    // Filter based on user's access
-    if (userEntryOrgId !== ROOT_ORG_ID) {
-      if (includeSubOrgs) {
-        // Include the user's org and all sub-orgs
-        conditions.push(sql`${userEntryOrgId} = ANY(${orgs.orgTree}) OR ${orgs.id} = ${userEntryOrgId}`);
-      } else {
-        // Only include the user's direct org
-        conditions.push(eq(orgs.id, userEntryOrgId));
+    // Check that the current user has access to this org
+    if (orgId) {
+      const orgAccess = await canAccessOrg(orgId, c.var.user.entryOrgId);
+      if (!orgAccess) {
+        return c.json({ message: "Forbidden" }, 403);
       }
     }
-    // If user has ROOT_ORG_ID access, they can see all orgs (no additional conditions)
+    const targetId = orgId || c.var.user.entryOrgId;
+    const isRootOrg = targetId === ROOT_ORG_ID;
+    const conditions = [];
+
+    if (includeSubOrgs) {
+      // Root org includes all sub-orgs
+      if (!isRootOrg) {
+        conditions.push(sql`${targetId} = ANY(${orgs.orgTree}) OR ${orgs.id} = ${targetId}`);
+      }
+    } else {
+      // Filter the same way for now, and strip out sub-orgs
+      if (!isRootOrg) {
+        conditions.push(sql`${targetId} = ANY(${orgs.orgTree}) OR ${orgs.id} = ${targetId}`);
+      } else {
+        // Direct descendants of the root have a single non-null value in orgTree (their orgId)
+        conditions.push(eq(sql`array_length(${arrayRemoveNulls(orgs.orgTree)}, 1)`, 1));
+      }
+    }
 
     if (!includeDisabled) {
       conditions.push(eq(orgs.enabled, true), isNull(orgs.disabledDate));
     }
 
-    const organizations = await db
+    let organisations = await db
       .select(defaultReturningOrgColumns)
       .from(orgs)
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(orgs.orgLevel, orgs.name);
+      .where(conditions.length > 0 ? and(...conditions) : undefined);
 
-    return c.json(organizations);
+    if (!isRootOrg && !includeSubOrgs) {
+      // Filter out sub-orgs that aren't direct children. In future we will do this on the SQL side instead
+      organisations = organisations.filter(org => isParentOrg(targetId, org.orgTree));
+    }
+
+    return c.json(organisations);
   },
 );
 
-// Get detailed information on a specific organization
+// Get detailed information on a specific organisation
 orgsRouter.get(
   "/:orgId",
   zValidator("param", z.object({ orgId: zQueryId })),
@@ -135,17 +155,17 @@ orgsRouter.get(
       return c.json({ message: "Forbidden" }, 403);
     }
 
-    const [organization] = await db.select(defaultReturningOrgColumns).from(orgs).where(eq(orgs.id, orgId));
+    const [organisation] = await db.select(defaultReturningOrgColumns).from(orgs).where(eq(orgs.id, orgId));
 
-    if (!organization) {
-      return c.json({ message: "Organization not found" }, 404);
+    if (!organisation) {
+      return c.json({ message: "Organisation not found" }, 404);
     }
 
-    return c.json(organization);
+    return c.json(organisation);
   },
 );
 
-// Update an organization
+// Update an organisation
 orgsRouter.put(
   "/:orgId",
   zValidator("param", z.object({ orgId: zQueryId })),
@@ -168,10 +188,10 @@ orgsRouter.put(
       .returning(defaultReturningOrgColumns);
 
     if (!updatedOrg) {
-      return c.json({ message: "Organization not found" }, 404);
+      return c.json({ message: "Organisation not found" }, 404);
     }
 
-    logger.info(`Updated organization ${orgId}`);
+    logger.info(`Updated organisation ${orgId}`);
 
     return c.json(updatedOrg);
   },
