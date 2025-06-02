@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { type SQL, and, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod/v4";
 
@@ -106,7 +106,7 @@ orgsRouter.get(
     }
     const targetId = orgId || c.var.user.entryOrgId;
     const isRootOrg = targetId === ROOT_ORG_ID;
-    const conditions = [];
+    const conditions: SQL[] = [];
 
     if (includeSubOrgs) {
       // Root org includes all sub-orgs

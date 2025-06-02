@@ -1,4 +1,4 @@
-import { type SQLWrapper, and, eq, isNull, or, sql } from "drizzle-orm";
+import { type SQL, and, eq, isNull, or, sql } from "drizzle-orm";
 
 import { ROOT_ORG_ID } from "../../guards/orgAccess";
 import type { ModelId } from "../../models/common/modelId";
@@ -13,7 +13,7 @@ import { arrayRemoveNulls } from "../utils";
 // Uses a 1h  TTL for cache lookups
 export async function getSubOrgs(orgId: ModelId, includeDisabled = true) {
   const cacheKey = `"sub-orgs":${orgId}:${includeDisabled ? "all" : "enabled"}`;
-  const conditions: SQLWrapper[] = [];
+  const conditions: SQL[] = [];
 
   if (!includeDisabled) {
     conditions.push(eq(orgs.enabled, true), isNull(orgs.disabledDate));

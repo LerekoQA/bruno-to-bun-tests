@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { type SQL, and, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod/v4";
 
@@ -86,7 +86,7 @@ usersRouter.get(
       return c.json({ message: "Forbidden" }, 403);
     }
 
-    const conditions = [];
+    const conditions: SQL[] = [];
 
     if (includeSubOrgs) {
       if (orgId !== ROOT_ORG_ID) {
