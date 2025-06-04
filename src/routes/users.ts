@@ -34,7 +34,7 @@ usersRouter.post(
     const { orgId, roleId, ...newUser } = c.req.valid("json");
 
     // Check that the current user has access to the org
-    const orgAccess = await canAccessOrg(orgId, c.var.user.entryOrgId);
+    const orgAccess = await canAccessOrg(orgId, c);
     if (!orgAccess) {
       return c.json({ message: "Forbidden" }, 403);
     }
@@ -81,7 +81,8 @@ usersRouter.get(
   ]),
   async c => {
     const { orgId, includeSubOrgs, includeDisabled } = c.req.valid("query");
-    const orgAccess = await canAccessOrg(orgId, c.var.user.entryOrgId);
+
+    const orgAccess = await canAccessOrg(orgId, c);
     if (!orgAccess) {
       return c.json({ message: "Forbidden" }, 403);
     }
@@ -128,14 +129,15 @@ usersRouter.get(
   checkPermissions([Resource.User, Permissions.Read], true),
   async c => {
     const { userId } = c.req.valid("param");
-    const isSelf = userId === c.var.user.userId;
 
-    const canAccess = isSelf || (await canAccessUser(userId, c.var.user.entryOrgId, true));
+    const canAccess = await canAccessUser(userId, c, true);
     if (!canAccess) {
       return c.json({ message: "Forbidden" }, 403);
     }
 
     const verbose = c.req.valid("query")?.verbose;
+    const isSelf = userId === c.var.user.userId;
+
     if (verbose) {
       const user = await db.query.users.findFirst({
         where: eq(users.id, userId),
@@ -156,9 +158,11 @@ usersRouter.get(
           },
         },
       });
+
       if (!user) {
         return c.json({ message: "User not found" }, 404);
       }
+
       // Filter out user roles based on the org access
       user.userOrgRoles = user.userOrgRoles.filter(role => role.org.id === c.var.user.entryOrgId);
       // Adjust the org roles response a bit
@@ -193,15 +197,14 @@ usersRouter.put(
   checkPermissions([Resource.User, Permissions.Update], true),
   async c => {
     const { userId } = c.req.valid("param");
-    const isSelf = userId === c.var.user.userId;
 
-    const canModify = isSelf || (await canModifyUser(userId, c.var.user.entryOrgId));
-
+    const canModify = await canModifyUser(userId, c);
     if (!canModify) {
       return c.json({ message: "Forbidden" }, 403);
     }
 
     const updateDto = c.req.valid("json");
+    const isSelf = userId === c.var.user.userId;
 
     // Some adjustments around enabling/disabling accounts
     if (isSelf && updateDto.enabled === true) {

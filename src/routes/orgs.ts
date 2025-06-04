@@ -31,8 +31,7 @@ orgsRouter.post(
   async c => {
     const { parentOrgId, ...newOrg } = c.req.valid("json");
 
-    // Check that the current user has access to the parent org
-    const orgAccess = await canAccessOrg(parentOrgId, c.var.user.entryOrgId);
+    const orgAccess = await canAccessOrg(parentOrgId, c);
     if (!orgAccess) {
       return c.json({ message: "Forbidden" }, 403);
     }
@@ -97,14 +96,12 @@ orgsRouter.get(
   async c => {
     const { includeSubOrgs, includeDisabled, orgId } = c.req.valid("query");
 
-    // Check that the current user has access to this org
-    if (orgId) {
-      const orgAccess = await canAccessOrg(orgId, c.var.user.entryOrgId);
-      if (!orgAccess) {
-        return c.json({ message: "Forbidden" }, 403);
-      }
-    }
     const targetId = orgId || c.var.user.entryOrgId;
+    const orgAccess = await canAccessOrg(targetId, c);
+    if (!orgAccess) {
+      return c.json({ message: "Forbidden" }, 403);
+    }
+
     const isRootOrg = targetId === ROOT_ORG_ID;
     const conditions: SQL[] = [];
 
@@ -149,8 +146,7 @@ orgsRouter.get(
   async c => {
     const { orgId } = c.req.valid("param");
 
-    // Check that the current user has access to this org
-    const orgAccess = await canAccessOrg(orgId, c.var.user.entryOrgId);
+    const orgAccess = await canAccessOrg(orgId, c);
     if (!orgAccess) {
       return c.json({ message: "Forbidden" }, 403);
     }
@@ -175,8 +171,7 @@ orgsRouter.put(
     const { orgId } = c.req.valid("param");
     const updateData = c.req.valid("json");
 
-    // Check that the current user has access to this org
-    const orgAccess = await canAccessOrg(orgId, c.var.user.entryOrgId);
+    const orgAccess = await canAccessOrg(orgId, c);
     if (!orgAccess) {
       return c.json({ message: "Forbidden" }, 403);
     }

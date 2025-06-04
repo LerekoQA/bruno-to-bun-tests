@@ -107,7 +107,8 @@ Alternatively you can grab the collection from the repo and use the Bruno applic
 [<img src="https://fetch.usebruno.com/button.svg" alt="Fetch in Bruno" style="width: 130px; height: 30px;" width="128" height="32">](https://fetch.usebruno.com?url=https%3A%2F%2Fgithub.com%2Fdeepalertai%2Fmanagement_rest_prototype.git "target=_blank rel=noopener noreferrer")
 
 ## API Endpoints
-Very few endpoints have been implemented so far. They're all under the default base path of `/api/v2.0`.
+Very few endpoints have been implemented so far. They're all under the default base path of `/api/v2.0`. 
+Endpoints _must_ either perform a resource check (`canAccessOrg`, `canAccessUser`, etc.) or explicitly bypass the check with the `bypassResourceCheck` middleware.
 
 ### Public Endpoints
 - `GET /public/alive` - Health check endpoint

@@ -60,7 +60,8 @@ export async function isUserInOrg(userId: ModelId, parentOrgId: ModelId, include
   }
 
   // Direct check if the user is in the parent org
-  return db.$count(userOrgRoles, and(eq(userOrgRoles.orgId, parentOrgId), eq(userOrgRoles.userId, userId)));
+  const roleCount = await db.$count(userOrgRoles, and(eq(userOrgRoles.orgId, parentOrgId), eq(userOrgRoles.userId, userId)));
+  return roleCount > 0;
 }
 
 // Check if the user is exclusively in the parent org and sub-orgs
