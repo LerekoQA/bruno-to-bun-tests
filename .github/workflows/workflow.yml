@@ -21,7 +21,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - uses: biomejs/setup-biome@v2
         with:
-          version: latest
+          version: 1.9.4
       - name: Run format check
         run: biome format .
 
@@ -32,7 +32,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - uses: biomejs/setup-biome@v2
         with:
-          version: latest
+          version: 1.9.4
       - name: Run lint check
         run: biome lint
 
