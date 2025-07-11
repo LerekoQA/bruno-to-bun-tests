@@ -1,5 +1,6 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 
+import { logger } from "../util/logger";
 import { orgs, orgsRelations } from "./schemas/orgs";
 import { roles, rolesRelations } from "./schemas/roles";
 import { userOrgRoles, userOrgRolesRelations } from "./schemas/userOrgRoles";
@@ -10,5 +11,24 @@ export const db = drizzle(process.env.DA_DB_CONNECTION_STRING, {
   logger: true,
   schema: { users, usersRelations, orgs, orgsRelations, roles, rolesRelations, userOrgRoles, userOrgRolesRelations },
 });
+
+export let dbReady = false;
+
+async function testConnection() {
+  db.execute("SELECT 1")
+    .then(() => {
+      if (!dbReady) {
+        logger.info(`Database connection to ${process.env.DA_DB_CONNECTION_STRING} established`);
+      }
+      dbReady = true;
+    })
+    .catch(() => {
+      logger.warn(`Database connection to ${process.env.DA_DB_CONNECTION_STRING} failed`);
+      dbReady = false;
+    });
+}
+
+testConnection();
+setInterval(testConnection, 30000);
 
 export type DB = typeof db;

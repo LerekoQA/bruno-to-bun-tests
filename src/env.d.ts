@@ -4,5 +4,6 @@ declare module "bun" {
     DA_JWT_SECRET_KEY: string;
     DA_REDIS_URL?: string;
     DA_API_BASE_PATH?: string;
+    DA_API_PORT?: string;
   }
 }
