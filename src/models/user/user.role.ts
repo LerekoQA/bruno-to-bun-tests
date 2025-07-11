@@ -1,4 +1,4 @@
-import { z } from "zod/v4";
+import { z } from "zod";
 
 export enum UserRole {
   BillingAdmin = "billing_admin",

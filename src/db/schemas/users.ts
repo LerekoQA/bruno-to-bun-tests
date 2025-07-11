@@ -1,7 +1,7 @@
 import { relations } from "drizzle-orm";
 import { boolean, jsonb, pgTable, serial, text, timestamp, varchar } from "drizzle-orm/pg-core";
 import { createSchemaFactory } from "drizzle-zod";
-import { z } from "zod/v4";
+import { z } from "zod";
 import { userOrgRoles } from "./userOrgRoles";
 
 export const users = pgTable("deepalert_user", {

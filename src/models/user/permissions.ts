@@ -1,4 +1,4 @@
-import { z } from "zod/v4";
+import { z } from "zod";
 
 import { logger } from "../../util/logger";
 import defaultPermissions from "./default-permissions.json";

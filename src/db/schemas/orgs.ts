@@ -1,7 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { boolean, integer, jsonb, pgTable, serial, smallint, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 import { createSchemaFactory } from "drizzle-zod";
-import { z } from "zod/v4";
+import { z } from "zod";
 
 import { arrayRemoveNulls } from "../utils";
 import { userOrgRoles } from "./userOrgRoles";

@@ -1,7 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { type SQL, and, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { z } from "zod/v4";
+import { z } from "zod";
 
 import { db } from "../db";
 import { orgs } from "../db/schemas/orgs";

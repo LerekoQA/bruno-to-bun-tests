@@ -16,11 +16,11 @@
     "@hono/zod-validator": "^0.7.0",
     "drizzle-orm": "^0.44.2",
     "drizzle-zod": "^0.8.2",
-    "es-toolkit": "^1.39.4",
-    "hono": "^4.8.2",
+    "es-toolkit": "^1.39.7",
+    "hono": "^4.8.4",
     "postgres": "^3.4.7",
     "winston": "^3.17.0",
-    "zod": "^3.25.67"
+    "zod": "^4.0.5"
   },
   "peerDependencies": {
     "typescript": "~5.8.3"
@@ -28,6 +28,6 @@
   "devDependencies": {
     "@biomejs/biome": "1.9.4",
     "@types/bun": "latest",
-    "drizzle-kit": "^0.31.1"
+    "drizzle-kit": "^0.31.4"
   }
 }
