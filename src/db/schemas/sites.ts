@@ -1,0 +1,110 @@
+import { relations, sql } from "drizzle-orm";
+import { boolean, doublePrecision, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { createSchemaFactory } from "drizzle-zod";
+import { z } from "zod";
+
+import { arrayRemoveNulls } from "../utils";
+import { orgs } from "./orgs";
+
+export const sites = pgTable(
+  "site",
+  {
+    id: serial().primaryKey(),
+    enabled: boolean().notNull().default(true),
+
+    orgId: integer()
+      .notNull()
+      .references(() => orgs.id),
+    orgTree: integer().array().$type<(number | null)[]>().notNull(),
+    name: varchar({ length: 256 }).notNull(),
+    latitude: doublePrecision(),
+    longitude: doublePrecision(),
+    address: text(),
+    tag: text(),
+
+    billingRateId: integer().notNull(), // TODO: update to foreign key of billing rate table
+    billingStartDate: timestamp({ withTimezone: true }).notNull(),
+    dateForDeactivation: timestamp({ withTimezone: true }),
+    activeDynDns: boolean().default(false),
+    requestDynDns: boolean().default(false),
+    dynDnsDomain: varchar({ length: 256 }),
+    dynDnsUsername: varchar({ length: 256 }),
+    dynDnsPassword: varchar({ length: 256 }),
+
+    sop: text(),
+    note: text(),
+    meta: jsonb(),
+    defaultAlertConfigs: jsonb(),
+
+    disabledDate: timestamp({ withTimezone: true }),
+    created: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    lastUpdated: timestamp({ withTimezone: true }).$onUpdateFn(() => new Date()),
+  },
+  table => {
+    return {
+      siteOrgTreeNameUnique: uniqueIndex("_site_org_tree_name_uc").on(table.orgTree, table.name),
+      tagUniqueNonNull: uniqueIndex("idx_unique_site_tag_non_null").on(table.tag).where(sql`${table.tag} IS NOT NULL`),
+    };
+  },
+);
+
+export const sitesRelations = relations(sites, ({ one }) => ({
+  org: one(orgs, { fields: [sites.orgId], references: [orgs.id] }),
+  // billingRate: one(billingRates, { fields: [sites.billingRateId], references: [billingRates.id] }), // Uncomment when billingRates schema is created
+}));
+
+const { createInsertSchema, createUpdateSchema } = createSchemaFactory({
+  zodInstance: z,
+  coerce: { date: true },
+});
+
+// Not all fields can be set on create or update
+export const siteUpdateDtoSchema = createUpdateSchema(sites).pick({
+  enabled: true,
+  name: true,
+  latitude: true,
+  longitude: true,
+  address: true,
+  tag: true,
+  billingRateId: true,
+  billingStartDate: true,
+  sop: true,
+  note: true,
+  meta: true,
+  defaultAlertConfigs: true,
+});
+
+export const siteCreateDtoSchema = createInsertSchema(sites).pick({
+  orgId: true,
+  name: true,
+  latitude: true,
+  longitude: true,
+  address: true,
+  tag: true,
+  billingRateId: true,
+  billingStartDate: true,
+  sop: true,
+  note: true,
+  meta: true,
+  defaultAlertConfigs: true,
+});
+
+export const defaultReturningSiteColumns = {
+  id: sites.id,
+  enabled: sites.enabled,
+  orgId: sites.orgId,
+  orgTree: arrayRemoveNulls(sites.orgTree),
+  name: sites.name,
+  latitude: sites.latitude,
+  longitude: sites.longitude,
+  address: sites.address,
+  tag: sites.tag,
+  billingRateId: sites.billingRateId,
+  billingStartDate: sites.billingStartDate,
+  created: sites.created,
+  lastUpdated: sites.lastUpdated,
+  disabledDate: sites.disabledDate,
+};
+
+export type SiteUpdateDto = z.infer<typeof siteUpdateDtoSchema>;
+export type SiteCreateDto = z.infer<typeof siteCreateDtoSchema>;

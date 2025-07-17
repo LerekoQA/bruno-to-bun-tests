@@ -4,6 +4,7 @@ import { createSchemaFactory } from "drizzle-zod";
 import { z } from "zod";
 
 import { arrayRemoveNulls } from "../utils";
+import { sites } from "./sites";
 import { userOrgRoles } from "./userOrgRoles";
 
 export const orgs = pgTable(
@@ -33,6 +34,7 @@ export const orgs = pgTable(
 
 export const orgsRelations = relations(orgs, ({ many }) => ({
   userOrgRoles: many(userOrgRoles),
+  sites: many(sites),
 }));
 
 const { createInsertSchema, createUpdateSchema } = createSchemaFactory({
