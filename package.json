@@ -18,6 +18,7 @@
     "drizzle-zod": "^0.8.2",
     "es-toolkit": "^1.39.7",
     "hono": "^4.8.5",
+    "ioredis": "^5.6.1",
     "postgres": "^3.4.7",
     "winston": "^3.17.0",
     "zod": "^4.0.5"

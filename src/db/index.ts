@@ -1,4 +1,5 @@
 import { drizzle } from "drizzle-orm/postgres-js";
+import { z } from "zod";
 
 import { logger } from "../util/logger";
 import { orgs, orgsRelations } from "./schemas/orgs";
@@ -8,7 +9,7 @@ import { users, usersRelations } from "./schemas/users";
 
 export const db = drizzle(process.env.DA_DB_CONNECTION_STRING, {
   casing: "snake_case",
-  logger: true,
+  logger: z.stringbool().default(false).parse(process.env.DA_DEBUG_SQL),
   schema: { users, usersRelations, orgs, orgsRelations, roles, rolesRelations, userOrgRoles, userOrgRolesRelations },
 });
 

@@ -1,13 +1,21 @@
-import { RedisClient } from "bun";
+import { Cluster, Redis } from "ioredis";
+import { z } from "zod";
 
 import { logger as baseLogger } from "../util/logger";
 
 const logger = baseLogger.child({ label: "REDIS-CACHE" });
 
 export const DEFAULT_CACHE_TTL = 3600; // 1 hour in seconds
-export const redis = new RedisClient(process.env.DA_REDIS_URL);
 
-redis.connect().then(() => logger.info("Redis client connected"));
+function getRedis() {
+  const useSingleNode = z.stringbool().default(false).parse(process.env.DA_REDIS_SINGLE_NODE);
+  if (useSingleNode) {
+    return new Redis(process.env.DA_REDIS_URL);
+  }
+  return new Cluster([process.env.DA_REDIS_URL]);
+}
+
+export const redis = getRedis();
 
 // Very simple redis-backed cache wrapper, might want to use something more complex (cachable, bentocache) in the future
 
@@ -31,7 +39,7 @@ export async function checkCacheOrQuery<T>(cacheKey: string, factory: () => Prom
   const result = await factory();
 
   try {
-    const payload = binary ? (result as Uint8Array) : JSON.stringify(result);
+    const payload = binary ? Buffer.from(result as Uint8Array) : JSON.stringify(result);
     await redis.set(cacheKey, payload);
     await redis.expire(cacheKey, ttl);
   } catch (error) {

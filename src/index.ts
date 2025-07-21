@@ -19,9 +19,9 @@ const app = new Hono({ strict: false }).basePath(process.env.DA_API_BASE_PATH ||
 app.use(honoLogger(), prettyJSON(), authFailsafe);
 app.use("/*", except("/public/*", decodeUser));
 
-app.get("/public/alive", bypassResourceCheck, c => {
+app.get("/public/alive", bypassResourceCheck, async c => {
   const info = { name, version };
-  if (!redis.connected) {
+  if (!(await redis.ping())) {
     return c.json({ ...info, message: "Cache not connected" }, 500);
   }
   if (!dbReady) {
