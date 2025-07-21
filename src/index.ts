@@ -17,7 +17,7 @@ import { name, version } from "../package.json";
 checkConfig();
 
 const app = new Hono({ strict: false }).basePath(process.env.DA_API_BASE_PATH || "/api/v2.0");
-app.use(honoLogger(), createZstdMiddleware({ verbose: true }), prettyJSON(), authFailsafe);
+app.use(honoLogger(), prettyJSON(), authFailsafe);
 app.use("/*", except("/public/*", decodeUser));
 
 app.get("/public/alive", bypassResourceCheck, c => {
