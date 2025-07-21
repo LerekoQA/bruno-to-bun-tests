@@ -6,7 +6,6 @@ import { prettyJSON } from "hono/pretty-json";
 import { dbReady } from "./db";
 import { authFailsafe, bypassResourceCheck } from "./middleware/authFailsafe";
 import { decodeUser } from "./middleware/decodeUser";
-import { createZstdMiddleware } from "./middleware/zstd";
 import orgsRouter from "./routes/orgs";
 import usersRouter from "./routes/users";
 import { redis } from "./util/cache";
