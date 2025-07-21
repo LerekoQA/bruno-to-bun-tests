@@ -8,11 +8,12 @@ const logger = baseLogger.child({ label: "REDIS-CACHE" });
 export const DEFAULT_CACHE_TTL = 3600; // 1 hour in seconds
 
 function getRedis() {
+  const config = { host: process.env.DA_REDIS_HOST, port: +(process.env.DA_REDIS_PORT || 6379) };
   const useSingleNode = z.stringbool().default(false).parse(process.env.DA_REDIS_SINGLE_NODE);
   if (useSingleNode) {
-    return new Redis(process.env.DA_REDIS_URL);
+    return new Redis(config);
   }
-  return new Cluster([process.env.DA_REDIS_URL]);
+  return new Cluster([config]);
 }
 
 export const redis = getRedis();
