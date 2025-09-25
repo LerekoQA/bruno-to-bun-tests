@@ -24,27 +24,7 @@
     "org": "read",
     "site": "read"
   },
-  "billing_admin": {
-    "user": "read",
-    "org": "read",
-    "site": "read"
-  },
-  "billing_sys_admin": {
-    "user": "*",
-    "org": "*",
-    "site": "*"
-  },
   "default": {
-    "user": "read",
-    "org": "read",
-    "site": "read"
-  },
-  "change_tele_bot": {
-    "user": "read",
-    "org": "read",
-    "site": "read"
-  },
-  "classifier_jwt": {
     "user": "read",
     "org": "read",
     "site": "read"
@@ -92,11 +72,6 @@
   "business_intelligence": {
     "user": "read",
     "org": "read",
-    "site": "read"
-  },
-  "business_intelligence_admin": {
-    "user": "read",
-    "org": ["read", "create", "update"],
     "site": "read"
   }
 }

@@ -1,12 +1,7 @@
 import { z } from "zod";
 
 export enum UserRole {
-  BillingAdmin = "billing_admin",
-  BillingSysAdmin = "billing_sys_admin",
   BusinessIntelligence = "business_intelligence",
-  BusinessIntelligenceAdmin = "business_intelligence_admin",
-  ChangeTeleBot = "change_tele_bot",
-  ClassifierJwt = "classifier_jwt",
   Default = "default",
   MoveSite = "move_site",
   OrgAdmin = "org_admin",
