@@ -190,7 +190,7 @@ usersRouter.get(
 );
 
 // Update a user
-usersRouter.put(
+usersRouter.patch(
   "/:userId",
   zValidator("param", z.object({ userId: zQueryId })),
   zValidator("json", userUpdateDtoSchema.strict()),

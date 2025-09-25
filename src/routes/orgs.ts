@@ -162,7 +162,7 @@ orgsRouter.get(
 );
 
 // Update an organisation
-orgsRouter.put(
+orgsRouter.patch(
   "/:orgId",
   zValidator("param", z.object({ orgId: zQueryId })),
   zValidator("json", orgUpdateDtoSchema.strict()),
