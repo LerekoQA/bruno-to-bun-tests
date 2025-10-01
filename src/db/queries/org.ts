@@ -1,4 +1,4 @@
-import { type SQL, and, eq, isNull, or, sql } from "drizzle-orm";
+import { type SQL, and, arrayOverlaps, eq, isNull, or } from "drizzle-orm";
 
 import { ROOT_ORG_ID } from "../../guards/orgAccess";
 import type { ModelId } from "../../models/common/modelId";
@@ -21,7 +21,7 @@ export async function getSubOrgs(orgId: ModelId, includeDisabled = true) {
 
   // Root org has access to all orgs and is not currently included in the org tree
   if (orgId !== ROOT_ORG_ID) {
-    conditions.push(sql`${orgId} = ANY(${orgs.orgTree})`);
+    conditions.push(arrayOverlaps(orgs.orgTree, [orgId]));
   }
 
   return await checkCacheOrQuery(cacheKey, () =>
@@ -41,7 +41,7 @@ export async function isUserInOrg(userId: ModelId, parentOrgId: ModelId, include
     // Select all roles for the user where the parent orgId is in the org tree
     const conditions = [
       // The org tree omits the root org, so we need to include it explicitly
-      or(sql`${parentOrgId} = ANY(${orgs.orgTree})`, eq(orgs.id, ROOT_ORG_ID)),
+      or(arrayOverlaps(orgs.orgTree, [parentOrgId]), eq(orgs.id, ROOT_ORG_ID)),
       eq(userOrgRoles.orgId, orgs.id),
       eq(userOrgRoles.userId, userId),
     ];
