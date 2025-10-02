@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { type SQL, and, eq, isNull, sql } from "drizzle-orm";
+import { type SQL, and, arrayOverlaps, eq, isNull, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -103,17 +103,17 @@ orgsRouter.get(
     }
 
     const isRootOrg = targetId === ROOT_ORG_ID;
-    const conditions: SQL[] = [];
+    const conditions = new Array<SQL | undefined>();
 
     if (includeSubOrgs) {
       // Root org includes all sub-orgs
       if (!isRootOrg) {
-        conditions.push(sql`${targetId} = ANY(${orgs.orgTree}) OR ${orgs.id} = ${targetId}`);
+        conditions.push(or(arrayOverlaps(orgs.orgTree, [targetId]), eq(orgs.id, targetId)));
       }
     } else {
       // Filter the same way for now, and strip out sub-orgs
       if (!isRootOrg) {
-        conditions.push(sql`${targetId} = ANY(${orgs.orgTree}) OR ${orgs.id} = ${targetId}`);
+        conditions.push(or(arrayOverlaps(orgs.orgTree, [targetId]), eq(orgs.id, targetId)));
       } else {
         // Direct descendants of the root have a single non-null value in orgTree (their orgId)
         conditions.push(eq(sql`array_length(${arrayRemoveNulls(orgs.orgTree)}, 1)`, 1));
@@ -131,7 +131,7 @@ orgsRouter.get(
 
     if (!isRootOrg && !includeSubOrgs) {
       // Filter out sub-orgs that aren't direct children. In future we will do this on the SQL side instead
-      organisations = organisations.filter(org => isParentOrg(targetId, org.orgTree));
+      organisations = organisations.filter(org => org.id === targetId || isParentOrg(targetId, org.orgTree));
     }
 
     return c.json(organisations);
