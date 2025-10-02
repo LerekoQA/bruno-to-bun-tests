@@ -13,7 +13,10 @@ export const db = drizzle(process.env.DA_DB_CONNECTION_STRING, {
   schema: { users, usersRelations, orgs, orgsRelations, roles, rolesRelations, userOrgRoles, userOrgRolesRelations },
 });
 
-export let dbReady = false;
+let dbReady = false;
+let lastDbCheck = Date.now();
+// DB connection status is stale if it hasn't been checked in the last 15 seconds
+const DB_STALE_TIMEOUT = 15000;
 
 async function testConnection() {
   db.execute("SELECT 1")
@@ -26,10 +29,19 @@ async function testConnection() {
     .catch(() => {
       logger.warn(`Database connection to ${process.env.DA_DB_CONNECTION_STRING} failed`);
       dbReady = false;
+    })
+    .finally(() => {
+      lastDbCheck = Date.now();
     });
 }
 
+export async function checkConnection() {
+  if (lastDbCheck + DB_STALE_TIMEOUT < Date.now()) {
+    await testConnection();
+  }
+  return dbReady;
+}
+
 testConnection();
-setInterval(testConnection, 30000);
 
 export type DB = typeof db;

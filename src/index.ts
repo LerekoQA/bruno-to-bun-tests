@@ -3,7 +3,7 @@ import { except } from "hono/combine";
 import { logger as honoLogger } from "hono/logger";
 import { prettyJSON } from "hono/pretty-json";
 
-import { dbReady } from "./db";
+import { checkConnection } from "./db";
 import { authFailsafe, bypassResourceCheck } from "./middleware/authFailsafe";
 import { decodeUser } from "./middleware/decodeUser";
 import orgsRouter from "./routes/orgs";
@@ -24,7 +24,8 @@ app.get("/public/alive", bypassResourceCheck, async c => {
   if (!(await redis.ping())) {
     return c.json({ ...info, message: "Cache not connected" }, 500);
   }
-  if (!dbReady) {
+
+  if (!(await checkConnection())) {
     return c.json({ ...info, message: "Database not connected" }, 500);
   }
   return c.json(info);
