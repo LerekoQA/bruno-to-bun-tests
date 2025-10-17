@@ -1,0 +1,25 @@
+meta {
+  name: web roles for user
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{BASE_URL}}/webRoles/:userId
+  body: none
+  auth: inherit
+}
+
+params:path {
+  userId: 2037
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body: isArray
+}
+
+settings {
+  encodeUrl: true
+}

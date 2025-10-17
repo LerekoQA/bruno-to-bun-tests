@@ -1,0 +1,42 @@
+meta {
+  name: roles for user
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{BASE_URL}}/roles/:userId
+  body: none
+  auth: inherit
+}
+
+params:path {
+  userId: 2037
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+}
+
+tests {
+  test("should be an object with array values", function() {
+    expect(res.getBody()).to.be.an("object")
+    const map = new Map(Object.entries(res.getBody()));
+    for (const [key, val] of map) {
+      expect(Number.parseInt(key)).to.not.be.NaN
+      expect(val).to.be.an("array");
+    }
+  })
+  
+  test("should contain the default role for each org", function () {
+    const map = new Map(Object.entries(res.getBody()));
+    for (const [key, val] of map) {    
+      expect(val).to.contain("default")
+    }
+  });
+}
+
+settings {
+  encodeUrl: true
+}

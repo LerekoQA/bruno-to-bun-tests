@@ -5,7 +5,7 @@ import type { JWTPayload } from "hono/utils/jwt/types";
 
 import { type ValidatedVariables, decodeUser } from "../middleware/decodeUser";
 import type { UserClaimsModel, UserModel } from "../models/user/user.model";
-import { UserRole } from "../models/user/user.role";
+import { UserRole } from "../models/user/userRole.enum";
 
 type ResponseType = { success: boolean; error?: string; user: UserModel; claims: UserClaimsModel; tokenType: string };
 

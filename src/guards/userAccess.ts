@@ -21,6 +21,7 @@ export async function canAccessUser(userId: ModelId, ctx: ValidatedContext, incl
     return updateResourceCheckFlag(ctx, true);
   }
 
+  // TODO: Add caching to this, make sure it works nicely with v1 API
   const accessGranted = await isUserInOrg(userId, entryOrgId, includeSubOrgs);
   return updateResourceCheckFlag(ctx, accessGranted);
 }

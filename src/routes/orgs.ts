@@ -1,7 +1,7 @@
+import { z } from "@hono/zod-openapi";
 import { zValidator } from "@hono/zod-validator";
 import { type SQL, and, arrayOverlaps, eq, isNull, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { z } from "zod";
 
 import { db } from "../db";
 import { defaultReturningOrgColumns, orgCreateDtoSchema, orgUpdateDtoSchema, orgs } from "../db/schemas/orgs";
@@ -33,7 +33,7 @@ orgsRouter.post(
 
     const orgAccess = await canAccessOrg(parentOrgId, c);
     if (!orgAccess) {
-      return c.json({ message: "Forbidden" }, 403);
+      return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
     // Get parent organisation to calculate orgTree and orgLevel
@@ -43,7 +43,7 @@ orgsRouter.post(
       .where(eq(orgs.id, parentOrgId));
 
     if (!parentOrg) {
-      return c.json({ message: "Parent organisation not found" }, 404);
+      return c.json({ errorMessage: "Parent organisation not found" }, 404);
     }
 
     // First insert the organisation to get the ID
@@ -57,7 +57,7 @@ orgsRouter.post(
       .returning({ id: orgs.id });
 
     if (!org) {
-      return c.json({ message: "Failed to create organisation" }, 500);
+      return c.json({ errorMessage: "Failed to create organisation" }, 500);
     }
 
     // Calculate the new orgTree using the utility function
@@ -71,10 +71,10 @@ orgsRouter.post(
       .returning(defaultReturningOrgColumns);
 
     if (!updatedOrg) {
-      return c.json({ message: "Failed to update organisation tree" }, 500);
+      return c.json({ errorMessage: "Failed to update organisation tree" }, 500);
     }
 
-    logger.info(`Created organisation ${updatedOrg.id} under parent ${parentOrgId}`);
+    logger.info(`Created organisation orgId=${updatedOrg.id} under parent orgId=${parentOrgId}`);
 
     return c.json(updatedOrg, 201);
   },
@@ -99,7 +99,7 @@ orgsRouter.get(
     const targetId = orgId || c.var.user.entryOrgId;
     const orgAccess = await canAccessOrg(targetId, c);
     if (!orgAccess) {
-      return c.json({ message: "Forbidden" }, 403);
+      return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
     const isRootOrg = targetId === ROOT_ORG_ID;
@@ -148,13 +148,13 @@ orgsRouter.get(
 
     const orgAccess = await canAccessOrg(orgId, c);
     if (!orgAccess) {
-      return c.json({ message: "Forbidden" }, 403);
+      return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
     const [organisation] = await db.select(defaultReturningOrgColumns).from(orgs).where(eq(orgs.id, orgId));
 
     if (!organisation) {
-      return c.json({ message: "Organisation not found" }, 404);
+      return c.json({ errorMessage: "Organisation not found" }, 404);
     }
 
     return c.json(organisation);
@@ -173,7 +173,7 @@ orgsRouter.patch(
 
     const orgAccess = await canAccessOrg(orgId, c);
     if (!orgAccess) {
-      return c.json({ message: "Forbidden" }, 403);
+      return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
     const [updatedOrg] = await db
@@ -183,10 +183,10 @@ orgsRouter.patch(
       .returning(defaultReturningOrgColumns);
 
     if (!updatedOrg) {
-      return c.json({ message: "Organisation not found" }, 404);
+      return c.json({ errorMessage: "Organisation not found" }, 404);
     }
 
-    logger.info(`Updated organisation ${orgId}`);
+    logger.info(`Updated organisation orgId=${orgId}`);
 
     return c.json(updatedOrg);
   },

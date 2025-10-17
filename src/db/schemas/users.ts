@@ -1,7 +1,8 @@
+import { z } from "@hono/zod-openapi";
 import { relations } from "drizzle-orm";
 import { boolean, jsonb, pgTable, serial, text, timestamp, varchar } from "drizzle-orm/pg-core";
 import { createSchemaFactory } from "drizzle-zod";
-import { z } from "zod";
+import { ModelIdSchema } from "../../models/common/modelId";
 import { userOrgRoles } from "./userOrgRoles";
 
 export const users = pgTable("deepalert_user", {
@@ -22,6 +23,18 @@ export const users = pgTable("deepalert_user", {
   jobDescription: text(),
 });
 
+const userMetaSchema = z.object({
+  alert_gui_settings: z
+    .object({
+      theme: z.enum(["light", "dark"]),
+      strategy: z.enum(["newer", "older"]),
+    })
+    .optional(),
+  org_id: ModelIdSchema.optional(),
+});
+
+const userSchemaRefinement = { email: z.email(), meta: userMetaSchema };
+
 export const usersRelations = relations(users, ({ many }) => ({
   userOrgRoles: many(userOrgRoles),
 }));
@@ -32,7 +45,7 @@ const { createInsertSchema, createUpdateSchema } = createSchemaFactory({
 });
 
 // Not all fields can be set on create or update
-export const userUpdateDtoSchema = createUpdateSchema(users).pick({
+export const userUpdateDtoSchema = createUpdateSchema(users, userSchemaRefinement).pick({
   enabled: true,
   username: true,
   email: true,
@@ -42,7 +55,7 @@ export const userUpdateDtoSchema = createUpdateSchema(users).pick({
   jobDescription: true,
 });
 
-export const userCreateDtoSchema = createInsertSchema(users).pick({
+export const userCreateDtoSchema = createInsertSchema(users, userSchemaRefinement).pick({
   username: true,
   email: true,
   password: true,
@@ -50,6 +63,7 @@ export const userCreateDtoSchema = createInsertSchema(users).pick({
   lastName: true,
   contactNumber: true,
   jobDescription: true,
+  meta: true,
 });
 
 export const defaultReturningUserColumns = {

@@ -1,0 +1,25 @@
+meta {
+  name: clear roles for user
+  type: http
+  seq: 4
+}
+
+delete {
+  url: {{BASE_URL}}/roles/:userId/:orgId
+  body: none
+  auth: inherit
+}
+
+params:path {
+  orgId: 1111
+  userId: 2037
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+}
+
+settings {
+  encodeUrl: true
+}

@@ -1,0 +1,32 @@
+meta {
+  name: move user
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{BASE_URL}}/roles/:userId
+  body: json
+  auth: inherit
+}
+
+params:path {
+  userId: 2037
+}
+
+body:json {
+  {
+    "sourceOrgId": 1671,
+    "destinationOrgId":1111
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body.rolesMoved: eq 1
+}
+
+settings {
+  encodeUrl: true
+}

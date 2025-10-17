@@ -1,6 +1,6 @@
 {
   "version": "1",
-  "name": "management-rest-prototype",
+  "name": "management-rest-v2",
   "type": "collection",
   "ignore": [
     "node_modules",

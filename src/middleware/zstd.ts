@@ -14,6 +14,7 @@ export type ZstdCompressionOptions = {
 // Default type filter supports common text-based formats
 const DEFAULT_CONTENT_FILTER = /^(application\/json|application\/xml|text\/\S+)(;.*)?$/;
 
+// TODO: Decide if we should keep this. We can just rely on edge compression (nginx, cloudflare, etc)
 // Hono has some built-in middlewares for compression, but it relies on CompressionStream, which does not support zstd
 // Zstd is an ideal fit for dynamic content compression. Browser support is good and it's fast. Upcoming features include shared dictionary compression
 export function createZstdMiddleware({

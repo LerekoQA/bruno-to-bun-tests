@@ -1,16 +1,16 @@
+import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { zValidator } from "@hono/zod-validator";
 import { type SQL, and, eq, isNull, sql } from "drizzle-orm";
-import { Hono } from "hono";
-import { z } from "zod";
 
 import { db } from "../db";
+import { forceLogout } from "../db/queries/user";
 import { orgs } from "../db/schemas/orgs";
 import { userOrgRoles } from "../db/schemas/userOrgRoles";
 import { defaultReturningUserColumns, userCreateDtoSchema, userUpdateDtoSchema, users } from "../db/schemas/users";
 import { populateDateUpdates } from "../db/utils";
 import { ROOT_ORG_ID, canAccessOrg } from "../guards/orgAccess";
 import { canAccessUser, canModifyUser } from "../guards/userAccess";
-import { checkPermissions } from "../middleware/checkPermissions";
+import { checkPermissions, testPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { ModelIdSchema } from "../models/common/modelId";
 import { Permissions, Resource } from "../models/user/permissions";
@@ -18,7 +18,7 @@ import { logger as baseLogger } from "../util/logger";
 import { zQueryBool, zQueryId } from "../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "USER-ROUTER" });
-const usersRouter = new Hono<{ Variables: ValidatedVariables }>();
+const usersRouter = new OpenAPIHono<{ Variables: ValidatedVariables }>();
 
 usersRouter.post(
   "/",
@@ -36,13 +36,13 @@ usersRouter.post(
     // Check that the current user has access to the org
     const orgAccess = await canAccessOrg(orgId, c);
     if (!orgAccess) {
-      return c.json({ message: "Forbidden" }, 403);
+      return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
     const [user] = await db.insert(users).values(newUser).returning(defaultReturningUserColumns);
 
     if (!user) {
-      return c.json({ message: "Failed to create user" }, 500);
+      return c.json({ errorMessage: "Failed to create user" }, 500);
     }
 
     const [userOrgRole] = await db.insert(userOrgRoles).values({ userId: user.id, orgId, roleId }).returning({
@@ -53,12 +53,12 @@ usersRouter.post(
     });
 
     if (!userOrgRole) {
-      return c.json({ message: "Failed to add user to organisation" }, 500);
+      return c.json({ errorMessage: "Failed to add user to organisation" }, 500);
     }
 
     logger.info(`Created user ${user.id} in org ${orgId} with role ${roleId}`);
 
-    // Return extended info about the user, should match GET /:userId with verbose=true
+    // Return extended info about the user, should match GET /:userId
     return c.json({ ...user, userOrgRoles: { orgId, roleId } }, 201);
   },
 );
@@ -70,7 +70,7 @@ usersRouter.get(
     "query",
     z.object({
       orgId: zQueryId,
-      includeSubOrgs: zQueryBool.optional(),
+      includeSubOrgs: zQueryBool.optional().openapi({ param: { name: "includeSubOrgs" }, example: false }),
       includeDisabled: zQueryBool.optional(),
     }),
   ),
@@ -84,7 +84,7 @@ usersRouter.get(
 
     const orgAccess = await canAccessOrg(orgId, c);
     if (!orgAccess) {
-      return c.json({ message: "Forbidden" }, 403);
+      return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
     const conditions: SQL[] = [];
@@ -116,7 +116,6 @@ usersRouter.get(
       .orderBy(users.id);
 
     const result = await baseQuery;
-    logger.debug(`Found ${result.length} users`);
     return c.json(result);
   },
 );
@@ -125,65 +124,29 @@ usersRouter.get(
 usersRouter.get(
   "/:userId",
   zValidator("param", z.object({ userId: zQueryId })),
-  zValidator("query", z.object({ verbose: zQueryBool.optional() })),
   checkPermissions([Resource.User, Permissions.Read], true),
   async c => {
     const { userId } = c.req.valid("param");
 
     const canAccess = await canAccessUser(userId, c, true);
     if (!canAccess) {
-      return c.json({ message: "Forbidden" }, 403);
+      return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
-    const verbose = c.req.valid("query")?.verbose;
     const isSelf = userId === c.var.user.userId;
+    // We can assume that anyone with write permission is allowed to also see metadata
+    const isAdmin = testPermissions([Resource.User, Permissions.Update], c.var.claims.roles);
 
-    if (verbose) {
-      const user = await db.query.users.findFirst({
-        where: eq(users.id, userId),
-        columns: {
-          // Strip out sensitive fields
-          password: false,
-          totpSecret: false,
-          totpVerified: false,
-          meta: isSelf ? undefined : false, // Users should only be able to see their own metadata
-        },
-        with: {
-          userOrgRoles: {
-            columns: {},
-            with: {
-              org: { columns: { id: true } },
-              role: { columns: { id: true } },
-            },
-          },
-        },
-      });
+    // Only include meta for self, only include restricted data for admins
+    const cols = {
+      ...defaultReturningUserColumns,
+      ...(isSelf && { meta: users.meta }),
+      ...(isAdmin && { totpVerified: users.totpVerified }),
+    };
 
-      if (!user) {
-        return c.json({ message: "User not found" }, 404);
-      }
-
-      // Filter out user roles based on the org access
-      user.userOrgRoles = user.userOrgRoles.filter(role => role.org.id === c.var.user.entryOrgId);
-      // Adjust the org roles response a bit
-      return c.json({ ...user, userOrgRoles: user.userOrgRoles.map(role => ({ orgId: role.org.id, roleId: role.role.id })) });
-    }
-
-    // Non-verbose response only shows minimal information
-    const [user] = await db
-      .select({
-        id: users.id,
-        username: users.username,
-        email: users.email,
-        firstName: users.firstName,
-        lastName: users.lastName,
-        created: users.created,
-      })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const [user] = await db.select(cols).from(users).where(eq(users.id, userId)).limit(1);
     if (!user) {
-      return c.json({ message: "User not found" }, 404);
+      return c.json({ errorMessage: "User not found" }, 404);
     }
     return c.json(user);
   },
@@ -200,28 +163,44 @@ usersRouter.patch(
 
     const canModify = await canModifyUser(userId, c);
     if (!canModify) {
-      return c.json({ message: "Forbidden" }, 403);
+      return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
     const updateDto = c.req.valid("json");
     const isSelf = userId === c.var.user.userId;
 
     // Some adjustments around enabling/disabling accounts
-    if (isSelf && updateDto.enabled === true) {
-      return c.json({ message: "You cannot enable your own account" }, 403);
+    if (isSelf && updateDto.enabled !== undefined) {
+      return c.json({ errorMessage: "You cannot enable/disable your own account" }, 403);
     }
 
-    const updateResult = await db
-      .update(users)
-      .set({ ...updateDto, disabledDate: populateDateUpdates(updateDto.enabled) })
-      .where(eq(users.id, userId))
-      .returning({ ...defaultReturningUserColumns, ...(isSelf ? { meta: users.meta } : {}) });
-
-    if (updateResult.length === 1) {
-      return c.json(updateResult[0]);
+    // Check if username is unique  if we're trying to change it
+    if (updateDto.username) {
+      const userCount = await db.$count(users, eq(users.username, updateDto.username));
+      if (userCount > 0) {
+        return c.json({ errorMessage: "Username already exists" }, 400);
+      }
     }
 
-    return c.json({ message: "Error updating user" }, 500);
+    try {
+      await db
+        .update(users)
+        .set({ ...updateDto, disabledDate: populateDateUpdates(updateDto.enabled) })
+        .where(eq(users.id, userId));
+
+      if (updateDto.enabled !== undefined) {
+        // Enforce logout as the user's enabled status has changed
+        forceLogout(userId).catch(err => {
+          logger.warn(err);
+          logger.warn(`Failed to enforce logout for userId=${userId}`);
+        });
+      }
+
+      return c.json({ message: "User updated" });
+    } catch (err) {
+      logger.warn(err);
+      return c.json({ errorMessage: "Error updating user" }, 500);
+    }
   },
 );
 

@@ -1,8 +1,8 @@
-import { z } from "zod";
+import { z } from "@hono/zod-openapi";
 
 import { logger } from "../../util/logger";
 import defaultPermissions from "./default-permissions.json";
-import { UserRole } from "./user.role";
+import { UserRole } from "./userRole.enum";
 
 export enum Permissions {
   Read = "read",

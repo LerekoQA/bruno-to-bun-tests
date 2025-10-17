@@ -1,11 +1,13 @@
+import { z } from "@hono/zod-openapi";
 import { Cluster, Redis } from "ioredis";
-import { z } from "zod";
 
 import { logger as baseLogger } from "../util/logger";
+import { FIVE_MINUTES } from "./time";
 
 const logger = baseLogger.child({ label: "REDIS-CACHE" });
 
-export const DEFAULT_CACHE_TTL = 3600; // 1 hour in seconds
+export const DEFAULT_CACHE_TTL = FIVE_MINUTES;
+export const DEFAULT_CACHE_PREFIX = "management-rest-v2";
 
 function getRedis() {
   const config = { host: process.env.DA_REDIS_HOST, port: +(process.env.DA_REDIS_PORT || 6379) };

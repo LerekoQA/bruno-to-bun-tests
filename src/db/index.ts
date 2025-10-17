@@ -1,7 +1,9 @@
+import { z } from "@hono/zod-openapi";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { z } from "zod";
 
 import { logger } from "../util/logger";
+import { alertWebUserOrg, alertWebUserOrgRelations } from "./schemas/alertWebUserOrg";
+import { alertWebUserRole, alertWebUserRoleRelations } from "./schemas/alertWebUserRole";
 import { orgs, orgsRelations } from "./schemas/orgs";
 import { roles, rolesRelations } from "./schemas/roles";
 import { userOrgRoles, userOrgRolesRelations } from "./schemas/userOrgRoles";
@@ -10,7 +12,20 @@ import { users, usersRelations } from "./schemas/users";
 export const db = drizzle(process.env.DA_DB_CONNECTION_STRING, {
   casing: "snake_case",
   logger: z.stringbool().default(false).parse(process.env.DA_DEBUG_SQL),
-  schema: { users, usersRelations, orgs, orgsRelations, roles, rolesRelations, userOrgRoles, userOrgRolesRelations },
+  schema: {
+    users,
+    usersRelations,
+    orgs,
+    orgsRelations,
+    roles,
+    rolesRelations,
+    userOrgRoles,
+    userOrgRolesRelations,
+    alertWebUserOrg,
+    alertWebUserOrgRelations,
+    alertWebUserRole,
+    alertWebUserRoleRelations,
+  },
 });
 
 let dbReady = false;

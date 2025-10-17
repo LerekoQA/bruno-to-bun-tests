@@ -2,7 +2,7 @@ import { type SQL, and, arrayOverlaps, eq, isNull, or } from "drizzle-orm";
 
 import { ROOT_ORG_ID } from "../../guards/orgAccess";
 import type { ModelId } from "../../models/common/modelId";
-import { checkCacheOrQuery } from "../../util/cache";
+import { DEFAULT_CACHE_PREFIX, checkCacheOrQuery } from "../../util/cache";
 import { logger } from "../../util/logger";
 import { db } from "../index";
 import { orgs } from "../schemas/orgs";
@@ -10,9 +10,9 @@ import { userOrgRoles } from "../schemas/userOrgRoles";
 import { arrayRemoveNulls } from "../utils";
 
 // Gets a list of all sub-orgs of a given org, by searching through the org tree entries
-// Uses a 1h  TTL for cache lookups
+// Uses a 5min  TTL for cache lookups
 export async function getSubOrgs(orgId: ModelId, includeDisabled = true) {
-  const cacheKey = `"sub-orgs":${orgId}:${includeDisabled ? "all" : "enabled"}`;
+  const cacheKey = `${DEFAULT_CACHE_PREFIX}:sub-orgs:${orgId}:${includeDisabled ? "all" : "enabled"}`;
   const conditions: SQL[] = [];
 
   if (!includeDisabled) {

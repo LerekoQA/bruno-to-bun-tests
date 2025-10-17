@@ -1,0 +1,29 @@
+meta {
+  name: assign roles for user
+  type: http
+  seq: 2
+}
+
+put {
+  url: {{BASE_URL}}/roles/:userId/:orgId
+  body: json
+  auth: inherit
+}
+
+params:path {
+  orgId: 1671
+  userId: 2037
+}
+
+body:json {
+  ["default"]
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+}
+
+settings {
+  encodeUrl: true
+}

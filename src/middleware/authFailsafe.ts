@@ -15,7 +15,7 @@ export const authFailsafe = createMiddleware<{ Variables: ValidatedVariables }>(
   }
 
   if (!c.var.passedResourceCheck) {
-    logger.error(`Resource check failsafe failed!: ${c.req.path}`);
+    logger.error(`Resource check failsafe failed: ${c.req.method} ${c.req.path}`);
     c.res = new Response(JSON.stringify({ error: "Unauthorized" }), { headers: { "Content-Type": "application/json" }, status: 401 });
   }
 });

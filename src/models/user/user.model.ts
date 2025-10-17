@@ -1,8 +1,8 @@
-import { z } from "zod";
+import { z } from "@hono/zod-openapi";
 
 import { zodArrayIgnoreUnknown } from "../../util/zodHelpers";
 import { ModelIdSchema } from "../common/modelId";
-import { UserRoleEnum } from "./user.role";
+import { UserRoleEnum } from "./userRole.enum";
 
 export const UserSchema = z.object({
   userId: ModelIdSchema,

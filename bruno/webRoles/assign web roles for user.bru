@@ -1,0 +1,28 @@
+meta {
+  name: assign web roles for user
+  type: http
+  seq: 2
+}
+
+put {
+  url: {{BASE_URL}}/webRoles/:userId
+  body: json
+  auth: inherit
+}
+
+params:path {
+  userId: 2037
+}
+
+body:json {
+  ["web_alerts"]
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+}
+
+settings {
+  encodeUrl: true
+}

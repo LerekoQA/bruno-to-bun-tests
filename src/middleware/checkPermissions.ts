@@ -1,6 +1,7 @@
 import { createMiddleware } from "hono/factory";
 
 import { type Permissions, type Resource, getResourcePermissions } from "../models/user/permissions";
+import type { UserRole } from "../models/user/userRole.enum";
 import { logger as baseLogger } from "../util/logger";
 import type { ValidatedVariables } from "./decodeUser";
 
@@ -20,19 +21,27 @@ export function checkPermissions(requirements: RequirementsPair | RequirementsPa
       }
     }
 
-    // Check if requirements is an array of RequirementsPair (array of arrays), otherwise wrap in array
-    const isRequirementsArray = Array.isArray(requirements[0]);
-    const entries: RequirementsPair[] = isRequirementsArray ? (requirements as RequirementsPair[]) : [requirements as RequirementsPair];
-
-    for (const entry of entries) {
-      const [resource, requirement] = entry;
-      const permissions = getResourcePermissions(resource, claims.roles);
-      if (!permissions.has(requirement)) {
-        permissionLogger.warn(`User ${user.userId} failed permission guard for resource ${resource}`);
-        return c.json({ error: "Unauthorized" }, 401);
-      }
+    const { success, resource } = testPermissions(requirements, claims.roles);
+    if (!success) {
+      permissionLogger.warn(`User ${user.userId} failed permission guard for resource ${resource}`);
+      return c.json({ error: "Unauthorized" }, 401);
     }
 
     return next();
   });
+}
+
+export function testPermissions(requirements: RequirementsPair | RequirementsPair[], roles: UserRole[]) {
+  // Check if requirements is an array of RequirementsPair (array of arrays), otherwise wrap in array
+  const isRequirementsArray = Array.isArray(requirements[0]);
+  const entries: RequirementsPair[] = isRequirementsArray ? (requirements as RequirementsPair[]) : [requirements as RequirementsPair];
+
+  for (const entry of entries) {
+    const [resource, requirement] = entry;
+    const permissions = getResourcePermissions(resource, roles);
+    if (!permissions.has(requirement)) {
+      return { success: false, resource };
+    }
+  }
+  return { success: true };
 }
