@@ -174,11 +174,19 @@ usersRouter.patch(
       return c.json({ errorMessage: "You cannot enable/disable your own account" }, 403);
     }
 
-    // Check if username is unique  if we're trying to change it
+    // Check if username is unique only if it changed
     if (updateDto.username) {
-      const userCount = await db.$count(users, eq(users.username, updateDto.username));
-      if (userCount > 0) {
-        return c.json({ errorMessage: "Username already exists" }, 400);
+      const [current] = await db.select({ username: users.username }).from(users).where(eq(users.id, userId)).limit(1);
+
+      if (!current) {
+        return c.json({ errorMessage: "User not found" }, 404);
+      }
+
+      if (updateDto.username !== current.username) {
+        const userCount = await db.$count(users, eq(users.username, updateDto.username));
+        if (userCount > 0) {
+          return c.json({ errorMessage: "Username already exists" }, 400);
+        }
       }
     }
 

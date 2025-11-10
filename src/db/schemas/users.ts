@@ -45,15 +45,17 @@ const { createInsertSchema, createUpdateSchema } = createSchemaFactory({
 });
 
 // Not all fields can be set on create or update
-export const userUpdateDtoSchema = createUpdateSchema(users, userSchemaRefinement).pick({
-  enabled: true,
-  username: true,
-  email: true,
-  firstName: true,
-  lastName: true,
-  contactNumber: true,
-  jobDescription: true,
-});
+export const userUpdateDtoSchema = createUpdateSchema(users, userSchemaRefinement)
+  .pick({
+    enabled: true,
+    username: true,
+    email: true,
+    firstName: true,
+    lastName: true,
+    contactNumber: true,
+    jobDescription: true,
+  })
+  .partial({ username: true });
 
 export const userCreateDtoSchema = createInsertSchema(users, userSchemaRefinement).pick({
   username: true,
