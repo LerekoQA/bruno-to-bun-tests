@@ -1,5 +1,4 @@
-import { z } from "@hono/zod-openapi";
-import { Cluster, Redis } from "ioredis";
+import { Redis } from "ioredis";
 
 import { logger as baseLogger } from "../util/logger";
 import { FIVE_MINUTES } from "./time";
@@ -11,11 +10,7 @@ export const DEFAULT_CACHE_PREFIX = "management-rest-v2";
 
 function getRedis() {
   const config = { host: process.env.DA_REDIS_HOST, port: +(process.env.DA_REDIS_PORT || 6379) };
-  const useSingleNode = z.stringbool().default(false).parse(process.env.DA_REDIS_SINGLE_NODE);
-  if (useSingleNode) {
-    return new Redis(config);
-  }
-  return new Cluster([config]);
+  return new Redis(config);
 }
 
 export const redis = getRedis();
