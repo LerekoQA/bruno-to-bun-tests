@@ -116,7 +116,8 @@ orgsRouter.get(
         conditions.push(or(arrayOverlaps(orgs.orgTree, [targetId]), eq(orgs.id, targetId)));
       } else {
         // Direct descendants of the root have a single non-null value in orgTree (their orgId)
-        conditions.push(eq(sql`array_length(${arrayRemoveNulls(orgs.orgTree)}, 1)`, 1));
+        // Also include the root org itself in the result set
+        conditions.push(or(eq(sql`array_length(${arrayRemoveNulls(orgs.orgTree)}, 1)`, 1), eq(orgs.id, ROOT_ORG_ID)));
       }
     }
 
@@ -132,6 +133,12 @@ orgsRouter.get(
     if (!isRootOrg && !includeSubOrgs) {
       // Filter out sub-orgs that aren't direct children. In future we will do this on the SQL side instead
       organisations = organisations.filter(org => org.id === targetId || isParentOrg(targetId, org.orgTree));
+    }
+
+    // Since we don't store root org id as a part of the tree, UI still requires to show full path based on the orgLevel.
+    // We are adding the root prefix to orgTree for root org request:
+    if (isRootOrg) {
+      organisations = organisations.map(org => ({ ...org, orgTree: [ROOT_ORG_ID, ...org.orgTree] }));
     }
 
     return c.json(organisations);
