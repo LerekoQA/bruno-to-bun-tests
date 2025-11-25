@@ -7,7 +7,7 @@ import { forceLogout } from "../db/queries/user";
 import { orgs } from "../db/schemas/orgs";
 import { userOrgRoles } from "../db/schemas/userOrgRoles";
 import { defaultReturningUserColumns, userCreateDtoSchema, userUpdateDtoSchema, users } from "../db/schemas/users";
-import { populateDateUpdates } from "../db/utils";
+import { lower, populateDateUpdates } from "../db/utils";
 import { ROOT_ORG_ID, canAccessOrg } from "../guards/orgAccess";
 import { canAccessUser, canModifyUser } from "../guards/userAccess";
 import { checkPermissions, testPermissions } from "../middleware/checkPermissions";
@@ -16,6 +16,10 @@ import { ModelIdSchema } from "../models/common/modelId";
 import { Permissions, Resource } from "../models/user/permissions";
 import { logger as baseLogger } from "../util/logger";
 import { zQueryBool, zQueryId } from "../util/zodHelpers";
+import { isWebRole, UserRole, UserRoleEnum } from "../models/user/userRole.enum.ts";
+import { passwordValidationMessage, validatePassword } from "../util/password.ts";
+import { getRoleList, updateOrgRoles } from "../db/queries/roles.ts";
+import { updateWebRoles } from "../db/queries/webRoles.ts";
 
 const logger = baseLogger.child({ label: "USER-ROUTER" });
 const usersRouter = new OpenAPIHono<{ Variables: ValidatedVariables }>();
@@ -26,40 +30,91 @@ usersRouter.post(
     "json",
     userCreateDtoSchema.strict().extend({
       orgId: ModelIdSchema,
-      roleId: ModelIdSchema,
+      roles: z
+        .array(UserRoleEnum)
+        .refine(r => r.every(role => !isWebRole(role)), { message: "All roles must be non-web roles" })
+        .refine(r => r.includes(UserRole.Default), { message: "Default role is required" }),
+      webRoles: z.array(UserRoleEnum).refine(r => r.every(role => isWebRole(role)), { message: "All roles must be web roles" }),
     }),
   ),
   checkPermissions([Resource.User, Permissions.Create]),
   async c => {
-    const { orgId, roleId, ...newUser } = c.req.valid("json");
+    const { orgId, roles, webRoles, password, ...newUser } = c.req.valid("json");
+    const currentUser = c.var.user;
 
-    // Check that the current user has access to the org
+    // Check that the current user has access to the target org
     const orgAccess = await canAccessOrg(orgId, c);
     if (!orgAccess) {
-      return c.json({ errorMessage: "Forbidden" }, 403);
+      return c.json({ errorMessage: "Forbidden: No access to the specified organization" }, 403);
     }
 
-    const [user] = await db.insert(users).values(newUser).returning(defaultReturningUserColumns);
+    // Check password strength
+    const passwordValidationResult = validatePassword(password);
+    if (!passwordValidationResult.valid) {
+      return c.json({ errorMessage: passwordValidationMessage }, 400);
+    }
+
+    // Check that the target org is enabled
+    const [organisation] = await db
+      .select()
+      .from(orgs)
+      .where(and(eq(orgs.id, orgId), eq(orgs.enabled, true)));
+    if (!organisation) {
+      return c.json({ errorMessage: "Organization not found or disabled" }, 404);
+    }
+
+    // Check if username already exists (case-insensitive)
+    const [existingUser] = await db
+      .select()
+      .from(users)
+      .where(eq(lower(users.username), newUser.username.toLowerCase()))
+      .limit(1);
+
+    if (existingUser) {
+      return c.json({ errorMessage: "Username already in use" }, 409);
+    }
+
+    const currentUserRoles = (await getRoleList(currentUser.userId, orgId)) ?? [];
+    const adminRoles = [UserRole.UserAdmin, UserRole.SysAdmin];
+    const hasUserAdminRole = currentUserRoles.some(r => adminRoles.includes(r));
+
+    // Assigner should be `UserAdmin` to create another user
+    if (!hasUserAdminRole) {
+      return c.json({ errorMessage: "User can not create another user in this organization" }, 403);
+    }
+
+    // Every role from roles array should be present in current user roles array
+    const hasAllRoles = roles.every(role => currentUserRoles.includes(role));
+    if (!hasAllRoles) {
+      return c.json({ errorMessage: "User can not assign roles that don't own" }, 403);
+    }
+
+    const hashedPassword = await Bun.password.hash(password, { algorithm: "bcrypt" });
+
+    const [user] = await db
+      .insert(users)
+      .values({
+        ...newUser,
+        password: hashedPassword,
+        enabled: true,
+      })
+      .returning(defaultReturningUserColumns);
 
     if (!user) {
       return c.json({ errorMessage: "Failed to create user" }, 500);
     }
 
-    const [userOrgRole] = await db.insert(userOrgRoles).values({ userId: user.id, orgId, roleId }).returning({
-      id: userOrgRoles.id,
-      orgId: userOrgRoles.orgId,
-      userId: userOrgRoles.userId,
-      roleId: userOrgRoles.roleId,
-    });
-
-    if (!userOrgRole) {
-      return c.json({ errorMessage: "Failed to add user to organisation" }, 500);
+    try {
+      await updateOrgRoles(user.id, orgId, [], roles);
+      await updateWebRoles(user.id, [], webRoles);
+    } catch (error) {
+      logger.error("Failed to update user roles", { error });
+      await db.delete(users).where(eq(users.id, user.id));
+      return c.json({ errorMessage: "Failed to assign user roles" }, 500);
     }
 
-    logger.info(`Created user ${user.id} in org ${orgId} with role ${roleId}`);
-
-    // Return extended info about the user, should match GET /:userId
-    return c.json({ ...user, userOrgRoles: { orgId, roleId } }, 201);
+    logger.info(`Created user ${user.id} in org ${orgId}, with roles: ${roles} and web roles: ${webRoles}`);
+    return c.json(user, 201);
   },
 );
 

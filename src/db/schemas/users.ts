@@ -65,7 +65,6 @@ export const userCreateDtoSchema = createInsertSchema(users, userSchemaRefinemen
   lastName: true,
   contactNumber: true,
   jobDescription: true,
-  meta: true,
 });
 
 export const defaultReturningUserColumns = {
