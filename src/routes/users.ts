@@ -3,7 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { type SQL, and, eq, isNull, sql } from "drizzle-orm";
 
 import { db } from "../db";
-import { forceLogout } from "../db/queries/user";
+import { deleteUserWithRoles, forceLogout } from "../db/queries/user";
 import { orgs } from "../db/schemas/orgs";
 import { userOrgRoles } from "../db/schemas/userOrgRoles";
 import { defaultReturningUserColumns, userCreateDtoSchema, userUpdateDtoSchema, users } from "../db/schemas/users";
@@ -20,6 +20,7 @@ import { isWebRole, UserRole, UserRoleEnum } from "../models/user/userRole.enum.
 import { passwordValidationMessage, validatePassword } from "../util/password.ts";
 import { getRoleList, updateOrgRoles } from "../db/queries/roles.ts";
 import { updateWebRoles } from "../db/queries/webRoles.ts";
+import { isWhitelistedTestEmail } from "../util/tests";
 
 const logger = baseLogger.child({ label: "USER-ROUTER" });
 const usersRouter = new OpenAPIHono<{ Variables: ValidatedVariables }>();
@@ -264,6 +265,52 @@ usersRouter.patch(
       logger.warn(err);
       return c.json({ errorMessage: "Error updating user" }, 500);
     }
+  },
+);
+
+usersRouter.delete(
+  "/:userId",
+  zValidator("param", z.object({ userId: zQueryId })),
+  checkPermissions([Resource.User, Permissions.Delete], true),
+  async c => {
+    const { userId } = c.req.valid("param");
+
+    // Authorize caller based on their email retrieved from DB using JWT identity
+    const callerUserId = c.var.user.userId;
+    const [caller] = await db.select({ email: users.email }).from(users).where(eq(users.id, callerUserId)).limit(1);
+
+    if (!caller || !isWhitelistedTestEmail(caller.email)) {
+      logger.warn(`User ${callerUserId} is not authorized to delete user ${userId}`);
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    const canModify = await canModifyUser(userId, c);
+
+    if (!canModify) {
+      logger.warn(`User ${callerUserId} is not authorized to delete user ${userId}`);
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    const [userToDelete] = await db.select({ id: users.id, email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+
+    if (!userToDelete) {
+      return c.json({ errorMessage: "User not found" }, 404);
+    }
+
+    // Allow only test users to be deleted
+    if (!isWhitelistedTestEmail(userToDelete.email)) {
+      return c.json({ errorMessage: "Forbidden: only testing users can be removed" }, 403);
+    }
+
+    try {
+      await deleteUserWithRoles(userId);
+      logger.info(`Removed user: ${userId}`);
+    } catch (error) {
+      logger.error(error);
+      return c.json({ errorMessage: `Error deleting user: ${userId}` }, 500);
+    }
+
+    return c.body(null);
   },
 );
 
