@@ -2,7 +2,7 @@
 // make an api call to verify before creation
 // for now FE does validation on the form directly
 
-export const specialCharacters = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~]/;
+export const specialCharacters = /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?~]/;
 export const upperCaseCharacters = /[A-Z]/;
 export const lowerCaseCharacters = /[a-z]/;
 export const numberCharacters = /\d/;

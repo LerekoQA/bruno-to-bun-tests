@@ -103,7 +103,7 @@ orgsRouter.get(
     }
 
     const isRootOrg = targetId === ROOT_ORG_ID;
-    const conditions = new Array<SQL | undefined>();
+    const conditions: (SQL | undefined)[] = [];
 
     if (includeSubOrgs) {
       // Root org includes all sub-orgs

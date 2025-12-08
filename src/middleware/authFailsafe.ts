@@ -1,6 +1,6 @@
 import { createMiddleware } from "hono/factory";
 import { logger as baseLogger } from "../util/logger";
-import type { ValidatedContext, ValidatedVariables } from "./decodeUser";
+import type { ValidatedVariables } from "./decodeUser";
 
 const logger = baseLogger.child({ label: "AUTH-FAILSAFE" });
 
