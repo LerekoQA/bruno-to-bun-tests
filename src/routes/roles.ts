@@ -1,16 +1,18 @@
 import { z } from "@hono/zod-openapi";
 import { zValidator } from "@hono/zod-validator";
+import { union, without } from "es-toolkit/array";
 import { Hono } from "hono";
 
 import { getRoleList, getRoleMap, moveUserOrgRoles, removeUserOrgRoles, updateOrgRoles } from "../db/queries/roles";
 import { forceLogout } from "../db/queries/user";
+import { logEditUserActivity } from "../elastic/userActivity";
 import { canAccessOrg } from "../guards/orgAccess";
 import { canAccessUser } from "../guards/userAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { ModelIdSchema } from "../models/common/modelId";
 import { Permissions, Resource } from "../models/user/permissions";
-import { UserRole, UserRoleEnum, canAssignRole, isWebRole } from "../models/user/userRole.enum";
+import { UserRole, UserRoleEnum, canAssignRoles, isWebRole } from "../models/user/userRole.enum";
 import { logger as baseLogger } from "../util/logger";
 import { zQueryId } from "../util/zodHelpers";
 
@@ -100,12 +102,13 @@ rolesRouter.put(
     const rolesToRemove = currentRoles.filter(r => !roles.includes(r));
     const rolesToAdd = roles.filter(r => !currentRoles.includes(r));
     const rolesToChange = rolesToRemove.concat(rolesToAdd);
+    const resultantRoles = without(union(currentRoles, roles), ...rolesToRemove);
 
     if (!rolesToChange.length) {
       return c.json({ rolesChanged: 0 });
     }
 
-    const canChangeRoles = rolesToChange.every(r => canAssignRole(r, c.var.claims.roles));
+    const canChangeRoles = canAssignRoles(rolesToChange, c.var.claims.roles);
     if (!canChangeRoles) {
       return c.json({ errorMessage: "Your permissions do not allow you to assign one or more of these roles to user" }, 403);
     }
@@ -119,6 +122,27 @@ rolesRouter.put(
       logger.error(`Failed to update roles for userId=${userId} and orgId=${orgId}: ${e}`);
       return c.json({ errorMessage: "Failed to move roles" }, 500);
     }
+
+    logEditUserActivity(
+      userId,
+      {
+        byUserId: c.var.user.userId,
+        byUsername: c.var.user.username,
+        byEntryOrgId: c.var.claims.entryOrgId,
+        orgId,
+        activityDetail: {
+          entryOrg: {
+            entryOrgId: orgId,
+            roles: resultantRoles,
+          },
+          entryOrgOld: {
+            entryOrgId: orgId,
+            roles: currentRoles,
+          },
+        },
+      },
+      logger,
+    );
 
     // Enforce logout as the user's roles have changed
     forceLogout(userId).catch(err => {
@@ -158,8 +182,7 @@ rolesRouter.patch(
       return c.json({ errorMessage: "No roles found" }, 404);
     }
 
-    const canAssignAllRoles = sourceRoles.every(role => canAssignRole(role, c.var.claims.roles));
-    if (!canAssignAllRoles) {
+    if (!canAssignRoles(sourceRoles, c.var.claims.roles)) {
       return c.json({ errorMessage: "Your permissions do not allow you to assign one or more of these roles to user" }, 403);
     }
 
@@ -177,6 +200,29 @@ rolesRouter.patch(
         logger.warn(err);
         logger.warn(`Failed to enforce logout for userId=${userId}`);
       });
+
+      const combinedRoles = union(sourceRoles, existingRoles ?? []);
+
+      logEditUserActivity(
+        userId,
+        {
+          byUserId: c.var.user.userId,
+          byUsername: c.var.user.username,
+          byEntryOrgId: c.var.claims.entryOrgId,
+          orgId: destinationOrgId,
+          activityDetail: {
+            entryOrg: {
+              entryOrgId: destinationOrgId,
+              roles: combinedRoles,
+            },
+            entryOrgOld: {
+              entryOrgId: sourceOrgId,
+              roles: sourceRoles,
+            },
+          },
+        },
+        logger,
+      );
 
       return c.json({ rolesMoved: res.length });
     } catch (e) {

@@ -1,9 +1,11 @@
 import { z } from "@hono/zod-openapi";
 import { zValidator } from "@hono/zod-validator";
+import { union, without } from "es-toolkit/array";
 import { Hono } from "hono";
 
 import { userExists } from "../db/queries/user";
 import { getWebRoleList, updateWebRoles } from "../db/queries/webRoles";
+import { logEditUserActivity } from "../elastic/userActivity";
 import { canAccessUser, canModifyUser } from "../guards/userAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
@@ -66,6 +68,7 @@ webRolesRouter.put(
     const rolesToRemove = currentRoles.filter(r => !roles.includes(r));
     const rolesToAdd = roles.filter(r => !currentRoles.includes(r));
     const rolesToChange = rolesToRemove.concat(rolesToAdd);
+    const resultantRoles = without(union(currentRoles, roles), ...rolesToRemove);
 
     if (!rolesToChange.length) {
       return c.json({ rolesChanged: 0 });
@@ -80,6 +83,21 @@ webRolesRouter.put(
       logger.error(`Failed to update roles for userId=${userId}: ${e}`);
       return c.json({ errorMessage: "Failed to move roles" }, 500);
     }
+
+    logEditUserActivity(
+      userId,
+      {
+        byUserId: c.var.user.userId,
+        byUsername: c.var.user.username,
+        byEntryOrgId: c.var.claims.entryOrgId,
+        orgId: c.var.claims.entryOrgId,
+        activityDetail: {
+          alertWebRoles: resultantRoles,
+          alertWebRolesOld: currentRoles,
+        },
+      },
+      logger,
+    );
 
     return c.json({ rolesChanged: rolesToChange.length });
   },

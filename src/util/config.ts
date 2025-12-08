@@ -2,6 +2,14 @@ export function checkConfig() {
   if (!process.env.DA_DB_CONNECTION_STRING) {
     throw new Error("Database connection string is not set");
   }
-
+  if (!process.env.DA_JWT_SECRET_KEY) {
+    throw new Error("JWT secret key is not set");
+  }
+  if (!process.env.DA_ELASTIC_URL) {
+    throw new Error("Elastic URL is not set");
+  }
+  if (!process.env.DA_USER_ACTIVITY_ALIAS) {
+    throw new Error("User activity alias is not set");
+  }
   return true;
 }

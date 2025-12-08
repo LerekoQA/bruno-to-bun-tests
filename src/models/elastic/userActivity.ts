@@ -1,0 +1,79 @@
+import { z } from "@hono/zod-openapi";
+import type { UserRole } from "../user/userRole.enum";
+
+import type { WithOldFields } from "../../util/types";
+
+export enum ActionType {
+  AddUser = "add_user",
+  EditUser = "edit_user",
+  DeleteUser = "delete_user",
+  Unknown = "unknown",
+}
+
+export const ActionTypeEnum = z.enum(Object.values(ActionType) as [ActionType, ...ActionType[]]);
+
+// We will use a transform to convert from snake_case to camelCase, so the zod object will be defined in camelCase
+export const UserActivitySchema = z.object({
+  actionType: ActionTypeEnum.catch(ActionType.Unknown),
+  byUserId: z.number().int(),
+  byUsername: z.string(),
+  created: z.iso.datetime(),
+  // Optional fields that will depend on the type of activity
+  alertConfigId: z.number().int().optional(),
+  alertEndPointId: z.number().int().optional(),
+  alertEndPointType: z.string().optional(),
+  byEntryOrgId: z.number().int().optional(),
+  hubId: z.number().int().optional(),
+  hubIdStr: z.string().optional(),
+  orgId: z.number().int().optional(),
+  orgName: z.string().optional(),
+  orgTree: z.number().int().optional(),
+  reportGroupId: z.number().int().optional(),
+  reportId: z.number().int().optional(),
+  sensorHumanName: z.string().optional(),
+  sensorId: z.number().int().optional(),
+  sensorIdStr: z.string().optional(),
+  siteId: z.number().int().optional(),
+  siteName: z.string().optional(),
+  strActivityDetail: z.string().optional(),
+  system: z.string().optional(),
+  userId: z.number().int().optional(),
+  username: z.string().optional(),
+});
+
+export type UserActivityModel = z.infer<typeof UserActivitySchema>;
+
+export type AddUserActivityDetail = {
+  username: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  contactNumber?: string | null;
+  roles: UserRole[];
+  enabled: boolean;
+  jobDescription?: string | null;
+  alertWebRoles?: UserRole[];
+};
+
+export type DeleteUserActivityDetail = AddUserActivityDetail & {
+  userId: number;
+};
+
+// Activity detail for editing a user is similar to adding a user, with the following adjustments:
+// - All fields are optional
+// - Roles are edited per entry org, so we use a nested object to define the roles for the entry org instead of the "roles" field
+// - Each field has an "old" version to track changes
+export type EditUserActivityDetail = WithOldFields<
+  Omit<Partial<AddUserActivityDetail>, "roles"> & { entryOrg?: { entryOrgId: number; roles: UserRole[] } }
+>;
+
+export type UserActivityOptions<T extends Record<string, unknown>> = {
+  byUserId: number;
+  byUsername: string;
+  byEntryOrgId?: number;
+  userId: number;
+  orgId: number;
+  orgName?: string;
+  username: string;
+  activityDetail: T;
+};

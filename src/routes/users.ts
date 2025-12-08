@@ -3,24 +3,27 @@ import { zValidator } from "@hono/zod-validator";
 import { type SQL, and, eq, isNull, sql } from "drizzle-orm";
 
 import { db } from "../db";
-import { deleteUserWithRoles, forceLogout } from "../db/queries/user";
+import { updateOrgRoles } from "../db/queries/roles";
+import { deleteUserWithRoles, forceLogout, getUserById } from "../db/queries/user";
+import { updateWebRoles } from "../db/queries/webRoles";
 import { orgs } from "../db/schemas/orgs";
 import { userOrgRoles } from "../db/schemas/userOrgRoles";
 import { defaultReturningUserColumns, userCreateDtoSchema, userUpdateDtoSchema, users } from "../db/schemas/users";
 import { lower, populateDateUpdates } from "../db/utils";
+import { indexUserActivity } from "../elastic";
+import { createAddUserActivity, createDeleteUserActivity, logEditUserActivity } from "../elastic/userActivity";
 import { ROOT_ORG_ID, canAccessOrg } from "../guards/orgAccess";
 import { canAccessUser, canModifyUser } from "../guards/userAccess";
 import { checkPermissions, testPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { ModelIdSchema } from "../models/common/modelId";
 import { Permissions, Resource } from "../models/user/permissions";
+import { UserRole, UserRoleEnum, isWebRole } from "../models/user/userRole.enum";
 import { logger as baseLogger } from "../util/logger";
-import { zQueryBool, zQueryId } from "../util/zodHelpers";
-import { isWebRole, UserRole, UserRoleEnum } from "../models/user/userRole.enum.ts";
-import { passwordValidationMessage, validatePassword } from "../util/password.ts";
-import { getRoleList, updateOrgRoles } from "../db/queries/roles.ts";
-import { updateWebRoles } from "../db/queries/webRoles.ts";
+import { passwordValidationMessage, validatePassword } from "../util/password";
 import { isWhitelistedTestEmail } from "../util/tests";
+import { getRecordDiff } from "../util/types";
+import { zQueryBool, zQueryId } from "../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "USER-ROUTER" });
 const usersRouter = new OpenAPIHono<{ Variables: ValidatedVariables }>();
@@ -42,6 +45,7 @@ usersRouter.post(
   async c => {
     const { orgId, roles, webRoles, password, ...newUser } = c.req.valid("json");
     const currentUser = c.var.user;
+    const currentUserClaims = c.var.claims;
 
     // Check that the current user has access to the target org
     const orgAccess = await canAccessOrg(orgId, c);
@@ -75,19 +79,11 @@ usersRouter.post(
       return c.json({ errorMessage: "Username already in use" }, 409);
     }
 
-    const currentUserRoles = (await getRoleList(currentUser.userId, orgId)) ?? [];
-    const adminRoles = [UserRole.UserAdmin, UserRole.SysAdmin];
-    const hasUserAdminRole = currentUserRoles.some(r => adminRoles.includes(r));
-
-    // Assigner should be `UserAdmin` to create another user
-    if (!hasUserAdminRole) {
-      return c.json({ errorMessage: "User can not create another user in this organization" }, 403);
-    }
-
-    // Every role from roles array should be present in current user roles array
-    const hasAllRoles = roles.every(role => currentUserRoles.includes(role));
-    if (!hasAllRoles) {
-      return c.json({ errorMessage: "User can not assign roles that don't own" }, 403);
+    const currentUserRoles = currentUserClaims.roles;
+    // Every role from roles array should be present in current user roles array, unless the user is a sysadmin
+    const canAssignRoles = currentUserRoles.includes(UserRole.SysAdmin) || roles.every(role => currentUserRoles.includes(role));
+    if (!canAssignRoles) {
+      return c.json({ errorMessage: "User cannot assign roles they don't have" }, 403);
     }
 
     const hashedPassword = await Bun.password.hash(password, { algorithm: "bcrypt" });
@@ -115,6 +111,31 @@ usersRouter.post(
     }
 
     logger.info(`Created user ${user.id} in org ${orgId}, with roles: ${roles} and web roles: ${webRoles}`);
+
+    // Fire-and-forget: log the user activity
+    indexUserActivity(
+      createAddUserActivity({
+        byUserId: currentUser.userId,
+        byUsername: currentUser.username,
+        byEntryOrgId: currentUser.entryOrgId,
+        orgId: orgId,
+        orgName: organisation.name,
+        userId: user.id,
+        username: user.username,
+        activityDetail: {
+          username: user.username,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          email: user.email,
+          contactNumber: user.contactNumber,
+          roles,
+          enabled: user.enabled,
+          jobDescription: user.jobDescription,
+          alertWebRoles: webRoles,
+        },
+      }),
+    ).catch(err => logger.warn(err));
+
     return c.json(user, 201);
   },
 );
@@ -190,17 +211,9 @@ usersRouter.get(
     }
 
     const isSelf = userId === c.var.user.userId;
-    // We can assume that anyone with write permission is allowed to also see metadata
-    const isAdmin = testPermissions([Resource.User, Permissions.Update], c.var.claims.roles);
-
-    // Only include meta for self, only include restricted data for admins
-    const cols = {
-      ...defaultReturningUserColumns,
-      ...(isSelf && { meta: users.meta }),
-      ...(isAdmin && { totpVerified: users.totpVerified }),
-    };
-
-    const [user] = await db.select(cols).from(users).where(eq(users.id, userId)).limit(1);
+    // We can assume that anyone with write permission is allowed to also see restricted columns
+    const { success: isAdmin } = testPermissions([Resource.User, Permissions.Update], c.var.claims.roles);
+    const user = await getUserById(userId, isSelf, isAdmin);
     if (!user) {
       return c.json({ errorMessage: "User not found" }, 404);
     }
@@ -228,6 +241,11 @@ usersRouter.patch(
     // Some adjustments around enabling/disabling accounts
     if (isSelf && updateDto.enabled !== undefined) {
       return c.json({ errorMessage: "You cannot enable/disable your own account" }, 403);
+    }
+
+    const currentDetails = await getUserById(userId);
+    if (!currentDetails) {
+      return c.json({ errorMessage: "User not found" }, 404);
     }
 
     // Check if username is unique only if it changed
@@ -260,6 +278,19 @@ usersRouter.patch(
         });
       }
 
+      const activityDetail = getRecordDiff(currentDetails, updateDto);
+      logEditUserActivity(
+        userId,
+        {
+          byUserId: c.var.user.userId,
+          byUsername: c.var.user.username,
+          byEntryOrgId: c.var.claims.entryOrgId,
+          orgId: c.var.claims.entryOrgId,
+          activityDetail,
+        },
+        logger,
+      );
+
       return c.json({ message: "User updated" });
     } catch (err) {
       logger.warn(err);
@@ -291,7 +322,7 @@ usersRouter.delete(
       return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
-    const [userToDelete] = await db.select({ id: users.id, email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+    const userToDelete = await getUserById(userId);
 
     if (!userToDelete) {
       return c.json({ errorMessage: "User not found" }, 404);
@@ -309,6 +340,29 @@ usersRouter.delete(
       logger.error(error);
       return c.json({ errorMessage: `Error deleting user: ${userId}` }, 500);
     }
+
+    // Fire-and-forget: log the user activity
+    indexUserActivity(
+      createDeleteUserActivity({
+        byUserId: c.var.user.userId,
+        byUsername: c.var.user.username,
+        byEntryOrgId: c.var.user.entryOrgId,
+        orgId: c.var.user.entryOrgId,
+        userId: userToDelete.id,
+        username: userToDelete.username,
+        activityDetail: {
+          userId: userToDelete.id,
+          username: userToDelete.username,
+          firstName: userToDelete.firstName,
+          lastName: userToDelete.lastName,
+          email: userToDelete.email,
+          contactNumber: userToDelete.contactNumber,
+          enabled: userToDelete.enabled,
+          jobDescription: userToDelete.jobDescription,
+          roles: [], // User can belong to multiple orgs, so we don't log roles
+        },
+      }),
+    ).catch(err => logger.warn(err));
 
     return c.body(null);
   },

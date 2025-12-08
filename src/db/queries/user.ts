@@ -3,9 +3,9 @@ import type { ModelId } from "../../models/common/modelId";
 import { redis } from "../../util/cache";
 import { ONE_DAY } from "../../util/time";
 import { db } from "../index";
-import { users } from "../schemas/users";
-import { userOrgRoles } from "../schemas/userOrgRoles";
 import { alertWebUserRole } from "../schemas/alertWebUserRole";
+import { userOrgRoles } from "../schemas/userOrgRoles";
+import { defaultReturningUserColumns, users } from "../schemas/users";
 
 export async function forceLogout(userId: ModelId) {
   const user = await db.query.users.findFirst({
@@ -30,4 +30,22 @@ export async function deleteUserWithRoles(userId: ModelId) {
     await tx.delete(alertWebUserRole).where(eq(alertWebUserRole.userId, userId));
     await tx.delete(users).where(eq(users.id, userId));
   });
+}
+
+/**
+ * Returns user details for the given user id.
+ * Additional columns are returned based on the boolean flags
+ * - selfColumns: Returns columns that are only visible to the user themselves
+ * - restrictedColumns: Returns columns that are only visible to admins
+ */
+export async function getUserById(userId: ModelId, selfColumns = false, restrictedColumns = false) {
+  // Only include meta for self, only include restricted data for admins
+  const cols = {
+    ...defaultReturningUserColumns,
+    ...(selfColumns && { meta: users.meta }),
+    ...(restrictedColumns && { totpVerified: users.totpVerified }),
+  };
+
+  const [user] = await db.select(cols).from(users).where(eq(users.id, userId)).limit(1);
+  return user;
 }

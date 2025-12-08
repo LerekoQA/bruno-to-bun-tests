@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { intersection } from "es-toolkit/array";
 
 export enum UserRole {
   BusinessIntelligence = "business_intelligence",
@@ -23,9 +24,10 @@ export enum UserRole {
 
 export const UserRoleEnum = z.enum(Object.values(UserRole) as [UserRole, ...UserRole[]]);
 
-export function canAssignRole(userRole: UserRole, adminUserRoles: UserRole[]) {
+export function canAssignRoles(userRoles: UserRole[], adminUserRoles: UserRole[]) {
   // For now, just mimic the entirely non-hierarchical behaviour of the V1 API: Users can only assign other users to roles that they possess.
-  return adminUserRoles.includes(userRole);
+  // SysAdmin can assign any role to any user
+  return adminUserRoles.includes(UserRole.SysAdmin) || intersection(userRoles, adminUserRoles).length === userRoles.length;
 }
 
 // This should probably be determined by the database, but for now just assume anything starting with "web_" is a web role
