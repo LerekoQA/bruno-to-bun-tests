@@ -23,5 +23,6 @@ jobs:
       workload_identity_provider: ${{ vars.WORKLOAD_IDENTITY_PROVIDER_DEV }}
       service_account: ${{ vars.SERVICE_ACCOUNT_DEV }}
       project_id: ${{ vars.PROJECT_ID_DEV }}
+      deployment: management-rest-v2
       cluster_name: ${{ vars.CLUSTER_DEV }}
       location: ${{ vars.REGION_DEV }}
