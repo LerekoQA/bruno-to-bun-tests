@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { sign } from "hono/jwt";
 import type { JWTPayload } from "hono/utils/jwt/types";
 
-import { type ValidatedVariables, decodeUser } from "../middleware/decodeUser";
+import { decodeUser, type ValidatedVariables } from "../middleware/decodeUser";
 import type { UserClaimsModel, UserModel } from "../models/user/user.model";
 import { UserRole } from "../models/user/userRole.enum";
 

@@ -4,18 +4,17 @@ import { except } from "hono/combine";
 import { cors } from "hono/cors";
 import { logger as honoLogger } from "hono/logger";
 import { prettyJSON } from "hono/pretty-json";
-
+import packageDef from "../package.json";
 import { checkConnection } from "./db";
 import { authFailsafe } from "./middleware/authFailsafe";
 import { decodeUser } from "./middleware/decodeUser";
 import orgsRouter from "./routes/orgs";
 import rolesRouter from "./routes/roles";
+import sensorRouter from "./routes/sensors";
 import usersRouter from "./routes/users";
 import webRolesRouter from "./routes/webRoles";
 import { redis } from "./util/cache";
 import { checkConfig } from "./util/config";
-
-import packageDef from "../package.json";
 
 checkConfig();
 
@@ -44,6 +43,7 @@ app.get("/public/alive", async c => {
 app.route("/users", usersRouter);
 app.route("/orgs", orgsRouter);
 app.route("/roles", rolesRouter);
+app.route("/sensors", sensorRouter);
 app.route("webRoles", webRolesRouter);
 
 // OpenAPI and Swagger UI

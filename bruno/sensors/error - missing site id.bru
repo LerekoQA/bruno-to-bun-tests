@@ -1,0 +1,15 @@
+meta {
+  name: error - missing site id
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{BASE_URL}}/sensors
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 400
+}

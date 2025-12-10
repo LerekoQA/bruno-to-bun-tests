@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { toSafeArray, zQueryBool, zQueryId } from "../util/zodHelpers";
+import { z } from "zod";
+import { toSafeArray, zQueryArray, zQueryBool, zQueryId } from "../util/zodHelpers";
 
 describe("zodHelpers utility", () => {
   describe("zQueryBool", () => {
@@ -92,6 +93,93 @@ describe("zodHelpers utility", () => {
     test("should handle objects", () => {
       const obj = { key: "value" };
       expect(toSafeArray(obj)).toEqual([obj]);
+    });
+  });
+
+  describe("zQueryArray", () => {
+    describe("with z.coerce.number()", () => {
+      const schema = zQueryArray(z.coerce.number());
+
+      test("should parse comma-separated string into array of numbers", () => {
+        expect(schema.parse("1,2,3")).toEqual([1, 2, 3]);
+      });
+
+      test("should handle single value", () => {
+        expect(schema.parse("42")).toEqual([42]);
+      });
+
+      test("should trim whitespace around values", () => {
+        expect(schema.parse("1, 2, 3")).toEqual([1, 2, 3]);
+        expect(schema.parse(" 1 , 2 , 3 ")).toEqual([1, 2, 3]);
+      });
+
+      test("should strip surrounding [] from string", () => {
+        expect(schema.parse("[1,2,3]")).toEqual([1, 2, 3]);
+        expect(schema.parse("[1,2,3")).toEqual([1, 2, 3]);
+        expect(schema.parse("1,2,3]")).toEqual([1, 2, 3]);
+      });
+
+      test("should fail for empty string (min length 1)", () => {
+        expect(() => schema.parse("")).toThrow();
+      });
+
+      test("should fail for just [] (min length 1)", () => {
+        expect(() => schema.parse("[]")).toThrow();
+        expect(() => schema.parse("[")).toThrow();
+        expect(() => schema.parse("]")).toThrow();
+      });
+
+      test("should fail for undefined or null (min length 1)", () => {
+        expect(() => schema.parse(undefined)).toThrow();
+        expect(() => schema.parse(null)).toThrow();
+      });
+
+      test("should allow empty array with minLength 0", () => {
+        const optionalSchema = zQueryArray(z.coerce.number(), 0);
+        expect(optionalSchema.parse("")).toEqual([]);
+        expect(optionalSchema.parse("[]")).toEqual([]);
+        expect(optionalSchema.parse(undefined)).toEqual([]);
+        expect(optionalSchema.parse(null)).toEqual([]);
+      });
+
+      test("should pass through arrays unchanged", () => {
+        expect(schema.parse([1, 2, 3])).toEqual([1, 2, 3]);
+        expect(schema.parse(["1", "2", "3"])).toEqual([1, 2, 3]);
+      });
+
+      test("should wrap non-string, non-array values in array", () => {
+        expect(schema.parse(42)).toEqual([42]);
+      });
+    });
+
+    describe("with z.string()", () => {
+      const schema = zQueryArray(z.string());
+
+      test("should parse comma-separated string into array of strings", () => {
+        expect(schema.parse("a,b,c")).toEqual(["a", "b", "c"]);
+      });
+
+      test("should trim whitespace around values", () => {
+        expect(schema.parse("a, b, c")).toEqual(["a", "b", "c"]);
+      });
+
+      test("should strip surrounding []", () => {
+        expect(schema.parse("[a,b,c]")).toEqual(["a", "b", "c"]);
+      });
+    });
+
+    describe("with zQueryId", () => {
+      const schema = zQueryArray(zQueryId);
+
+      test("should parse comma-separated IDs", () => {
+        expect(schema.parse("1,2,3")).toEqual([1, 2, 3]);
+      });
+
+      test("should fail for invalid IDs", () => {
+        expect(() => schema.parse("0,1,2")).toThrow();
+        expect(() => schema.parse("-1,2,3")).toThrow();
+        expect(() => schema.parse("abc")).toThrow();
+      });
     });
   });
 });

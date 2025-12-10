@@ -13,6 +13,7 @@ import { convertCase } from "../util/cases";
 import { indexUserActivity } from "./index";
 
 import packageDef from "../../package.json";
+
 const SYSTEM_NAME = packageDef.name;
 
 function createUserActivity<T extends Record<string, unknown>>(actionType: ActionType, options: UserActivityOptions<T>): UserActivityModel {

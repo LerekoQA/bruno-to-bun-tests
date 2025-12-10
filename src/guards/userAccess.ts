@@ -2,8 +2,7 @@ import { isUserInOrg, isUserUnderOrg } from "../db/queries/org";
 import type { ValidatedContext } from "../middleware/decodeUser";
 import type { ModelId } from "../models/common/modelId";
 import { logger as baseLogger } from "../util/logger";
-import { ROOT_ORG_ID } from "./orgAccess";
-import { updateResourceCheckFlag } from "./shared";
+import { ROOT_ORG_ID, updateResourceCheckFlag } from "./shared";
 
 const logger = baseLogger.child({ label: "USER-GUARD" });
 

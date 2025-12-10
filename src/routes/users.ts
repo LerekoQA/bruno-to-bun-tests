@@ -1,6 +1,6 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { zValidator } from "@hono/zod-validator";
-import { type SQL, and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
 
 import { db } from "../db";
 import { updateOrgRoles } from "../db/queries/roles";
@@ -8,17 +8,18 @@ import { deleteUserWithRoles, forceLogout, getUserById } from "../db/queries/use
 import { updateWebRoles } from "../db/queries/webRoles";
 import { orgs } from "../db/schemas/orgs";
 import { userOrgRoles } from "../db/schemas/userOrgRoles";
-import { defaultReturningUserColumns, userCreateDtoSchema, userUpdateDtoSchema, users } from "../db/schemas/users";
+import { defaultReturningUserColumns, userCreateDtoSchema, users, userUpdateDtoSchema } from "../db/schemas/users";
 import { lower, populateDateUpdates } from "../db/utils";
 import { indexUserActivity } from "../elastic";
 import { createAddUserActivity, createDeleteUserActivity, logEditUserActivity } from "../elastic/userActivity";
-import { ROOT_ORG_ID, canAccessOrg } from "../guards/orgAccess";
+import { canAccessOrg } from "../guards/orgAccess";
+import { ROOT_ORG_ID } from "../guards/shared";
 import { canAccessUser, canModifyUser } from "../guards/userAccess";
 import { checkPermissions, testPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { ModelIdSchema } from "../models/common/modelId";
 import { Permissions, Resource } from "../models/user/permissions";
-import { UserRole, UserRoleEnum, isWebRole } from "../models/user/userRole.enum";
+import { isWebRole, UserRole, UserRoleEnum } from "../models/user/userRole.enum";
 import { logger as baseLogger } from "../util/logger";
 import { passwordValidationMessage, validatePassword } from "../util/password";
 import { isWhitelistedTestEmail } from "../util/tests";

@@ -10,7 +10,7 @@ import { canAccessUser, canModifyUser } from "../guards/userAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { Permissions, Resource } from "../models/user/permissions";
-import { UserRole, UserRoleEnum, isWebRole } from "../models/user/userRole.enum";
+import { isWebRole, UserRole, UserRoleEnum } from "../models/user/userRole.enum";
 import { logger as baseLogger } from "../util/logger";
 import { zQueryId } from "../util/zodHelpers";
 

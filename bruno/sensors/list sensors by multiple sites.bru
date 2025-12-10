@@ -1,0 +1,21 @@
+meta {
+  name: list sensors by multiple sites
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{BASE_URL}}/sensors?siteIds=150,203
+  body: none
+  auth: inherit
+}
+
+params:query {
+  siteIds: 150,203
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body: isArray
+}

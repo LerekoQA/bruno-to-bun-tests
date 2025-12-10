@@ -12,7 +12,7 @@ import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { ModelIdSchema } from "../models/common/modelId";
 import { Permissions, Resource } from "../models/user/permissions";
-import { UserRole, UserRoleEnum, canAssignRoles, isWebRole } from "../models/user/userRole.enum";
+import { canAssignRoles, isWebRole, UserRole, UserRoleEnum } from "../models/user/userRole.enum";
 import { logger as baseLogger } from "../util/logger";
 import { zQueryId } from "../util/zodHelpers";
 

@@ -1,10 +1,11 @@
+import { z } from "@hono/zod-openapi";
 import { relations, sql } from "drizzle-orm";
 import { boolean, doublePrecision, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 import { createSchemaFactory } from "drizzle-zod";
-import { z } from "@hono/zod-openapi";
 
 import { arrayRemoveNulls } from "../utils";
 import { orgs } from "./orgs";
+import { sensors } from "./sensors";
 
 export const sites = pgTable(
   "site",
@@ -40,17 +41,17 @@ export const sites = pgTable(
     created: timestamp({ withTimezone: true }).notNull().defaultNow(),
     lastUpdated: timestamp({ withTimezone: true }).$onUpdateFn(() => new Date()),
   },
-  table => {
-    return {
-      siteOrgTreeNameUnique: uniqueIndex("_site_org_tree_name_uc").on(table.orgTree, table.name),
-      tagUniqueNonNull: uniqueIndex("idx_unique_site_tag_non_null").on(table.tag).where(sql`${table.tag} IS NOT NULL`),
-    };
-  },
+  table => [
+    uniqueIndex("_site_org_tree_name_uc").on(table.orgTree, table.name),
+    uniqueIndex("idx_unique_site_tag_non_null").on(table.tag).where(sql`${table.tag} IS NOT NULL`),
+  ],
 );
 
-export const sitesRelations = relations(sites, ({ one }) => ({
+export const sitesRelations = relations(sites, ({ one, many }) => ({
   org: one(orgs, { fields: [sites.orgId], references: [orgs.id] }),
-  // billingRate: one(billingRates, { fields: [sites.billingRateId], references: [billingRates.id] }), // Uncomment when billingRates schema is created
+  // TODO: add billing rate when schema is created
+  // billingRate: one(billingRates, { fields: [sites.billingRateId], references: [billingRates.id] })
+  sensors: many(sensors),
 }));
 
 const { createInsertSchema, createUpdateSchema } = createSchemaFactory({

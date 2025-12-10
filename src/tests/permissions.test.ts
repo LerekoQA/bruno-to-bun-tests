@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { Permissions, Resource, getResourcePermissions, permissionsMapSchema } from "../models/user/permissions";
+import { getResourcePermissions, Permissions, permissionsMapSchema, Resource } from "../models/user/permissions";
 import { UserRole } from "../models/user/userRole.enum";
 
 describe("Hierarchical Permissions", () => {

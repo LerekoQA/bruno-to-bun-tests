@@ -1,0 +1,24 @@
+meta {
+  name: error - forbidden site access
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{BASE_URL}}/sensors?siteIds=999999
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{LIMITED_USER_JWT}}
+}
+
+params:query {
+  siteIds: 999999
+}
+
+assert {
+  res.status: eq 403
+  res.body.errorMessage: eq Forbidden
+}

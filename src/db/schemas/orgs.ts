@@ -24,12 +24,10 @@ export const orgs = pgTable(
     created: timestamp({ withTimezone: true }).notNull().defaultNow(),
     lastUpdated: timestamp({ withTimezone: true }).$onUpdateFn(() => new Date()),
   },
-  table => {
-    return {
-      orgTreeUnique: uniqueIndex("orgTree_unique").on(table.orgTree),
-      tagUniqueNonNull: uniqueIndex("idx_unique_org_tag_non_null").on(table.tag).where(sql`${table.tag} IS NOT NULL`),
-    };
-  },
+  table => [
+    uniqueIndex("orgTree_unique").on(table.orgTree),
+    uniqueIndex("idx_unique_org_tag_non_null").on(table.tag).where(sql`${table.tag} IS NOT NULL`),
+  ],
 );
 
 export const orgsRelations = relations(orgs, ({ many }) => ({

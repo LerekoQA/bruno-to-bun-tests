@@ -1,4 +1,7 @@
 import type { ValidatedContext } from "../middleware/decodeUser";
+import type { ModelId } from "../models/common/modelId";
+
+export const ROOT_ORG_ID: ModelId = 1;
 
 /**
  * Updates the `passedResourceCheck` flag in the Hono context if it hasn't already been set to `false`.

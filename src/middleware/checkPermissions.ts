@@ -1,6 +1,6 @@
 import { createMiddleware } from "hono/factory";
 
-import { type Permissions, type Resource, getResourcePermissions } from "../models/user/permissions";
+import { getResourcePermissions, type Permissions, type Resource } from "../models/user/permissions";
 import type { UserRole } from "../models/user/userRole.enum";
 import { logger as baseLogger } from "../util/logger";
 import type { ValidatedVariables } from "./decodeUser";
@@ -14,7 +14,7 @@ export function checkPermissions(requirements: RequirementsPair | RequirementsPa
     const { user, claims } = c.var;
 
     if (bypassForSelf) {
-      // @ts-ignore because Hono can't infer the validated query parameters correctly
+      // @ts-expect-error because Hono can't infer the validated query parameters correctly
       const targetUserId = c.req.valid?.("param")?.userId;
       if (targetUserId === user.userId) {
         return next();
