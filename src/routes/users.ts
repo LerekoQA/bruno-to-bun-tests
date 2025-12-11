@@ -1,6 +1,6 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { zValidator } from "@hono/zod-validator";
-import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
+import { and, eq, type SQL, sql } from "drizzle-orm";
 
 import { db } from "../db";
 import { updateOrgRoles } from "../db/queries/roles";
@@ -176,7 +176,7 @@ usersRouter.get(
     }
 
     if (!includeDisabled) {
-      conditions.push(eq(users.enabled, true), isNull(users.disabledDate));
+      conditions.push(eq(users.enabled, true));
     }
 
     const baseQuery = db

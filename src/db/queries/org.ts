@@ -1,4 +1,4 @@
-import { and, arrayOverlaps, eq, isNull, or, type SQL } from "drizzle-orm";
+import { and, arrayOverlaps, eq, or, type SQL } from "drizzle-orm";
 
 import { ROOT_ORG_ID } from "../../guards/shared";
 import type { ModelId } from "../../models/common/modelId";
@@ -16,7 +16,7 @@ export async function getSubOrgs(orgId: ModelId, includeDisabled = true) {
   const conditions: SQL[] = [];
 
   if (!includeDisabled) {
-    conditions.push(eq(orgs.enabled, true), isNull(orgs.disabledDate));
+    conditions.push(eq(orgs.enabled, true));
   }
 
   // Root org has access to all orgs and is not currently included in the org tree

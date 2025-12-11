@@ -1,6 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import { zValidator } from "@hono/zod-validator";
-import { and, arrayOverlaps, eq, isNull, or, type SQL, sql } from "drizzle-orm";
+import { and, arrayOverlaps, eq, or, type SQL, sql } from "drizzle-orm";
 import { Hono } from "hono";
 
 import { db } from "../db";
@@ -123,7 +123,7 @@ orgsRouter.get(
     }
 
     if (!includeDisabled) {
-      conditions.push(eq(orgs.enabled, true), isNull(orgs.disabledDate));
+      conditions.push(eq(orgs.enabled, true));
     }
 
     let organisations = await db
