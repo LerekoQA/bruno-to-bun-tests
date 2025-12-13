@@ -27,6 +27,8 @@ RUN bun test
 
 # copy production dependencies and source code into final image
 FROM base AS release
+# curl needed for health check and general sanity checks
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 COPY --from=install /temp/prod/node_modules node_modules
 COPY --from=prerelease /usr/src/app/src ./src
 COPY --from=prerelease /usr/src/app/bruno ./bruno
@@ -36,6 +38,11 @@ COPY --from=prerelease /usr/src/app/drizzle.config.ts .
 
 
 # run the app
+ENV NODE_ENV=production
 USER bun
 EXPOSE 3000/tcp
+
+HEALTHCHECK --interval=10s --timeout=5s --retries=3 --start-period=10s \
+  CMD curl -f http://localhost:3000/api/v2.0/public/alive || exit 1
+
 ENTRYPOINT [ "bun", "run", "src/index.ts" ]

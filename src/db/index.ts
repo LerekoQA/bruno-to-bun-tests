@@ -1,6 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import { drizzle } from "drizzle-orm/postgres-js";
 
+import packageDef from "../../package.json";
 import { logger } from "../util/logger";
 import { alertWebUserOrg, alertWebUserOrgRelations } from "./schemas/alertWebUserOrg";
 import { alertWebUserRole, alertWebUserRoleRelations } from "./schemas/alertWebUserRole";
@@ -9,7 +10,13 @@ import { roles, rolesRelations } from "./schemas/roles";
 import { userOrgRoles, userOrgRolesRelations } from "./schemas/userOrgRoles";
 import { users, usersRelations } from "./schemas/users";
 
-export const db = drizzle(process.env.DA_DB_CONNECTION_STRING, {
+// Add application name to connection string for metrics
+const url = new URL(process.env.DA_DB_CONNECTION_STRING);
+if (!url.searchParams.has("application_name")) {
+  url.searchParams.set("application_name", packageDef.name);
+}
+
+export const db = drizzle(url.toString(), {
   casing: "snake_case",
   logger: z.stringbool().default(false).parse(process.env.DA_DEBUG_SQL),
   schema: {

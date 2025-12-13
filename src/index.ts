@@ -15,6 +15,7 @@ import usersRouter from "./routes/users";
 import webRolesRouter from "./routes/webRoles";
 import { redis } from "./util/cache";
 import { checkConfig } from "./util/config";
+import { customHonoLogFunction } from "./util/logger";
 
 checkConfig();
 
@@ -22,7 +23,8 @@ const apiPrefix = process.env.DA_API_BASE_PATH || "/api/v2.0";
 
 const app = new OpenAPIHono({ strict: false }).basePath(apiPrefix);
 app.use("/*", cors());
-app.use(honoLogger(), prettyJSON());
+
+app.use(honoLogger(customHonoLogFunction), prettyJSON());
 
 // exclude a few public routes from the auth check
 app.use("/*", except(`${apiPrefix}/public/*`, authFailsafe));
