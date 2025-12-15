@@ -10,6 +10,7 @@ declare module "bun" {
     DA_DEBUG_SQL?: string;
 
     // Redis
+    DA_REDIS_CONNECTION_STRING?: string;
     DA_REDIS_HOST?: string;
     DA_REDIS_PORT?: string;
 

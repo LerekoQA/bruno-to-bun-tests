@@ -1,4 +1,4 @@
-import { Redis } from "ioredis";
+import { RedisClient } from "bun";
 
 import { logger as baseLogger } from "../util/logger";
 import { FIVE_MINUTES } from "./time";
@@ -9,8 +9,15 @@ export const DEFAULT_CACHE_TTL = FIVE_MINUTES;
 export const DEFAULT_CACHE_PREFIX = "management-rest-v2";
 
 function getRedis() {
-  const config = { host: process.env.DA_REDIS_HOST, port: +(process.env.DA_REDIS_PORT || 6379) };
-  return new Redis(config);
+  let url: string | undefined;
+  if (process.env.DA_REDIS_CONNECTION_STRING) {
+    url = process.env.DA_REDIS_CONNECTION_STRING;
+  } else if (process.env.DA_REDIS_HOST) {
+    url = `redis://${process.env.DA_REDIS_HOST}:${process.env.DA_REDIS_PORT || 6379}`;
+  } else {
+    logger.info("Reverting to default Redis/Valkey connection");
+  }
+  return new RedisClient(url);
 }
 
 export const redis = getRedis();
@@ -37,7 +44,7 @@ export async function checkCacheOrQuery<T>(cacheKey: string, factory: () => Prom
   const result = await factory();
 
   try {
-    const payload = binary ? Buffer.from(result as Uint8Array) : JSON.stringify(result);
+    const payload = binary ? (result as Uint8Array) : JSON.stringify(result);
     await redis.set(cacheKey, payload);
     await redis.expire(cacheKey, ttl);
   } catch (error) {
