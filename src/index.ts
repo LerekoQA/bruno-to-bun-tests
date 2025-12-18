@@ -8,6 +8,7 @@ import packageDef from "../package.json";
 import { checkConnection } from "./db";
 import { authFailsafe } from "./middleware/authFailsafe";
 import { decodeUser } from "./middleware/decodeUser";
+import analyticsRouter from "./routes/analytics";
 import orgsRouter from "./routes/orgs";
 import rolesRouter from "./routes/roles";
 import sensorRouter from "./routes/sensors";
@@ -27,8 +28,8 @@ app.use("/*", cors());
 app.use(honoLogger(customHonoLogFunction), prettyJSON());
 
 // exclude a few public routes from the auth check
-app.use("/*", except(`${apiPrefix}/public/*`, authFailsafe));
-app.use("/*", except(`${apiPrefix}/public/*`, decodeUser));
+app.use("/*", except([`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`], authFailsafe));
+app.use("/*", except([`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`], decodeUser));
 
 app.get("/public/alive", async c => {
   const info = { name: packageDef.name, version: packageDef.version };
@@ -47,6 +48,7 @@ app.route("/orgs", orgsRouter);
 app.route("/roles", rolesRouter);
 app.route("/sensors", sensorRouter);
 app.route("webRoles", webRolesRouter);
+app.route("/analytics", analyticsRouter);
 
 // OpenAPI and Swagger UI
 app.doc("/public/doc", {
