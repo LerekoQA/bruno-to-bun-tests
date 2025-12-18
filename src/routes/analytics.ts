@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { getConnInfo } from "hono/bun";
+
 import { logger as baseLogger } from "../util/logger";
 
 const logger = baseLogger.child({ label: "ANALYTICS-ROUTER" });
@@ -28,10 +30,14 @@ analyticsRouter.post("/sentry/tunnel", async c => {
       return c.text(`Invalid sentry project id: ${projectId}`, 400);
     }
 
-    const upstream_sentry_url = `https://${SENTRY_HOST}/api/${projectId}/envelope/`;
-    await fetch(upstream_sentry_url, {
+    const info = getConnInfo(c);
+    const upstreamSentryUrl = `https://${SENTRY_HOST}/api/${projectId}/envelope/`;
+    await fetch(upstreamSentryUrl, {
       method: "POST",
       body: envelopeBytes,
+      headers: {
+        "x-forwarded-for": c.req.header("x-forwarded-for") || c.req.header("cf-connecting-ip") || info.remote.address || "",
+      },
     });
     return c.json({}, { status: 200 });
   } catch (e) {
