@@ -36,7 +36,7 @@ analyticsRouter.post("/sentry/tunnel", async c => {
       method: "POST",
       body: envelopeBytes,
       headers: {
-        "x-forwarded-for": c.req.header("x-forwarded-for") || c.req.header("cf-connecting-ip") || info.remote.address || "",
+        "x-forwarded-for": c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for") || info.remote.address || "",
       },
     });
     return c.json({}, { status: 200 });
