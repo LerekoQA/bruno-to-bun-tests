@@ -1,0 +1,27 @@
+meta {
+  name: sentry_test
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{BASE_URL}}/analytics/sentry/tunnel
+  body: text
+  auth: none
+}
+
+body:json {
+  {"sent_at":"2025-12-18T06:34:22.705Z","sdk":{"name":"sentry.javascript.react","version":"10.31.0"},"dsn":"https://78b1947327a770f33b07e43fa45cf1aa@o4509914500694016.ingest.de.sentry.io/4510551288119376"}
+  {"type":"session"}
+  {"sid":"c1aacd79724e4b7394575d4ecf2ca601","init":true,"started":"2025-12-18T06:34:22.705Z","timestamp":"2025-12-18T06:34:22.705Z","status":"ok","errors":0,"attrs":{"release":"9f9203bfeb226bc629097a460a279ffe550bdfc0","environment":"production","ip_address":"{{auto}}","user_agent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"}}
+}
+
+body:text {
+  {"sent_at":"2025-12-18T06:34:22.705Z","sdk":{"name":"sentry.javascript.react","version":"10.31.0"},"dsn":"https://78b1947327a770f33b07e43fa45cf1aa@o4509914500694016.ingest.de.sentry.io/4510551288119376"}
+  {"type":"session"}
+  {"sid":"c1aacd79724e4b7394575d4ecf2ca601","init":true,"started":"2025-12-18T06:34:22.705Z","timestamp":"2025-12-18T06:34:22.705Z","status":"ok","errors":0,"attrs":{"release":"9f9203bfeb226bc629097a460a279ffe550bdfc0","environment":"production","ip_address":"{{auto}}","user_agent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"}}
+}
+
+assert {
+  res.status: eq 200
+}
