@@ -1,6 +1,7 @@
 import { Client, type ClientOptions, HttpConnection } from "@elastic/elasticsearch";
 import type { UserActivityModel } from "../models/elastic/userActivity";
 import { convertCase } from "../util/cases";
+import { logger } from "../util/logger";
 import { getIndexName } from "./util";
 
 const clientOptions: ClientOptions = {
@@ -29,3 +30,33 @@ export async function indexUserActivity(activity: UserActivityModel): Promise<st
   const res = await elasticClient.index({ index, body: convertCase(activity, false) as Record<string, unknown> });
   return res._id;
 }
+
+let elasticReady = false;
+let lastElasticCheck = Date.now();
+const ELASTIC_STALE_TIMEOUT = 5000;
+
+async function testElasticConnection() {
+  try {
+    const index = getIndexName(process.env.DA_USER_ACTIVITY_ALIAS);
+    // Perform a lightweight read operation to ensure we can read from the index
+    await elasticClient.search({ index, size: 0 });
+
+    if (!elasticReady) {
+      logger.info(`Elasticsearch connection to ${process.env.DA_ELASTIC_URL} established`);
+    }
+    elasticReady = true;
+  } catch (_error) {
+    logger.warn(`Elasticsearch connection to ${process.env.DA_ELASTIC_URL} failed`);
+    elasticReady = false;
+  }
+  lastElasticCheck = Date.now();
+}
+
+export async function checkElasticConnection(): Promise<boolean> {
+  if (lastElasticCheck + ELASTIC_STALE_TIMEOUT < Date.now()) {
+    await testElasticConnection();
+  }
+  return elasticReady;
+}
+
+testElasticConnection();

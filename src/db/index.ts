@@ -37,27 +37,24 @@ export const db = drizzle(url.toString(), {
 
 let dbReady = false;
 let lastDbCheck = Date.now();
-// DB connection status is stale if it hasn't been checked in the last 15 seconds
-const DB_STALE_TIMEOUT = 15000;
+// DB connection status is stale if it hasn't been checked in the last 5 seconds
+const DB_STALE_TIMEOUT = 5000;
 
 async function testConnection() {
-  db.execute("SELECT 1")
-    .then(() => {
-      if (!dbReady) {
-        logger.info(`Database connection to ${process.env.DA_DB_CONNECTION_STRING} established`);
-      }
-      dbReady = true;
-    })
-    .catch(() => {
-      logger.warn(`Database connection to ${process.env.DA_DB_CONNECTION_STRING} failed`);
-      dbReady = false;
-    })
-    .finally(() => {
-      lastDbCheck = Date.now();
-    });
+  try {
+    await db.execute("SELECT 1");
+    if (!dbReady) {
+      logger.info(`Database connection to ${process.env.DA_DB_CONNECTION_STRING} established`);
+    }
+    dbReady = true;
+  } catch (_error) {
+    logger.warn(`Database connection to ${process.env.DA_DB_CONNECTION_STRING} failed`);
+    dbReady = false;
+  }
+  lastDbCheck = Date.now();
 }
 
-export async function checkConnection() {
+export async function checkDbConnection() {
   if (lastDbCheck + DB_STALE_TIMEOUT < Date.now()) {
     await testConnection();
   }

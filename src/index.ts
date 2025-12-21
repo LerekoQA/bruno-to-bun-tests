@@ -5,7 +5,8 @@ import { cors } from "hono/cors";
 import { logger as honoLogger } from "hono/logger";
 import { prettyJSON } from "hono/pretty-json";
 import packageDef from "../package.json";
-import { checkConnection } from "./db";
+import { checkDbConnection } from "./db";
+import { checkElasticConnection } from "./elastic";
 import { authFailsafe } from "./middleware/authFailsafe";
 import { decodeUser } from "./middleware/decodeUser";
 import analyticsRouter from "./routes/analytics";
@@ -37,8 +38,12 @@ app.get("/public/alive", async c => {
     return c.json({ ...info, message: "Cache not connected" }, 500);
   }
 
-  if (!(await checkConnection())) {
+  if (!(await checkDbConnection())) {
     return c.json({ ...info, message: "Database not connected" }, 500);
+  }
+
+  if (!(await checkElasticConnection())) {
+    return c.json({ ...info, message: "Elasticsearch not connected" }, 500);
   }
   return c.json(info);
 });
