@@ -1,7 +1,7 @@
-import { relations, sql } from "drizzle-orm";
-import { boolean, integer, jsonb, pgTable, serial, smallint, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
-import { createSchemaFactory } from "drizzle-zod";
 import { z } from "@hono/zod-openapi";
+import { relations, sql } from "drizzle-orm";
+import { boolean, index, integer, jsonb, pgTable, serial, smallint, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { createSchemaFactory } from "drizzle-zod";
 
 import { arrayRemoveNulls } from "../utils";
 import { sites } from "./sites";
@@ -12,10 +12,11 @@ export const orgs = pgTable(
   {
     id: serial().primaryKey(),
     enabled: boolean().notNull().default(true),
-    orgLevel: smallint().notNull(),
-    orgTree: integer().array().$type<(number | null)[]>().notNull().unique(),
+    parentOrgId: integer(),
+    orgLevel: smallint().notNull().default(0),
+    orgTree: integer().array().$type<(number | null)[]>().notNull().unique().default(sql`ARRAY_FILL(NULL::INTEGER, ARRAY[15])`),
     name: varchar({ length: 512 }).notNull(),
-    typeStr: varchar({ length: 50 }).notNull(),
+    typeStr: varchar({ length: 50 }),
     tag: text(),
     meta: jsonb(),
     logo: jsonb(),
@@ -25,14 +26,20 @@ export const orgs = pgTable(
     lastUpdated: timestamp({ withTimezone: true }).$onUpdateFn(() => new Date()),
   },
   table => [
-    uniqueIndex("orgTree_unique").on(table.orgTree),
-    uniqueIndex("idx_unique_org_tag_non_null").on(table.tag).where(sql`${table.tag} IS NOT NULL`),
+    uniqueIndex("org_org_tree_key").on(table.orgTree),
+    uniqueIndex("unique_org_tag_non_null").on(table.tag).where(sql`${table.tag} IS NOT NULL`),
+    index("ix_org_parent_org_id").on(table.parentOrgId),
   ],
 );
 
-export const orgsRelations = relations(orgs, ({ many }) => ({
+export const orgsRelations = relations(orgs, ({ many, one }) => ({
   userOrgRoles: many(userOrgRoles),
   sites: many(sites),
+  parentOrg: one(orgs, {
+    fields: [orgs.parentOrgId],
+    references: [orgs.id],
+  }),
+  childOrgs: many(orgs),
 }));
 
 const { createInsertSchema, createUpdateSchema } = createSchemaFactory({
@@ -63,6 +70,7 @@ export const orgCreateDtoSchema = createInsertSchema(orgs).pick({
 export const defaultReturningOrgColumns = {
   id: orgs.id,
   enabled: orgs.enabled,
+  parentOrgId: orgs.parentOrgId,
   orgLevel: orgs.orgLevel,
   orgTree: arrayRemoveNulls(orgs.orgTree),
   name: orgs.name,

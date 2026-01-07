@@ -7,9 +7,10 @@
     "dev": "bun run --hot src/index.ts",
     "check:format": "bunx biome format",
     "check:lint": "bunx biome lint",
+    "check:types": "bunx -p @typescript/native-preview tsgo --noEmit",
+    "check:all": "bun run check:format && bun run check:lint && bun run check:types",
     "reformat": "bunx biome format --write",
     "lint": "bunx biome lint --fix",
-    "typecheck": "bunx -p @typescript/native-preview tsgo --noEmit",
     "bruno": "cd bruno; bunx -bun @usebruno/cli  run --env local",
     "test": "bun test"
   },

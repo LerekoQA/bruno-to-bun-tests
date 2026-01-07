@@ -1,6 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import { zValidator } from "@hono/zod-validator";
-import { and, arrayOverlaps, eq, or, type SQL, sql } from "drizzle-orm";
+import { and, arrayOverlaps, eq, isNull, or, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
 
 import { db } from "../db";
@@ -13,7 +13,6 @@ import type { ValidatedVariables } from "../middleware/decodeUser";
 import { ModelIdSchema } from "../models/common/modelId";
 import { Permissions, Resource } from "../models/user/permissions";
 import { logger as baseLogger } from "../util/logger";
-import { calculateOrgTree, isParentOrg } from "../util/orgTree";
 import { zQueryBool, zQueryId } from "../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "ORG-ROUTER" });
@@ -52,32 +51,17 @@ orgsRouter.post(
       .insert(orgs)
       .values({
         ...newOrg,
-        orgLevel: parentOrg.orgLevel + 1,
-        orgTree: Array(15).fill(-1), // Temporary value, will be updated below
+        parentOrgId,
       })
-      .returning({ id: orgs.id });
+      .returning(defaultReturningOrgColumns);
 
     if (!org) {
       return c.json({ errorMessage: "Failed to create organisation" }, 500);
     }
 
-    // Calculate the new orgTree using the utility function
-    const newOrgTree = calculateOrgTree(parentOrg.orgTree, org.id);
+    logger.info(`Created organisation orgId=${org.id} under parent orgId=${parentOrgId}`);
 
-    // Update the organisation with the correct orgTree
-    const [updatedOrg] = await db
-      .update(orgs)
-      .set({ orgTree: newOrgTree })
-      .where(eq(orgs.id, org.id))
-      .returning(defaultReturningOrgColumns);
-
-    if (!updatedOrg) {
-      return c.json({ errorMessage: "Failed to update organisation tree" }, 500);
-    }
-
-    logger.info(`Created organisation orgId=${updatedOrg.id} under parent orgId=${parentOrgId}`);
-
-    return c.json(updatedOrg, 201);
+    return c.json(org, 201);
   },
 );
 
@@ -112,13 +96,12 @@ orgsRouter.get(
         conditions.push(or(arrayOverlaps(orgs.orgTree, [targetId]), eq(orgs.id, targetId)));
       }
     } else {
-      // Filter the same way for now, and strip out sub-orgs
       if (!isRootOrg) {
-        conditions.push(or(arrayOverlaps(orgs.orgTree, [targetId]), eq(orgs.id, targetId)));
+        conditions.push(or(eq(orgs.id, targetId), eq(orgs.parentOrgId, targetId)));
       } else {
-        // Direct descendants of the root have a single non-null value in orgTree (their orgId)
+        // Direct descendants of the root have a parentOrgId of null
         // Also include the root org itself in the result set
-        conditions.push(or(eq(sql`array_length(${arrayRemoveNulls(orgs.orgTree)}, 1)`, 1), eq(orgs.id, ROOT_ORG_ID)));
+        conditions.push(or(eq(orgs.id, ROOT_ORG_ID), isNull(orgs.parentOrgId)));
       }
     }
 
@@ -130,11 +113,6 @@ orgsRouter.get(
       .select(defaultReturningOrgColumns)
       .from(orgs)
       .where(conditions.length > 0 ? and(...conditions) : undefined);
-
-    if (!isRootOrg && !includeSubOrgs) {
-      // Filter out sub-orgs that aren't direct children. In future we will do this on the SQL side instead
-      organisations = organisations.filter(org => org.id === targetId || isParentOrg(targetId, org.orgTree));
-    }
 
     // Since we don't store root org id as a part of the tree, UI still requires to show full path based on the orgLevel.
     // We are adding the root prefix to orgTree for root org request:
