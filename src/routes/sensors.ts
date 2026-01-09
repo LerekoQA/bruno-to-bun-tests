@@ -1,4 +1,3 @@
-import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 import { getSensorListBySiteIds } from "../db/queries/sensors";
@@ -7,15 +6,15 @@ import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { Permissions, Resource } from "../models/user/permissions";
 import { logger as baseLogger } from "../util/logger";
-import { zQueryArray, zQueryId } from "../util/zodHelpers";
+import { zQueryArray, zQueryId, zQueryValidator } from "../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "SENSOR-ROUTER" });
 const sensorRouter = new Hono<{ Variables: ValidatedVariables }>();
 
 sensorRouter.get(
   "/",
-  zValidator("query", z.object({ siteIds: zQueryArray(zQueryId) })),
-  checkPermissions([Resource.Org, Permissions.Read]),
+  zQueryValidator(z.object({ siteIds: zQueryArray(zQueryId) })),
+  checkPermissions([Resource.Sensor, Permissions.Read]),
   async c => {
     const { siteIds } = c.req.valid("query");
 

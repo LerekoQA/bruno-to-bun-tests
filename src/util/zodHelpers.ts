@@ -1,4 +1,6 @@
-import { z, type ZodType } from "zod";
+import { zValidator } from "@hono/zod-validator";
+import { snakeCase } from "es-toolkit/string";
+import { type ZodType, z } from "zod";
 
 import { ModelIdSchema } from "../models/common/modelId";
 
@@ -29,8 +31,58 @@ export const zQueryId = z.preprocess(val => {
   return val;
 }, ModelIdSchema);
 
+export const zQueryNumber = z.preprocess(val => {
+  if (typeof val === "string") {
+    return Number(val);
+  }
+  return val;
+}, z.number());
+
+export const zStringDate = z.string().transform(s => new Date(s).getTime());
+
+// Normalizes query parameters with [] suffix (e.g., siteIds[] -> siteIds)
+// Used to support both array-style params (?key[]=val1&key[]=val2) and comma-separated (?key=val1,val2)
+export function normalizeArrayQueryParams<T extends z.ZodRawShape>(schema: z.ZodObject<T>) {
+  return z.preprocess(data => {
+    const normalized: Record<string, unknown> = {};
+
+    for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+      const match = key.match(/^(?<arrayKeyName>.+)\[]$/);
+
+      if (match) {
+        const arrayKeyName = match?.groups?.arrayKeyName ?? key;
+        const values = Array.isArray(value) ? value : [value];
+
+        if (normalized[arrayKeyName]) {
+          if (Array.isArray(normalized[arrayKeyName])) {
+            (normalized[arrayKeyName] as unknown[]).push(...values);
+          } else {
+            normalized[arrayKeyName] = [normalized[arrayKeyName], ...values];
+          }
+        } else {
+          normalized[arrayKeyName] = values;
+        }
+      } else {
+        normalized[key] = value;
+      }
+    }
+
+    return normalized;
+  }, schema);
+}
+
+// Custom validator that wraps the default zod validator with array normalization
+// This turns split array params into a single param
+// e.g., ?siteIds[]=1&siteIds[]=2 -> { siteIds: [1, 2] }
+export function zQueryValidator<T extends z.ZodRawShape>(schema: z.ZodObject<T>) {
+  return zValidator("query", normalizeArrayQueryParams(schema));
+}
+
 // Coerces a comma-separated query string into an array, applying the given schema to each element
 // Also strips optional surrounding square brackets
+// e.g., ?siteIds=1,2 -> { siteIds: [1, 2] }
+// Note that this does not natively support array-style params (e.g., ?siteIds[]=1&siteIds[]=2), we normalize these params
+// in zQueryValidator instead
 export function zQueryArray<T extends z.ZodTypeAny>(elementSchema: T, minLength = 1) {
   return z.preprocess(val => parseQueryArray(val), z.array(elementSchema).min(minLength));
 }
@@ -69,4 +121,40 @@ export function toSafeArray(item: unknown): Array<unknown> {
     return item;
   }
   return [item];
+}
+
+// zQueryCursor constructs a schema for a cursor query param
+// It takes a schema for the cursor object and returns a schema for the cursor query param
+// The cursor is a base64url encoded JSON string
+export function zQueryCursor<T extends z.ZodTypeAny>(elementSchema: T) {
+  return z
+    .string()
+    .optional()
+    .transform(val => {
+      if (!val) {
+        return undefined;
+      }
+      try {
+        const decoded = Buffer.from(val, "base64url").toString("utf-8");
+        const parsed = JSON.parse(decoded);
+        return elementSchema.parse(parsed);
+      } catch {
+        return undefined;
+      }
+    });
+}
+
+export function buildQueryCursor(cursorObj: Record<string, unknown>) {
+  if (!Object.keys(cursorObj).length) {
+    return undefined;
+  }
+  return Buffer.from(JSON.stringify(cursorObj)).toString("base64url");
+}
+
+export function getSchemaKeys<T extends z.ZodObject<z.ZodRawShape>>(schema: T, convertCase = false): string[] {
+  const keys = Object.keys(schema.shape);
+  if (!convertCase) {
+    return keys;
+  }
+  return keys.map(key => snakeCase(key));
 }

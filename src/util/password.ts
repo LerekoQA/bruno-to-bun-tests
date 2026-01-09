@@ -26,3 +26,15 @@ export function validatePassword(password: string) {
     hasLength,
   };
 }
+
+// Replaces the password in a URL with a placeholder if it exists
+export function sanitizeUrl(url: string) {
+  const urlObj = new URL(url);
+  if (urlObj.password) {
+    urlObj.password = "****";
+    const sanitized = urlObj.toString();
+    // Remove trailing slash if it was not present in the original URL
+    return sanitized.endsWith("/") && !url.endsWith("/") ? sanitized.slice(0, -1) : sanitized;
+  }
+  return url;
+}

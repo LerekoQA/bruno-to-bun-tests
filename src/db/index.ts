@@ -9,6 +9,7 @@ import { orgs, orgsRelations } from "./schemas/orgs";
 import { roles, rolesRelations } from "./schemas/roles";
 import { userOrgRoles, userOrgRolesRelations } from "./schemas/userOrgRoles";
 import { users, usersRelations } from "./schemas/users";
+import { sanitizeUrl } from "../util/password";
 
 // Add application name to connection string for metrics
 const url = new URL(process.env.DA_DB_CONNECTION_STRING);
@@ -44,11 +45,11 @@ async function testConnection() {
   try {
     await db.execute("SELECT 1");
     if (!dbReady) {
-      logger.info(`Database connection to ${process.env.DA_DB_CONNECTION_STRING} established`);
+      logger.info(`Database connection to ${sanitizeUrl(process.env.DA_DB_CONNECTION_STRING)} established`);
     }
     dbReady = true;
   } catch (_error) {
-    logger.warn(`Database connection to ${process.env.DA_DB_CONNECTION_STRING} failed`);
+    logger.warn(`Database connection to ${sanitizeUrl(process.env.DA_DB_CONNECTION_STRING)} failed`);
     dbReady = false;
   }
   lastDbCheck = Date.now();

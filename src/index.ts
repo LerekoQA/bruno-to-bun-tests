@@ -15,6 +15,7 @@ import rolesRouter from "./routes/roles";
 import sensorRouter from "./routes/sensors";
 import usersRouter from "./routes/users";
 import webRolesRouter from "./routes/webRoles";
+import eventsRouter from "./routes/events";
 import { redis } from "./util/cache";
 import { checkConfig } from "./util/config";
 import { customHonoLogFunction } from "./util/logger";
@@ -52,7 +53,8 @@ app.route("/users", usersRouter);
 app.route("/orgs", orgsRouter);
 app.route("/roles", rolesRouter);
 app.route("/sensors", sensorRouter);
-app.route("webRoles", webRolesRouter);
+app.route("/webRoles", webRolesRouter);
+app.route("/events", eventsRouter);
 app.route("/analytics", analyticsRouter);
 
 // OpenAPI and Swagger UI

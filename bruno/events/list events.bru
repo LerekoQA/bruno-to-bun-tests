@@ -1,0 +1,28 @@
+meta {
+  name: list events
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{BASE_URL}}/events?orgId=986&limit=10&sensorIds=4658,427
+  body: none
+  auth: inherit
+}
+
+params:query {
+  orgId: 986
+  limit: 10
+  sensorIds: 4658,427
+}
+
+assert {
+  res.status: eq 200
+  res.body.totalEvents: isNumber
+  res.body.events: isArray
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

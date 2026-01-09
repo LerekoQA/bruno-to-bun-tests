@@ -1,7 +1,9 @@
 import { Client, type ClientOptions, HttpConnection } from "@elastic/elasticsearch";
+
 import type { UserActivityModel } from "../models/elastic/userActivity";
 import { convertCase } from "../util/cases";
 import { logger } from "../util/logger";
+import { sanitizeUrl } from "../util/password";
 import { getIndexName } from "./util";
 
 const clientOptions: ClientOptions = {
@@ -42,11 +44,11 @@ async function testElasticConnection() {
     await elasticClient.search({ index, size: 0 });
 
     if (!elasticReady) {
-      logger.info(`Elasticsearch connection to ${process.env.DA_ELASTIC_URL} established`);
+      logger.info(`Elasticsearch connection to ${sanitizeUrl(process.env.DA_ELASTIC_URL)} established`);
     }
     elasticReady = true;
   } catch (_error) {
-    logger.warn(`Elasticsearch connection to ${process.env.DA_ELASTIC_URL} failed`);
+    logger.warn(`Elasticsearch connection to ${sanitizeUrl(process.env.DA_ELASTIC_URL)} failed`);
     elasticReady = false;
   }
   lastElasticCheck = Date.now();

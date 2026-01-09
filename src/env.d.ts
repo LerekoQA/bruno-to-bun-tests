@@ -16,9 +16,12 @@ declare module "bun" {
 
     // Elastic
     DA_ELASTIC_URL: string;
-    DA_USER_ACTIVITY_ALIAS: string;
     DA_ELASTIC_USER?: string;
     DA_ELASTIC_PASS?: string;
     DA_ELASTIC_API_KEY?: string;
+    DA_USER_ACTIVITY_ALIAS: string;
+    DA_EVENTS_ALIAS: string;
+    DA_ALERTS_ALIAS: string;
+    DA_INFERENCE_ALIAS: string;
   }
 }
