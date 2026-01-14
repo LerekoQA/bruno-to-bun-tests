@@ -3,13 +3,13 @@ import { drizzle } from "drizzle-orm/postgres-js";
 
 import packageDef from "../../package.json";
 import { logger } from "../util/logger";
+import { sanitizeUrl } from "../util/password";
 import { alertWebUserOrg, alertWebUserOrgRelations } from "./schemas/alertWebUserOrg";
 import { alertWebUserRole, alertWebUserRoleRelations } from "./schemas/alertWebUserRole";
 import { orgs, orgsRelations } from "./schemas/orgs";
 import { roles, rolesRelations } from "./schemas/roles";
 import { userOrgRoles, userOrgRolesRelations } from "./schemas/userOrgRoles";
 import { users, usersRelations } from "./schemas/users";
-import { sanitizeUrl } from "../util/password";
 
 // Add application name to connection string for metrics
 const url = new URL(process.env.DA_DB_CONNECTION_STRING);
