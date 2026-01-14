@@ -22,6 +22,18 @@ declare module "bun" {
     DA_USER_ACTIVITY_ALIAS: string;
     DA_EVENTS_ALIAS: string;
     DA_ALERTS_ALIAS: string;
-    DA_INFERENCE_ALIAS: string;
+    DA_INFERENCES_ALIAS: string;
+
+    // S3
+    DA_S3_ALERT_URL: string;
+    DA_S3_ALERT_BUCKET: string;
+    DA_S3_ALERT_KEY: string;
+    DA_S3_ALERT_SECRET: string;
+    DA_S3_ALERT_REGION?: string;
+
+    // Inference Images
+    DA_MANAGEMENT_SERVER_URL: string;
+    DA_INFERENCE_IMAGE_JWT_SECRET: string;
+    DA_INFERENCE_IMAGE_CACHE_TTL?: string;
   }
 }

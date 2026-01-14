@@ -1,4 +1,16 @@
-import { camelCase, snakeCase } from "es-toolkit/string";
+import { camelCase } from "es-toolkit/string";
+
+// Converts camelCase to snake_case, but keeps values ending in numbers (e.g. s3) as is
+export function toSnakeCase(key: string) {
+  return (
+    key
+      // Insert underscore between lowercase/number and uppercase (e.g., s3Bucket -> s3_Bucket)
+      .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+      // Insert underscore before the last capital in a sequence of capitals (e.g., HTTPSConnection -> HTTPS_Connection)
+      .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+      .toLowerCase()
+  );
+}
 
 /**
  * Converts object keys between camelCase and snake_case formats.
@@ -21,7 +33,7 @@ export const convertCase = (obj: unknown, toCamelCase = true): unknown => {
   // Assume the incoming object is of type Record
   const objAsRecord = obj as Record<string, unknown>;
   for (const key in obj) {
-    const newKey = toCamelCase ? camelCase(key) : snakeCase(key);
+    const newKey = toCamelCase ? camelCase(key) : toSnakeCase(key);
     const value = objAsRecord[key];
 
     if (value && typeof value === "object") {

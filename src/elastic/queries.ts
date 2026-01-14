@@ -13,6 +13,7 @@ export type TrackIdDoc = { trackId: string; created: number };
  * @param index The index or alias to search in
  * @param schema The Zod schema of the documents being returned
  * @param events The list of events to search for documents associated with
+ * @param limit The maximum number of documents to return
  * @param clockSkewLeeway The amount of time to allow for clock skew between the events and matching documents
  * @param conditions Additional Elasticsearch conditions to apply to the search
  */
@@ -20,6 +21,7 @@ export async function crossMatchDocuments<TSchema extends TrackIdDocSchemaType>(
   index: string,
   schema: TSchema,
   events: TrackIdDoc[],
+  limit = 0,
   clockSkewLeeway = 10 * 1000,
   conditions: estypes.QueryDslQueryContainer[] = [],
 ): Promise<Map<string, z.infer<TSchema>[]>> {
@@ -43,10 +45,11 @@ export async function crossMatchDocuments<TSchema extends TrackIdDocSchemaType>(
   const res = await elasticClient.search({
     index,
     query: { bool: { must: conditions } },
+    size: limit > 0 ? limit : undefined,
     _source: getSchemaKeys(schema, true),
   });
 
-  logger.debug(`Found ${res.hits.hits.length} documents in ${res.took}ms`);
+  logger.debug(`Found ${res.hits.hits.length} documents under index ${index} in ${res.took}ms`);
 
   const items = z.array(schema).parse(res.hits.hits.map(hit => convertCase(hit._source))) as z.infer<TSchema>[];
 

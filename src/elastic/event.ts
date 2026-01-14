@@ -1,8 +1,9 @@
 import type { estypes } from "@elastic/elasticsearch";
 import { z } from "zod";
+
 import { ROOT_ORG_ID } from "../guards/shared";
 import type { ModelId } from "../models/common/modelId";
-import { type EventListItem, EventListItemSchema } from "../models/elastic/event";
+import { DeepAlertEventSchema, type EventListItem, EventListItemSchema } from "../models/elastic/event";
 import { convertCase } from "../util/cases";
 import { getSchemaKeys } from "../util/zodHelpers";
 import { elasticClient } from "./index";
@@ -76,4 +77,16 @@ export async function searchEvents(
   }
 
   return { events, totalEvents, nextCursor, timeTakenMs: res.took };
+}
+
+export async function getEventById(trackId: string) {
+  const res = await elasticClient.search({
+    index: process.env.DA_EVENTS_ALIAS,
+    query: { term: { track_id: trackId } },
+    size: 1,
+    _source: getSchemaKeys(DeepAlertEventSchema, true),
+  });
+
+  const events = z.array(DeepAlertEventSchema).parse(res.hits.hits.map(hit => convertCase(hit._source)));
+  return events?.[0];
 }

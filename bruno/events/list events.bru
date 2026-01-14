@@ -22,6 +22,10 @@ assert {
   res.body.events: isArray
 }
 
+script:post-response {
+  bru.setVar("eventTrackId", res.getBody().events[0].trackId)
+}
+
 settings {
   encodeUrl: true
   timeout: 0

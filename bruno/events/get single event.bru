@@ -1,0 +1,28 @@
+meta {
+  name: get single event
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{BASE_URL}}/events/:eventId
+  body: none
+  auth: inherit
+}
+
+params:path {
+  eventId: {{eventTrackId}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.trackId: isString
+  res.body.sensorId: isNumber
+  res.body.trackId: eq {{eventTrackId}}
+  res.body.inferences[0]. mediaUrl: isString
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

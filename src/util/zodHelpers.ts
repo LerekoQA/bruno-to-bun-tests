@@ -1,8 +1,9 @@
 import { zValidator } from "@hono/zod-validator";
-import { snakeCase } from "es-toolkit/string";
+import { parse } from "date-fns";
 import { type ZodType, z } from "zod";
 
 import { ModelIdSchema } from "../models/common/modelId";
+import { toSnakeCase } from "./cases";
 
 // String boolean type validator for query params
 // An empty string is considered true, so a query param without a value is considered true
@@ -39,6 +40,33 @@ export const zQueryNumber = z.preprocess(val => {
 }, z.number());
 
 export const zStringDate = z.string().transform(s => new Date(s).getTime());
+
+const trackIdRegex = /^(?<sensorIdStr>\S+)_(?<timeString>\d{8}_\d{6}\.\d+)_\S+_track_(?<trackNum>\d+)$/;
+const trackIdTimestampFormat = "yyyyMMdd_HHmmss.SSSSSS";
+
+export const zTrackId = z.preprocess(
+  val => {
+    if (typeof val !== "string") {
+      return val;
+    }
+    const match = val.match(trackIdRegex);
+    if (!match?.groups?.sensorIdStr || !match.groups.timeString || !match.groups.trackNum) {
+      return val;
+    }
+    return {
+      trackIdString: val,
+      sensorIdStr: match.groups.sensorIdStr,
+      timestamp: parse(match.groups.timeString, trackIdTimestampFormat, new Date()).getTime(),
+      trackNum: Number(match.groups.trackNum),
+    };
+  },
+  z.object({
+    trackIdString: z.string(),
+    sensorIdStr: z.string(),
+    timestamp: z.number(),
+    trackNum: z.number().int().nonnegative(),
+  }),
+);
 
 // Normalizes query parameters with [] suffix (e.g., siteIds[] -> siteIds)
 // Used to support both array-style params (?key[]=val1&key[]=val2) and comma-separated (?key=val1,val2)
@@ -156,5 +184,5 @@ export function getSchemaKeys<T extends z.ZodObject<z.ZodRawShape>>(schema: T, c
   if (!convertCase) {
     return keys;
   }
-  return keys.map(key => snakeCase(key));
+  return keys.map(key => toSnakeCase(key));
 }

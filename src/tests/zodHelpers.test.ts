@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
+
 import {
   buildQueryCursor,
   normalizeArrayQueryParams,
@@ -8,6 +9,7 @@ import {
   zQueryBool,
   zQueryCursor,
   zQueryId,
+  zTrackId,
 } from "../util/zodHelpers";
 
 describe("zodHelpers utility", () => {
@@ -575,6 +577,103 @@ describe("zodHelpers utility", () => {
       expect(encoded).not.toContain("+");
       expect(encoded).not.toContain("/");
       expect(encoded).not.toContain("=");
+    });
+  });
+
+  describe("zTrackId", () => {
+    test("should parse valid track ID with single character sensor suffix", () => {
+      const trackId = "DL1QOTBZH-i_20260109_095540.581827_5CyR1GONNkCauha9_track_0";
+      const result = zTrackId.parse(trackId);
+
+      expect(result).toEqual({
+        trackIdString: trackId,
+        sensorIdStr: "DL1QOTBZH-i",
+        timestamp: expect.any(Number),
+        trackNum: 0,
+      });
+      expect(result.timestamp).toBeGreaterThan(0);
+    });
+
+    test("should parse valid track ID with different sensor suffix", () => {
+      const trackId = "DL1VPGQSI-g_20260109_095631.772811_qfSNsTWdRDvPuAmb_track_0";
+      const result = zTrackId.parse(trackId);
+
+      expect(result).toEqual({
+        trackIdString: trackId,
+        sensorIdStr: "DL1VPGQSI-g",
+        timestamp: expect.any(Number),
+        trackNum: 0,
+      });
+    });
+
+    test("should parse valid track ID with multi-character sensor suffix", () => {
+      const trackId = "DL1BEWQYX-be_20260109_095540.444237_sKgqVHsZMeIjJXop_track_0";
+      const result = zTrackId.parse(trackId);
+
+      expect(result).toEqual({
+        trackIdString: trackId,
+        sensorIdStr: "DL1BEWQYX-be",
+        timestamp: expect.any(Number),
+        trackNum: 0,
+      });
+    });
+
+    test("should parse track ID with different track number", () => {
+      const trackId = "DL1QOTBZH-i_20260109_095540.581827_5CyR1GONNkCauha9_track_5";
+      const result = zTrackId.parse(trackId);
+
+      expect(result).toEqual({
+        trackIdString: trackId,
+        sensorIdStr: "DL1QOTBZH-i",
+        timestamp: expect.any(Number),
+        trackNum: 5,
+      });
+    });
+
+    test("should correctly parse timestamp to milliseconds", () => {
+      const trackId = "DL1QOTBZH-i_20260109_095540.581827_5CyR1GONNkCauha9_track_0";
+      const result = zTrackId.parse(trackId);
+
+      const expectedDate = new Date("2026-01-09T09:55:40.581Z");
+      expect(result.timestamp).toBe(expectedDate.getTime());
+    });
+
+    test("should fail for invalid track ID format - missing track number", () => {
+      const invalidTrackId = "DL1QOTBZH-i_20260109_095540.581827_5CyR1GONNkCauha9";
+      expect(() => zTrackId.parse(invalidTrackId)).toThrow();
+    });
+
+    test("should fail for invalid track ID format - missing timestamp", () => {
+      const invalidTrackId = "DL1QOTBZH-i_5CyR1GONNkCauha9_track_0";
+      expect(() => zTrackId.parse(invalidTrackId)).toThrow();
+    });
+
+    test("should fail for invalid track ID format - malformed timestamp", () => {
+      const invalidTrackId = "DL1QOTBZH-i_20260109_track_0";
+      expect(() => zTrackId.parse(invalidTrackId)).toThrow();
+    });
+
+    test("should fail for invalid track ID format - wrong separator", () => {
+      const invalidTrackId = "DL1QOTBZH-i-20260109-095540.581827-5CyR1GONNkCauha9-track-0";
+      expect(() => zTrackId.parse(invalidTrackId)).toThrow();
+    });
+
+    test("should fail for non-string input", () => {
+      expect(() => zTrackId.parse(123)).toThrow();
+      expect(() => zTrackId.parse(null)).toThrow();
+      expect(() => zTrackId.parse(undefined)).toThrow();
+    });
+
+    test("should fail for empty string", () => {
+      expect(() => zTrackId.parse("")).toThrow();
+    });
+
+    test("should validate trackNum is non-negative integer", () => {
+      const trackId = "DL1QOTBZH-i_20260109_095540.581827_5CyR1GONNkCauha9_track_0";
+      const result = zTrackId.parse(trackId);
+
+      expect(Number.isInteger(result.trackNum)).toBe(true);
+      expect(result.trackNum).toBeGreaterThanOrEqual(0);
     });
   });
 });

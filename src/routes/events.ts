@@ -1,16 +1,20 @@
+import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { searchEvents } from "../elastic/event";
+import { getEventById, searchEvents } from "../elastic/event";
 import { crossMatchDocuments } from "../elastic/queries";
 import { canAccessOrg } from "../guards/orgAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
-import { AlertListItemSchema } from "../models/elastic/alert";
+import { AlertListItemSchema, AlertSchema } from "../models/elastic/alert";
+import { InferenceItemSchema } from "../models/elastic/inference";
 import { Permissions, Resource } from "../models/user/permissions";
+import { alertsS3Client } from "../s3";
+import { buildInferenceImageUrl } from "../util/inferenceImageToken";
 import { logger as baseLogger } from "../util/logger";
-import { ONE_HOUR_MS } from "../util/time";
-import { buildQueryCursor, zQueryArray, zQueryCursor, zQueryId, zQueryNumber, zQueryValidator } from "../util/zodHelpers";
+import { ONE_HOUR_MS, ONE_WEEK } from "../util/time";
+import { buildQueryCursor, zQueryArray, zQueryCursor, zQueryId, zQueryNumber, zQueryValidator, zTrackId } from "../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "EVENT-ROUTER" });
 const eventRouter = new Hono<{ Variables: ValidatedVariables }>();
@@ -55,6 +59,58 @@ eventRouter.get(
     }
 
     return c.json({ totalEvents, cursor: nextCursor ? buildQueryCursor(nextCursor) : undefined, events });
+  },
+);
+
+eventRouter.get(
+  "/:trackId",
+  zValidator("param", z.object({ trackId: zTrackId })),
+  checkPermissions([Resource.Event, Permissions.Read]),
+  async c => {
+    const { trackId } = c.req.valid("param");
+
+    try {
+      const event = await getEventById(trackId.trackIdString);
+      if (!event) {
+        return c.json({ errorMessage: "Event not found" }, 404);
+      }
+
+      const orgAccess = await canAccessOrg(event.orgId, c);
+
+      if (!orgAccess) {
+        return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+
+      const alertsMap = await crossMatchDocuments(process.env.DA_ALERTS_ALIAS, AlertSchema, [event]);
+      const inferencesMap = await crossMatchDocuments(process.env.DA_INFERENCES_ALIAS, InferenceItemSchema, [event]);
+
+      const alerts = alertsMap.get(event.trackId)?.map(alert => ({
+        ...alert,
+        mediaUrl: alertsS3Client.presign(`${alert.filePath}/${alert.vaFilename}`, {
+          bucket: alert.s3Bucket,
+          expiresIn: ONE_WEEK,
+        }),
+      }));
+
+      const inferences = await Promise.all(
+        (inferencesMap.get(event.trackId) ?? []).map(inference =>
+          buildInferenceImageUrl(
+            inference.trackId,
+            inference.vfFilename,
+            inference.startByte,
+            inference.endByte,
+            inference.s3Bucket,
+            inference.s3Url,
+            inference.filePath,
+          ).then(mediaUrl => ({ ...inference, mediaUrl })),
+        ),
+      );
+
+      return c.json({ ...event, alerts, inferences });
+    } catch (err) {
+      logger.error(err);
+      return c.json({ errorMessage: "Unknown error" }, 500);
+    }
   },
 );
 
