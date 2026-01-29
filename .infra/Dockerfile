@@ -1,4 +1,4 @@
-FROM oven/bun:1.3.6 AS base
+FROM oven/bun:1.3.7 AS base
 WORKDIR /usr/src/app
 
 # Adapted from the Bun docker guide: https://bun.sh/guides/ecosystem/docker
