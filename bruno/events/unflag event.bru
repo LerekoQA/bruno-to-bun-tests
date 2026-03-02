@@ -1,0 +1,31 @@
+meta {
+  name: unflag event
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{BASE_URL}}/events/:trackId/flag
+  body: json
+  auth: inherit
+}
+
+params:path {
+  trackId: {{eventTrackId}}
+}
+
+body:json {
+  {
+    "flagged": false
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

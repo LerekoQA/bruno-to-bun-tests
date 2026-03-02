@@ -1,0 +1,31 @@
+meta {
+  name: unsilence event
+  type: http
+  seq: 6
+}
+
+patch {
+  url: {{BASE_URL}}/events/:trackId/silence
+  body: json
+  auth: inherit
+}
+
+params:path {
+  trackId: {{eventTrackId}}
+}
+
+body:json {
+  {
+    "silenced": false
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

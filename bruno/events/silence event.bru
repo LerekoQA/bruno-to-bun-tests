@@ -1,0 +1,32 @@
+meta {
+  name: silence event
+  type: http
+  seq: 5
+}
+
+patch {
+  url: {{BASE_URL}}/events/:trackId/silence
+  body: json
+  auth: inherit
+}
+
+params:path {
+  trackId: {{eventTrackId}}
+}
+
+body:json {
+  {
+    "silenced": true,
+    "comment": "Nuisance object detected"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
