@@ -12,6 +12,7 @@ const ObjectDetectionSchema = z.object({
 });
 
 export const InferenceSchema = z.object({
+  id: z.string(),
   trackId: z.string(),
   created: zStringDate,
   classifier: z.string().optional(),
@@ -41,6 +42,7 @@ export type Inference = z.infer<typeof InferenceSchema>;
 export type ObjectDetection = z.infer<typeof ObjectDetectionSchema>;
 
 export const InferenceItemSchema = InferenceSchema.pick({
+  id: true,
   trackId: true,
   created: true,
   classifier: true,

@@ -12,6 +12,7 @@ const ReviewLogEntrySchema = z.object({
 });
 
 export const AlertSchema = z.object({
+  id: z.string(),
   trackId: z.string(),
   alertConfigId: ModelIdSchema.optional(),
   alertConfigName: z.string().optional(),

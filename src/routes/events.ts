@@ -2,7 +2,6 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { getAlertByTrackId, updateAlertImproveAccuracyFlag, updateAlertSuppressFlag } from "../elastic/alert";
 import { getEventById, searchEvents } from "../elastic/event";
 import { crossMatchDocuments } from "../elastic/queries";
 import { canAccessOrg } from "../guards/orgAccess";
@@ -60,69 +59,6 @@ eventRouter.get(
     }
 
     return c.json({ totalEvents, cursor: nextCursor ? buildQueryCursor(nextCursor) : undefined, events });
-  },
-);
-
-eventRouter.patch(
-  "/:trackId/flag",
-  zValidator("param", z.object({ trackId: zTrackId })),
-  zValidator("json", z.discriminatedUnion("flagged", [
-    z.object({ flagged: z.literal(true), comment: z.string().optional().default("") }),
-    z.object({ flagged: z.literal(false) }),
-  ])),
-  checkPermissions([Resource.Event, Permissions.Update]),
-  async c => {
-    const { trackId } = c.req.valid("param");
-    const body = c.req.valid("json");
-    const { userId, firstName, lastName } = c.var.user;
-
-    const alert = await getAlertByTrackId(trackId.trackIdString);
-    if (!alert) {
-      return c.json({ errorMessage: "Alert not found" }, 404);
-    }
-
-    const orgAccess = await canAccessOrg(alert.orgId, c);
-    if (!orgAccess) {
-      return c.json({ errorMessage: "Forbidden" }, 403);
-    }
-
-    try {
-      const comment = body.flagged ? body.comment : undefined;
-      await updateAlertImproveAccuracyFlag(alert.id, alert.index, body.flagged, userId, `${firstName} ${lastName}`, comment);
-      return c.json({ success: true });
-    } catch (err) {
-      logger.error(err);
-      return c.json({ errorMessage: "Failed to update flag" }, 500);
-    }
-  },
-);
-
-eventRouter.patch(
-  "/:trackId/silence",
-  zValidator("param", z.object({ trackId: zTrackId })),
-  zValidator("json", z.object({ silenced: z.boolean(), comment: z.string().optional() })),
-  checkPermissions([Resource.Event, Permissions.Update]),
-  async c => {
-    const { trackId } = c.req.valid("param");
-    const { silenced, comment } = c.req.valid("json");
-
-    const alert = await getAlertByTrackId(trackId.trackIdString);
-    if (!alert) {
-      return c.json({ errorMessage: "Alert not found" }, 404);
-    }
-
-    const orgAccess = await canAccessOrg(alert.orgId, c);
-    if (!orgAccess) {
-      return c.json({ errorMessage: "Forbidden" }, 403);
-    }
-
-    try {
-      await updateAlertSuppressFlag(alert.id, alert.index, silenced, comment);
-      return c.json({ success: true });
-    } catch (err) {
-      logger.error(err);
-      return c.json({ errorMessage: "Failed to update silence" }, 500);
-    }
   },
 );
 

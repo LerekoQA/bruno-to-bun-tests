@@ -1,22 +1,22 @@
 meta {
-  name: silence event
+  name: flag alert
   type: http
-  seq: 5
+  seq: 1
 }
 
 patch {
-  url: {{BASE_URL}}/events/:trackId/silence
+  url: {{BASE_URL}}/alerts/:alertId/flag
   body: json
   auth: inherit
 }
 
 params:path {
-  trackId: {{eventTrackId}}
+  alertId: {{alertId}}
 }
 
 body:json {
   {
-    "silenced": true,
+    "flagged": true,
     "comment": "Nuisance object detected"
   }
 }

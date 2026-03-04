@@ -1,22 +1,23 @@
 meta {
-  name: unsilence event
+  name: flag inference
   type: http
-  seq: 6
+  seq: 1
 }
 
 patch {
-  url: {{BASE_URL}}/events/:trackId/silence
+  url: {{BASE_URL}}/inferences/:inferenceId/flag
   body: json
   auth: inherit
 }
 
 params:path {
-  trackId: {{eventTrackId}}
+  inferenceId: {{inferenceId}}
 }
 
 body:json {
   {
-    "silenced": false
+    "flagged": true,
+    "comment": "Nuisance object detected"
   }
 }
 

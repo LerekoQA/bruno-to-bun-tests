@@ -1,17 +1,17 @@
 meta {
-  name: unflag event
+  name: unflag alert
   type: http
-  seq: 4
+  seq: 2
 }
 
 patch {
-  url: {{BASE_URL}}/events/:trackId/flag
+  url: {{BASE_URL}}/alerts/:alertId/flag
   body: json
   auth: inherit
 }
 
 params:path {
-  trackId: {{eventTrackId}}
+  alertId: {{alertId}}
 }
 
 body:json {

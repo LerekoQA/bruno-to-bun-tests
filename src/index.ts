@@ -9,13 +9,15 @@ import { checkDbConnection } from "./db";
 import { checkElasticConnection } from "./elastic";
 import { authFailsafe } from "./middleware/authFailsafe";
 import { decodeUser } from "./middleware/decodeUser";
+import alertsRouter from "./routes/alerts";
 import analyticsRouter from "./routes/analytics";
+import eventsRouter from "./routes/events";
+import inferencesRouter from "./routes/inferences";
 import orgsRouter from "./routes/orgs";
 import rolesRouter from "./routes/roles";
 import sensorRouter from "./routes/sensors";
 import usersRouter from "./routes/users";
 import webRolesRouter from "./routes/webRoles";
-import eventsRouter from "./routes/events";
 import { redis } from "./util/cache";
 import { checkConfig } from "./util/config";
 import { customHonoLogFunction } from "./util/logger";
@@ -55,6 +57,8 @@ app.route("/roles", rolesRouter);
 app.route("/sensors", sensorRouter);
 app.route("/webRoles", webRolesRouter);
 app.route("/events", eventsRouter);
+app.route("/alerts", alertsRouter);
+app.route("/inferences", inferencesRouter);
 app.route("/analytics", analyticsRouter);
 
 // OpenAPI and Swagger UI

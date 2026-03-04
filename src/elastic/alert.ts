@@ -2,21 +2,21 @@ import { AlertSchema } from "../models/elastic/alert";
 import { convertCase } from "../util/cases";
 import { elasticClient } from "./index";
 
-const AlertLookupSchema = AlertSchema.pick({ orgId: true, trackId: true });
+const AlertLookupSchema = AlertSchema.pick({ orgId: true });
 
-export async function getAlertByTrackId(trackId: string) {
+export async function getAlertById(alertId: string) {
   const res = await elasticClient.search({
     index: process.env.DA_ALERTS_ALIAS,
-    query: { term: { track_id: trackId } },
+    query: { ids: { values: [alertId] } },
     size: 1,
-    _source: ["org_id", "track_id"],
+    _source: ["org_id"],
   });
 
   const hit = res.hits.hits[0];
   if (!hit?._id || !hit._source) return null;
 
   const source = AlertLookupSchema.parse(convertCase(hit._source));
-  return { id: hit._id, index: hit._index, orgId: source.orgId };
+  return { index: hit._index, orgId: source.orgId };
 }
 
 export async function updateAlertImproveAccuracyFlag(
@@ -30,13 +30,16 @@ export async function updateAlertImproveAccuracyFlag(
   await elasticClient.update({
     index,
     id: docId,
-    doc: convertCase({
-      improveAccuracyFlag,
-      improveAccuracyUserId: userId,
-      improveAccuracyUsername: username,
-      improveAccuracyTimestamp: new Date().toISOString(),
-      ...(reasonForFlag !== undefined && { reasonForFlag }),
-    }, false) as Record<string, unknown>,
+    doc: convertCase(
+      {
+        improveAccuracyFlag,
+        improveAccuracyUserId: userId,
+        improveAccuracyUsername: username,
+        improveAccuracyTimestamp: new Date().toISOString(),
+        ...(reasonForFlag !== undefined && { reasonForFlag }),
+      },
+      false,
+    ),
   });
 }
 
@@ -44,9 +47,12 @@ export async function updateAlertSuppressFlag(docId: string, index: string, supp
   await elasticClient.update({
     index,
     id: docId,
-    doc: convertCase({
-      suppressFlag,
-      ...(reasonForFlag !== undefined && { reasonForFlag }),
-    }, false) as Record<string, unknown>,
+    doc: convertCase(
+      {
+        suppressFlag,
+        ...(reasonForFlag !== undefined && { reasonForFlag }),
+      },
+      false,
+    ),
   });
 }

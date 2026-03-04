@@ -6,5 +6,5 @@ export default defineConfig({
   dbCredentials: {
     url: process.env.DA_DB_CONNECTION_STRING,
   },
-  schema: "./src/db/schema",
+  schema: "./src/db/schemas",
 });
