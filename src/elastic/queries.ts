@@ -54,7 +54,7 @@ export async function crossMatchDocuments<TSchema extends TrackIdDocSchemaType>(
   const hitMapper = (hit: estypes.SearchHit) => {
     const source = convertCase(hit._source);
     return typeof source === "object" ? { ...source, id: hit._id } : source;
-  }
+  };
 
   const items = z.array(schema).parse(res.hits.hits.map(hitMapper)) as z.infer<TSchema>[];
 
