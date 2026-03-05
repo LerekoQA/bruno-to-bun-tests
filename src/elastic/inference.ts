@@ -30,6 +30,7 @@ export async function updateInferenceImproveAccuracyFlag(
   await elasticClient.update({
     index,
     id: docId,
+    refresh: "wait_for",
     doc: convertCase(
       {
         improveAccuracyFlag,

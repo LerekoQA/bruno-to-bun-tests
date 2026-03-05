@@ -56,6 +56,7 @@ export const InferenceItemSchema = InferenceSchema.pick({
   startByte: true,
   endByte: true,
   improveAccuracyFlag: true,
+  reasonForFlag: true,
   improveAccuracyTimestamp: true,
   improveAccuracyUserId: true,
   improveAccuracyUsername: true,

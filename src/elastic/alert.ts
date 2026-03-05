@@ -30,6 +30,7 @@ export async function updateAlertImproveAccuracyFlag(
   await elasticClient.update({
     index,
     id: docId,
+    refresh: "wait_for",
     doc: convertCase(
       {
         improveAccuracyFlag,
@@ -47,6 +48,7 @@ export async function updateAlertSuppressFlag(docId: string, index: string, supp
   await elasticClient.update({
     index,
     id: docId,
+    refresh: "wait_for",
     doc: convertCase(
       {
         suppressFlag,
