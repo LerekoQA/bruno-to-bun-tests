@@ -59,6 +59,7 @@ alertsRouter.patch(
   async c => {
     const { alertId } = c.req.valid("param");
     const { silenced, comment } = c.req.valid("json");
+    const { userId, firstName, lastName } = c.var.user;
 
     const alert = await getAlertById(alertId);
     if (!alert) {
@@ -71,7 +72,7 @@ alertsRouter.patch(
     }
 
     try {
-      await updateAlertSuppressFlag(alertId, alert.index, silenced, comment);
+      await updateAlertSuppressFlag(alertId, alert.index, silenced, userId, `${firstName} ${lastName}`, comment);
       return c.json({ success: true });
     } catch (err) {
       logger.error(err);

@@ -44,7 +44,14 @@ export async function updateAlertImproveAccuracyFlag(
   });
 }
 
-export async function updateAlertSuppressFlag(docId: string, index: string, suppressFlag: boolean, reasonForFlag?: string) {
+export async function updateAlertSuppressFlag(
+  docId: string,
+  index: string,
+  suppressFlag: boolean,
+  userId: number,
+  username: string,
+  reasonForFlag?: string,
+) {
   await elasticClient.update({
     index,
     id: docId,
@@ -53,6 +60,12 @@ export async function updateAlertSuppressFlag(docId: string, index: string, supp
       {
         suppressFlag,
         ...(reasonForFlag !== undefined && { reasonForFlag }),
+        ...(suppressFlag && {
+          improveAccuracyFlag: true,
+          improveAccuracyUserId: userId,
+          improveAccuracyUsername: username,
+          improveAccuracyTimestamp: new Date().toISOString(),
+        }),
       },
       false,
     ),
