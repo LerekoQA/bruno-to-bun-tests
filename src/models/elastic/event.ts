@@ -3,6 +3,17 @@ import { zStringDate } from "../../util/zodHelpers";
 import { ModelIdSchema } from "../common/modelId";
 import { AlertListItemSchema } from "./alert";
 
+export enum EventType {
+  All = "all",
+  Filtered = "filtered",
+  Alerted = "alerted",
+  Flagged = "flagged",
+  Silenced = "silenced",
+  Unsilenced = "unsilenced",
+}
+
+export const EventTypeEnum = z.enum(Object.values(EventType));
+
 export const DeepAlertEventSchema = z.object({
   trackId: z.string(), // Track ID is the unique identifier that we can use to group events, inferences and alerts
   alert: z.boolean().default(false),

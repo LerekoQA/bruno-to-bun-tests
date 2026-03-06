@@ -2,13 +2,16 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { getEventById, searchEvents } from "../elastic/event";
+import { searchAlertsByStatus } from "../elastic/alert";
+import { type EventPaginationCursor, getEventById, searchEvents, searchEventsByTrackIds } from "../elastic/event";
+import { searchFlaggedInferences } from "../elastic/inference";
 import { crossMatchDocuments } from "../elastic/queries";
 import { canAccessOrg } from "../guards/orgAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { AlertListItemSchema, AlertSchema } from "../models/elastic/alert";
 import { InferenceItemSchema } from "../models/elastic/inference";
+import { EventType, EventTypeEnum } from "../models/elastic/event";
 import { Permissions, Resource } from "../models/user/permissions";
 import { alertsS3Client } from "../s3";
 import { buildInferenceImageUrl } from "../util/inferenceImageToken";
@@ -27,6 +30,7 @@ eventRouter.get(
       siteIds: zQueryArray(zQueryId).optional(),
       sensorIds: zQueryArray(zQueryId).optional(),
       alertConfigTypes: zQueryArray(z.string()).optional(),
+      eventType: EventTypeEnum.optional(),
       startTime: zQueryNumber.default(() => Date.now() - ONE_HOUR_MS),
       endTime: zQueryNumber.default(() => Date.now()),
       limit: zQueryNumber.default(100),
@@ -35,7 +39,7 @@ eventRouter.get(
   ),
   checkPermissions([Resource.Event, Permissions.Read]),
   async c => {
-    const { orgId, limit, cursor, ...filters } = c.req.valid("query");
+    const { orgId, limit, cursor, eventType, alertConfigTypes, ...baseFilters } = c.req.valid("query");
 
     const orgAccess = await canAccessOrg(orgId, c);
 
@@ -43,11 +47,37 @@ eventRouter.get(
       return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
-    const { events, totalEvents, timeTakenMs, nextCursor } = await searchEvents(orgId, { ...filters }, { cursor, limit });
+    let events: Awaited<ReturnType<typeof searchEventsByTrackIds>>;
+    let totalEvents: number;
+    let nextCursor: EventPaginationCursor | undefined;
+    const fetchStart = performance.now();
 
-    logger.debug(`Found ${events.length} events in ${timeTakenMs}ms`);
+    if (eventType === EventType.Silenced || eventType === EventType.Unsilenced) {
+      const result = await searchAlertsByStatus(
+        orgId,
+        { ...baseFilters, alertConfigTypes, suppressFlag: eventType === EventType.Silenced },
+        { cursor, limit },
+      );
+      events = await searchEventsByTrackIds(result.trackIds);
+      totalEvents = result.totalEvents;
+      nextCursor = result.nextCursor;
+    } else if (eventType === EventType.Flagged) {
+      const result = await searchFlaggedInferences(orgId, baseFilters, { cursor, limit });
+      events = await searchEventsByTrackIds(result.trackIds);
+      totalEvents = result.totalEvents;
+      nextCursor = result.nextCursor;
+    } else {
+      // All, Filtered, Alerted — query events index directly
+      const alertFilter = eventType === EventType.Filtered ? false : eventType === EventType.Alerted ? true : undefined;
+      const result = await searchEvents(orgId, { ...baseFilters, alertConfigTypes, alert: alertFilter }, { cursor, limit });
+      events = result.events;
+      totalEvents = result.totalEvents;
+      nextCursor = result.nextCursor;
+    }
 
-    // Only search for alerts in events that have an alert flag set
+    logger.debug(`Found ${events.length} events [eventType=${eventType ?? "all"}] in ${Math.round(performance.now() - fetchStart)}ms`);
+
+    // Populate alerts for all event types
     const alerts = await crossMatchDocuments(
       process.env.DA_ALERTS_ALIAS,
       AlertListItemSchema,

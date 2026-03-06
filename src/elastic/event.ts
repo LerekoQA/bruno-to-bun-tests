@@ -10,9 +10,25 @@ import { elasticClient } from "./index";
 
 export type EventPaginationCursor = { created: number; trackId: string };
 
+export async function searchEventsByTrackIds(trackIds: string[]): Promise<EventListItem[]> {
+  if (!trackIds.length) {
+    return [];
+  }
+
+  const res = await elasticClient.search({
+    index: process.env.DA_EVENTS_ALIAS,
+    query: { terms: { track_id: trackIds } },
+    sort: [{ created: "desc" }, { track_id: "asc" }],
+    size: trackIds.length,
+    _source: getSchemaKeys(EventListItemSchema, true),
+  });
+
+  return z.array(EventListItemSchema).parse(res.hits.hits.map(hit => convertCase(hit._source)));
+}
+
 export async function searchEvents(
   orgId: ModelId,
-  filter: { siteIds?: ModelId[]; sensorIds?: ModelId[]; alertConfigTypes?: string[]; startTime: number; endTime: number },
+  filter: { siteIds?: ModelId[]; sensorIds?: ModelId[]; alertConfigTypes?: string[]; startTime: number; endTime: number; alert?: boolean },
   pagination: {
     cursor?: EventPaginationCursor;
     limit: number;
@@ -33,6 +49,9 @@ export async function searchEvents(
   }
   if (filter.alertConfigTypes?.length) {
     conditions.push({ terms: { alert_config_types: filter.alertConfigTypes } });
+  }
+  if (filter.alert !== undefined) {
+    conditions.push({ term: { alert: filter.alert } });
   }
 
   if (filter.startTime || filter.endTime) {
