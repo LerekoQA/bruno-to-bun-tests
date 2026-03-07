@@ -8,7 +8,7 @@ const analyticsRouter = new Hono();
 
 // Tunnel for Sentry, based on https://docs.sentry.io/platforms/javascript/guides/react/troubleshooting/#using-the-tunnel-option
 const SENTRY_HOST = "o4509914500694016.ingest.de.sentry.io";
-const SENTRY_PROJECT_IDS = ["4510551288119376"];
+const SENTRY_PROJECT_IDS = ["4510551288119376", "4510758466027600"];
 
 analyticsRouter.post("/sentry/tunnel", async c => {
   try {
