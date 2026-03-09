@@ -32,7 +32,6 @@ export const sites = pgTable(
     dynDnsUsername: varchar({ length: 256 }),
     dynDnsPassword: varchar({ length: 256 }),
 
-    sop: text(),
     note: text(),
     meta: jsonb(),
     defaultAlertConfigs: jsonb(),
@@ -40,10 +39,14 @@ export const sites = pgTable(
     disabledDate: timestamp({ withTimezone: true }),
     created: timestamp({ withTimezone: true }).notNull().defaultNow(),
     lastUpdated: timestamp({ withTimezone: true }).$onUpdateFn(() => new Date()),
+
+    timezoneStr: text().notNull(),
+    animatedClips: boolean().notNull().default(true),
+    armMode: text().default("scheduled"),
   },
   table => [
     uniqueIndex("_site_org_tree_name_uc").on(table.orgTree, table.name),
-    uniqueIndex("idx_unique_site_tag_non_null").on(table.tag).where(sql`${table.tag} IS NOT NULL`),
+    uniqueIndex("unique_site_tag_non_null").on(table.tag).where(sql`${table.tag} IS NOT NULL`),
   ],
 );
 
@@ -69,7 +72,6 @@ export const siteUpdateDtoSchema = createUpdateSchema(sites).pick({
   tag: true,
   billingRateId: true,
   billingStartDate: true,
-  sop: true,
   note: true,
   meta: true,
   defaultAlertConfigs: true,
@@ -84,7 +86,6 @@ export const siteCreateDtoSchema = createInsertSchema(sites).pick({
   tag: true,
   billingRateId: true,
   billingStartDate: true,
-  sop: true,
   note: true,
   meta: true,
   defaultAlertConfigs: true,

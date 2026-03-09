@@ -22,6 +22,16 @@ assert {
   res.body.inferences[0].mediaUrl: isString
 }
 
+script:post-response {
+  const body = res.getBody();
+  if (body.alerts && body.alerts.length > 0) {
+    bru.setVar("alertId", body.alerts[0].id);
+  }
+  if (body.inferences && body.inferences.length > 0) {
+    bru.setVar("inferenceId", body.inferences[0].id);
+  }
+}
+
 settings {
   encodeUrl: true
   timeout: 0
