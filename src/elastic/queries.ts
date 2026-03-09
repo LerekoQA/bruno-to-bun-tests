@@ -73,10 +73,9 @@ export async function searchCollapsedByTrackId(
   const hasMore = rawHits.length > pagination.limit;
   if (hasMore) rawHits.pop();
 
-  const trackIds = z
-    .array(z.object({ trackId: z.string() }))
-    .parse(rawHits.map(hit => convertCase(hit._source)))
-    .map(i => i.trackId);
+  const trackIds = rawHits
+    .map(hit => (hit._source as { track_id?: string } | null)?.track_id)
+    .filter((id): id is string => !!id);
 
   const totalEvents = (countRes?.aggregations?.total_events as { value: number } | undefined)?.value ?? trackIds.length;
   const nextCursor: OffsetCursor | undefined = hasMore ? { offset: from + pagination.limit } : undefined;
