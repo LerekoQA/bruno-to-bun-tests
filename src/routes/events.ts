@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import { searchAlertsByStatus } from "../elastic/alert";
-import { type EventPaginationCursor, getEventById, searchEvents, searchEventsByTrackIds } from "../elastic/event";
+import { getEventById, searchEvents, searchEventsByTrackIds } from "../elastic/event";
 import { searchFlaggedInferences } from "../elastic/inference";
 import { crossMatchDocuments } from "../elastic/queries";
 import { canAccessOrg } from "../guards/orgAccess";
@@ -34,7 +34,7 @@ eventRouter.get(
       startTime: zQueryNumber.default(() => Date.now() - ONE_HOUR_MS),
       endTime: zQueryNumber.default(() => Date.now()),
       limit: zQueryNumber.default(100),
-      cursor: zQueryCursor(z.object({ created: z.number(), trackId: z.string() })),
+      cursor: zQueryCursor(z.object({ created: z.number().optional(), trackId: z.string().optional(), offset: z.number().optional() })),
     }),
   ),
   checkPermissions([Resource.Event, Permissions.Read]),
@@ -49,27 +49,30 @@ eventRouter.get(
 
     let events: Awaited<ReturnType<typeof searchEventsByTrackIds>>;
     let totalEvents: number;
-    let nextCursor: EventPaginationCursor | undefined;
+    let nextCursor: Record<string, unknown> | undefined;
     const fetchStart = performance.now();
 
     if (eventType === EventType.Silenced || eventType === EventType.Unsilenced) {
+      const alertCursor = cursor?.offset ? { offset: cursor.offset } : undefined;
       const result = await searchAlertsByStatus(
         orgId,
         { ...baseFilters, alertConfigTypes, suppressFlag: eventType === EventType.Silenced },
-        { cursor, limit },
+        { cursor: alertCursor, limit },
       );
       events = await searchEventsByTrackIds(result.trackIds);
       totalEvents = result.totalEvents;
       nextCursor = result.nextCursor;
     } else if (eventType === EventType.Flagged) {
-      const result = await searchFlaggedInferences(orgId, baseFilters, { cursor, limit });
+      const inferenceCursor = cursor?.offset ? { offset: cursor.offset } : undefined;
+      const result = await searchFlaggedInferences(orgId, baseFilters, { cursor: inferenceCursor, limit });
       events = await searchEventsByTrackIds(result.trackIds);
       totalEvents = result.totalEvents;
       nextCursor = result.nextCursor;
     } else {
       // All, Filtered, Alerted — query events index directly
+      const eventCursor = cursor?.created && cursor?.trackId ? { created: cursor.created, trackId: cursor.trackId } : undefined;
       const alertFilter = eventType === EventType.Filtered ? false : eventType === EventType.Alerted ? true : undefined;
-      const result = await searchEvents(orgId, { ...baseFilters, alertConfigTypes, alert: alertFilter }, { cursor, limit });
+      const result = await searchEvents(orgId, { ...baseFilters, alertConfigTypes, alert: alertFilter }, { cursor: eventCursor, limit });
       events = result.events;
       totalEvents = result.totalEvents;
       nextCursor = result.nextCursor;

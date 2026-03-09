@@ -1,10 +1,88 @@
 import type { estypes } from "@elastic/elasticsearch";
 import z from "zod";
 
+import { ROOT_ORG_ID } from "../guards/shared";
+import type { ModelId } from "../models/common/modelId";
 import { convertCase } from "../util/cases";
 import { logger } from "../util/logger";
 import { getSchemaKeys } from "../util/zodHelpers";
 import { elasticClient } from "./index";
+
+export type OffsetCursor = { offset: number };
+
+/**
+ * Builds the common Elasticsearch filter conditions shared across events, alerts, and inferences:
+ * org tree, site, sensor, and created date range.
+ */
+export function buildCommonFilters(
+  orgId: ModelId,
+  filter: { siteIds?: ModelId[]; sensorIds?: ModelId[]; startTime?: number; endTime?: number },
+): estypes.QueryDslQueryContainer[] {
+  const conditions: estypes.QueryDslQueryContainer[] = [];
+  if (orgId && orgId !== ROOT_ORG_ID) {
+    conditions.push({ term: { org_tree: orgId } });
+  }
+  if (filter.siteIds?.length) {
+    conditions.push({ terms: { site_id: filter.siteIds } });
+  }
+  if (filter.sensorIds?.length) {
+    conditions.push({ terms: { sensor_id: filter.sensorIds } });
+  }
+  const range: { gte?: number; lte?: number } = {};
+  if (filter.startTime) range.gte = filter.startTime;
+  if (filter.endTime) range.lte = filter.endTime;
+  if (range.gte !== undefined || range.lte !== undefined) {
+    conditions.push({ range: { created: range } });
+  }
+  return conditions;
+}
+
+/**
+ * Paginate through collapsed (deduplicated by track_id) documents in an index.
+ * Uses `from + collapse` instead of `search_after + collapse` — the latter has
+ * a known ES incompatibility that returns 0 hits on pages after the first.
+ */
+export async function searchCollapsedByTrackId(
+  index: string,
+  query: estypes.QueryDslQueryContainer,
+  pagination: { cursor?: OffsetCursor; limit: number },
+): Promise<{ trackIds: string[]; totalEvents: number; nextCursor: OffsetCursor | undefined; timeTakenMs: number }> {
+  const from = pagination.cursor?.offset ?? 0;
+
+  const [res, countRes] = await Promise.all([
+    elasticClient.search({
+      index,
+      query,
+      collapse: { field: "track_id" },
+      sort: [{ created: "desc" }, { track_id: "asc" }],
+      from,
+      size: pagination.limit + 1,
+      _source: ["track_id"],
+    }),
+    from === 0
+      ? elasticClient.search({
+          index,
+          query,
+          size: 0,
+          aggs: { total_events: { cardinality: { field: "track_id", precision_threshold: 40000 } } },
+        })
+      : Promise.resolve(null),
+  ]);
+
+  const rawHits = res.hits.hits;
+  const hasMore = rawHits.length > pagination.limit;
+  if (hasMore) rawHits.pop();
+
+  const trackIds = z
+    .array(z.object({ trackId: z.string() }))
+    .parse(rawHits.map(hit => convertCase(hit._source)))
+    .map(i => i.trackId);
+
+  const totalEvents = (countRes?.aggregations?.total_events as { value: number } | undefined)?.value ?? trackIds.length;
+  const nextCursor: OffsetCursor | undefined = hasMore ? { offset: from + pagination.limit } : undefined;
+
+  return { trackIds, totalEvents, nextCursor, timeTakenMs: res.took };
+}
 
 type TrackIdDocSchemaType = z.ZodObject<z.ZodRawShape> & z.ZodType<{ trackId: string }>;
 export type TrackIdDoc = { trackId: string; created: number };

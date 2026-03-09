@@ -1,12 +1,11 @@
-import type { estypes } from "@elastic/elasticsearch";
 import { z } from "zod";
 
-import { ROOT_ORG_ID } from "../guards/shared";
 import type { ModelId } from "../models/common/modelId";
 import { DeepAlertEventSchema, type EventListItem, EventListItemSchema } from "../models/elastic/event";
 import { convertCase } from "../util/cases";
 import { getSchemaKeys } from "../util/zodHelpers";
 import { elasticClient } from "./index";
+import { buildCommonFilters } from "./queries";
 
 export type EventPaginationCursor = { created: number; trackId: string };
 
@@ -34,35 +33,13 @@ export async function searchEvents(
     limit: number;
   },
 ): Promise<{ events: EventListItem[]; totalEvents: number; timeTakenMs: number; nextCursor: EventPaginationCursor | undefined }> {
-  const conditions: estypes.QueryDslQueryContainer[] = [];
+  const conditions = buildCommonFilters(orgId, filter);
 
-  // No need to filter on org tree if we're searching for events from the root org
-  if (orgId && orgId !== ROOT_ORG_ID) {
-    conditions.push({ term: { org_tree: orgId } });
-  }
-
-  if (filter.siteIds?.length) {
-    conditions.push({ terms: { site_id: filter.siteIds } });
-  }
-  if (filter.sensorIds?.length) {
-    conditions.push({ terms: { sensor_id: filter.sensorIds } });
-  }
   if (filter.alertConfigTypes?.length) {
     conditions.push({ terms: { alert_config_types: filter.alertConfigTypes } });
   }
   if (filter.alert !== undefined) {
     conditions.push({ term: { alert: filter.alert } });
-  }
-
-  if (filter.startTime || filter.endTime) {
-    const filterTerm = { range: { created: {} as { gte?: number; lte?: number } } };
-    if (filter.startTime) {
-      filterTerm.range.created.gte = filter.startTime;
-    }
-    if (filter.endTime) {
-      filterTerm.range.created.lte = filter.endTime;
-    }
-    conditions.push(filterTerm);
   }
 
   const res = await elasticClient.search({
