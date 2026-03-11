@@ -27,7 +27,7 @@ inferencesRouter.patch(
   async c => {
     const { inferenceId } = c.req.valid("param");
     const body = c.req.valid("json");
-    const { userId, firstName, lastName } = c.var.user;
+    const { userId, username } = c.var.user;
 
     const inference = await getInferenceById(inferenceId);
     if (!inference) {
@@ -41,7 +41,7 @@ inferencesRouter.patch(
 
     try {
       const comment = body.flagged ? body.comment : undefined;
-      await updateInferenceImproveAccuracyFlag(inferenceId, inference.index, body.flagged, userId, `${firstName} ${lastName}`, comment);
+      await updateInferenceImproveAccuracyFlag(inferenceId, inference.index, body.flagged, userId, username, comment);
       return c.json({ success: true });
     } catch (err) {
       logger.error(err);
