@@ -23,7 +23,8 @@ assert {
 }
 
 script:post-response {
-  bru.setVar("eventTrackId", res.getBody().events[0].trackId)
+  const alertingEvents = res.getBody().events.filter(e => e.alert);
+  bru.setVar("eventTrackId", alertingEvents?.[0].trackId);
 }
 
 settings {

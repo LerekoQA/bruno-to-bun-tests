@@ -1,0 +1,31 @@
+meta {
+  name: unsilence alert
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{BASE_URL}}/alerts/:alertId/silence
+  body: json
+  auth: inherit
+}
+
+params:path {
+  alertId: {{alertId}}
+}
+
+body:json {
+  {
+    "silenced": false
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

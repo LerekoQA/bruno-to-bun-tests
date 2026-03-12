@@ -1,0 +1,32 @@
+meta {
+  name: silence alert
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{BASE_URL}}/alerts/:alertId/silence
+  body: json
+  auth: inherit
+}
+
+params:path {
+  alertId: {{alertId}}
+}
+
+body:json {
+  {
+    "silenced": true,
+    "comment": "Nuisance object detected"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

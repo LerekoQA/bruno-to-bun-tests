@@ -1,0 +1,31 @@
+meta {
+  name: unflag inference
+  type: http
+  seq: 2
+}
+
+patch {
+  url: {{BASE_URL}}/inferences/:inferenceId/flag
+  body: json
+  auth: inherit
+}
+
+params:path {
+  inferenceId: {{inferenceId}}
+}
+
+body:json {
+  {
+    "flagged": false
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

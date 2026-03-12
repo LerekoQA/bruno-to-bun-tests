@@ -1,0 +1,32 @@
+meta {
+  name: flag alert
+  type: http
+  seq: 1
+}
+
+patch {
+  url: {{BASE_URL}}/alerts/:alertId/flag
+  body: json
+  auth: inherit
+}
+
+params:path {
+  alertId: {{alertId}}
+}
+
+body:json {
+  {
+    "flagged": true,
+    "comment": "Nuisance object detected"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
