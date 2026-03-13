@@ -42,7 +42,7 @@ inferencesRouter.patch(
     try {
       const comment = body.flagged ? body.comment : undefined;
       await updateInferenceImproveAccuracyFlag(inferenceId, inference.index, body.flagged, userId, username, comment);
-      return c.json({ success: true });
+      return c.json({}, { status: 200 });
     } catch (err) {
       logger.error(err);
       return c.json({ errorMessage: "Failed to update flag" }, 500);

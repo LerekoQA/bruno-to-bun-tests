@@ -42,7 +42,7 @@ alertsRouter.patch(
     try {
       const comment = body.flagged ? body.comment : undefined;
       await updateAlertImproveAccuracyFlag(alertId, alert.index, body.flagged, userId, username, comment);
-      return c.json({ success: true });
+      return c.json({}, { status: 200 });
     } catch (err) {
       logger.error(err);
       return c.json({ errorMessage: "Failed to update flag" }, 500);
@@ -73,7 +73,7 @@ alertsRouter.patch(
 
     try {
       await updateAlertSuppressFlag(alertId, alert.index, silenced, userId, username, comment);
-      return c.json({ success: true });
+      return c.json({}, { status: 200 });
     } catch (err) {
       logger.error(err);
       return c.json({ errorMessage: "Failed to update silence" }, 500);
