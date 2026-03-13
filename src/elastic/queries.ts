@@ -9,6 +9,7 @@ import { getSchemaKeys } from "../util/zodHelpers";
 import { elasticClient } from "./index";
 
 export type OffsetCursor = { offset: number };
+export type FlaggedCursor = { afterKey: Record<string, estypes.FieldValue> };
 
 /**
  * Builds the common Elasticsearch filter conditions shared across events, alerts, and inferences:
@@ -77,6 +78,57 @@ export async function searchCollapsedByTrackId(
 
   const totalEvents = (countRes?.aggregations?.total_events as { value: number } | undefined)?.value ?? trackIds.length;
   const nextCursor: OffsetCursor | undefined = hasMore ? { offset: from + pagination.limit } : undefined;
+
+  return { trackIds, totalEvents, nextCursor, timeTakenMs: res.took };
+}
+
+/**
+ * Search for flagged (improve_accuracy_flag=true) track IDs across both alerts and inferences indices
+ * in a single query. Uses composite aggregation for cursor-based pagination and natural deduplication
+ * — a track with both a flagged alert and flagged inference appears only once.
+ */
+export async function searchFlaggedByTrackId(
+  alertsIndex: string,
+  inferencesIndex: string,
+  query: estypes.QueryDslQueryContainer,
+  pagination: { cursor?: FlaggedCursor; limit: number },
+): Promise<{ trackIds: string[]; totalEvents: number; nextCursor: FlaggedCursor | undefined; timeTakenMs: number }> {
+  const [res, countRes] = await Promise.all([
+    elasticClient.search({
+      index: [alertsIndex, inferencesIndex],
+      query,
+      size: 0,
+      aggs: {
+        tracks: {
+          composite: {
+            size: pagination.limit,
+            sources: [{ track_id: { terms: { field: "track_id" } } }],
+            ...(pagination.cursor && { after: pagination.cursor.afterKey }),
+          },
+        },
+      },
+    }),
+    !pagination.cursor
+      ? elasticClient.search({
+          index: [alertsIndex, inferencesIndex],
+          query,
+          size: 0,
+          aggs: { total_tracks: { cardinality: { field: "track_id", precision_threshold: 40000 } } },
+        })
+      : Promise.resolve(null),
+  ]);
+
+  const tracksAgg = res.aggregations?.tracks as
+    | { buckets: Array<{ key: { track_id: string } }>; after_key?: Record<string, estypes.FieldValue> }
+    | undefined;
+
+  const buckets = tracksAgg?.buckets ?? [];
+  const trackIds = buckets.map(b => b.key.track_id).filter(Boolean);
+  const totalEvents = (countRes?.aggregations?.total_tracks as { value: number } | undefined)?.value ?? trackIds.length;
+
+  // composite agg signals more pages when it returns exactly `size` buckets
+  const hasMore = buckets.length === pagination.limit;
+  const nextCursor: FlaggedCursor | undefined = hasMore && tracksAgg?.after_key ? { afterKey: tracksAgg.after_key } : undefined;
 
   return { trackIds, totalEvents, nextCursor, timeTakenMs: res.took };
 }

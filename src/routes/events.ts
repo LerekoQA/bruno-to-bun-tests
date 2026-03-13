@@ -4,14 +4,13 @@ import { z } from "zod";
 
 import { searchAlertsByStatus } from "../elastic/alert";
 import { getEventById, searchEvents, searchEventsByTrackIds } from "../elastic/event";
-import { searchFlaggedInferences } from "../elastic/inference";
-import { crossMatchDocuments } from "../elastic/queries";
+import { buildCommonFilters, crossMatchDocuments, searchFlaggedByTrackId } from "../elastic/queries";
 import { canAccessOrg } from "../guards/orgAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { AlertListItemSchema, AlertSchema } from "../models/elastic/alert";
 import { InferenceItemSchema } from "../models/elastic/inference";
-import { EventType, EventTypeEnum } from "../models/elastic/event";
+import { EventCursorSchema, EventType, EventTypeEnum } from "../models/elastic/event";
 import { Permissions, Resource } from "../models/user/permissions";
 import { alertsS3Client } from "../s3";
 import { buildInferenceImageUrl } from "../util/inferenceImageToken";
@@ -34,7 +33,7 @@ eventRouter.get(
       startTime: zQueryNumber.default(() => Date.now() - ONE_HOUR_MS),
       endTime: zQueryNumber.default(() => Date.now()),
       limit: zQueryNumber.default(100),
-      cursor: zQueryCursor(z.object({ created: z.number().optional(), trackId: z.string().optional(), offset: z.number().optional() })),
+      cursor: zQueryCursor(EventCursorSchema),
     }),
   ),
   checkPermissions([Resource.Event, Permissions.Read]),
@@ -63,11 +62,18 @@ eventRouter.get(
       totalEvents = result.totalEvents;
       nextCursor = result.nextCursor;
     } else if (eventType === EventType.Flagged) {
-      const inferenceCursor = cursor?.offset ? { offset: cursor.offset } : undefined;
-      const result = await searchFlaggedInferences(orgId, baseFilters, { cursor: inferenceCursor, limit });
+      const flaggedCursor = cursor?.trackId ? { afterKey: { track_id: cursor.trackId } } : undefined;
+      const must = buildCommonFilters(orgId, baseFilters);
+      must.push({ term: { improve_accuracy_flag: true } });
+      const result = await searchFlaggedByTrackId(
+        process.env.DA_ALERTS_ALIAS,
+        process.env.DA_INFERENCES_ALIAS,
+        { bool: { must } },
+        { cursor: flaggedCursor, limit },
+      );
       events = await searchEventsByTrackIds(result.trackIds);
       totalEvents = result.totalEvents;
-      nextCursor = result.nextCursor;
+      nextCursor = result.nextCursor ? { trackId: result.nextCursor.afterKey.track_id } : undefined;
     } else {
       // All, Filtered, Alerted — query events index directly
       const eventCursor = cursor?.created && cursor?.trackId ? { created: cursor.created, trackId: cursor.trackId } : undefined;
@@ -78,7 +84,9 @@ eventRouter.get(
       nextCursor = result.nextCursor;
     }
 
-    logger.debug(`Found ${events.length} events [eventType=${eventType ?? "all"}] in ${Math.round(performance.now() - fetchStart)}ms`);
+    const fetchEnd = performance.now();
+    const queryTimeMs = Math.round(fetchEnd - fetchStart);
+    logger.debug(`Found ${events.length} events [eventType=${eventType ?? "all"}] in ${queryTimeMs}ms`);
 
     // Populate alerts for all event types
     const alerts = await crossMatchDocuments(

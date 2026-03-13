@@ -23,6 +23,10 @@ export const DeepAlertEventSchema = z.object({
   nativeHeight: z.number().int(),
   nativeWidth: z.number().int(),
   orgId: ModelIdSchema,
+  orgTree: z
+    .array(z.number().int().nullable())
+    .transform(arr => arr.filter((id): id is number => id !== null))
+    .default([]),
   sensorEvent: zStringDate,
   sensorHumanName: z.string(),
   sensorId: ModelIdSchema,
@@ -50,3 +54,9 @@ export const EventListItemSchema = DeepAlertEventSchema.pick({
 });
 
 export type EventListItem = z.infer<typeof EventListItemSchema>;
+
+export const EventCursorSchema = z.object({
+  created: z.number().optional(), // events (all/filtered/alerted): search_after timestamp
+  trackId: z.string().optional(), // events: search_after track id  |  flagged: composite after_key
+  offset: z.number().optional(), // silenced/unsilenced: offset into collapsed results
+});
