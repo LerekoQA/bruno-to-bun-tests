@@ -4,6 +4,7 @@ import { boolean, doublePrecision, integer, jsonb, pgTable, serial, text, timest
 import { createSchemaFactory } from "drizzle-zod";
 
 import { arrayRemoveNulls } from "../utils";
+import { billingRates } from "./billingRates";
 import { orgs } from "./orgs";
 import { sensors } from "./sensors";
 
@@ -52,8 +53,7 @@ export const sites = pgTable(
 
 export const sitesRelations = relations(sites, ({ one, many }) => ({
   org: one(orgs, { fields: [sites.orgId], references: [orgs.id] }),
-  // TODO: add billing rate when schema is created
-  // billingRate: one(billingRates, { fields: [sites.billingRateId], references: [billingRates.id] })
+  billingRate: one(billingRates, { fields: [sites.billingRateId], references: [billingRates.id] }),
   sensors: many(sensors),
 }));
 
@@ -103,6 +103,8 @@ export const defaultReturningSiteColumns = {
   tag: sites.tag,
   billingRateId: sites.billingRateId,
   billingStartDate: sites.billingStartDate,
+  timezoneStr: sites.timezoneStr,
+  armMode: sites.armMode,
   created: sites.created,
   lastUpdated: sites.lastUpdated,
   disabledDate: sites.disabledDate,

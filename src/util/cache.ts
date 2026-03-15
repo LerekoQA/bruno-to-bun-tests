@@ -8,7 +8,7 @@ const logger = baseLogger.child({ label: "REDIS-CACHE" });
 export const DEFAULT_CACHE_TTL = FIVE_MINUTES;
 export const DEFAULT_CACHE_PREFIX = "management-rest-v2";
 
-function getRedis() {
+export function createRedisClient() {
   let url: string | undefined;
   if (process.env.DA_REDIS_CONNECTION_STRING) {
     url = process.env.DA_REDIS_CONNECTION_STRING;
@@ -20,7 +20,7 @@ function getRedis() {
   return new RedisClient(url);
 }
 
-export const redis = getRedis();
+export const redis = createRedisClient();
 
 // Very simple redis-backed cache wrapper, might want to use something more complex (cachable, bentocache) in the future
 

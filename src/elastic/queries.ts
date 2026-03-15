@@ -1,10 +1,10 @@
 import type { estypes } from "@elastic/elasticsearch";
 import z from "zod";
 
-import { convertCase } from "../util/cases";
 import { logger } from "../util/logger";
 import { getSchemaKeys } from "../util/zodHelpers";
 import { elasticClient } from "./index";
+import { mapElasticHits } from "./util";
 
 type TrackIdDocSchemaType = z.ZodObject<z.ZodRawShape> & z.ZodType<{ trackId: string }>;
 export type TrackIdDoc = { trackId: string; created: number };
@@ -51,12 +51,7 @@ export async function crossMatchDocuments<TSchema extends TrackIdDocSchemaType>(
 
   logger.debug(`Found ${res.hits.hits.length} documents under index ${index} in ${res.took}ms`);
 
-  const hitMapper = (hit: estypes.SearchHit) => {
-    const source = convertCase(hit._source);
-    return typeof source === "object" ? { ...source, id: hit._id } : source;
-  };
-
-  const items = z.array(schema).parse(res.hits.hits.map(hitMapper)) as z.infer<TSchema>[];
+  const items = z.array(schema).parse(mapElasticHits(res.hits.hits)) as z.infer<TSchema>[];
 
   for (const item of items) {
     const trackId = item.trackId;

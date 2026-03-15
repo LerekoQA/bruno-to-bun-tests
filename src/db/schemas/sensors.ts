@@ -48,6 +48,7 @@ export const sensorsRelations = relations(sensors, ({ one }) => ({
 export const defaultReturningSensorColumns = {
   id: sensors.id,
   enabled: sensors.enabled,
+  hubId: sensors.hubId,
   siteId: sensors.siteId,
   sensorIdStr: sensors.sensorIdStr,
   humanName: sensors.humanName,

@@ -1,0 +1,36 @@
+meta {
+  name: list alerts
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{BASE_URL}}/vms/alerts
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body.totalAlerts: isNumber
+  res.body.alerts: isArray
+  res.body.alerts[0].trackId: isString
+  res.body.alerts[0].thumbnailUrl: isString
+  res.body.alerts[0].imageUrl: isString
+}
+
+script:post-response {
+  const firstAlert = res.getBody()?.alerts?.[0];
+  if (firstAlert) {
+    bru.setVar("vmsAlertId", firstAlert.id);
+    bru.setVar("vmsTrackId", firstAlert.trackId)
+    const baseUrl = bru.getEnvVar("BASE_URL")
+    // Remove duplicate api prefixes
+    const combinedUrl = (baseUrl + firstAlert.thumbnailUrl).replace(/(\/api\/v2\.0)+/, "/api/v2.0")
+    bru.setVar("vmsThumbnailUrl", combinedUrl);
+  } else {
+    bru.setVar("vmsAlertId", undefined);
+    bru.setVar("vmsThumbnailUrl", undefined);
+  }
+}

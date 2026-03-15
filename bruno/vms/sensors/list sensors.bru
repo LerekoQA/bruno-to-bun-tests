@@ -1,0 +1,20 @@
+meta {
+  name: list sensors
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{BASE_URL}}/vms/sensors?siteIds=150&siteIds=203
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body.sensors: isArray
+  res.body.sensors[0].id: isNumber
+  res.body.sensors[0].siteId: isNumber
+  res.body.sensors[0].humanName: isDefined
+}

@@ -1,0 +1,33 @@
+meta {
+  name: logout
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{BASE_URL}}/vms/auth/logout
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body.message: eq logged out
+}
+
+tests {
+  const { findCookie } = require("./lib/cookies");
+  
+  test("should clear the refresh token cookie", function() {
+    const refreshCookie = findCookie(res, "da_vms_refresh_token");
+    expect(refreshCookie).to.be.a("string");
+    expect(refreshCookie).to.include("da_vms_refresh_token=;");
+  });
+  
+  test("should clear the has_session hint cookie", function() {
+    const sessionCookie = findCookie(res, "da_vms_has_session");
+    expect(sessionCookie).to.be.a("string");
+    expect(sessionCookie).to.include("da_vms_has_session=;");
+  });
+}

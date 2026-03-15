@@ -1,0 +1,19 @@
+meta {
+  name: get single alert
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{BASE_URL}}/vms/alerts/{{vmsAlertId}}
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body.id: eq {{vmsAlertId}}
+  res.body.trackId: eq {{vmsTrackId}}
+  res.body.imageUrl: isString
+}

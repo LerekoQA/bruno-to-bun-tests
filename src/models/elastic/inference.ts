@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zStringDate } from "../../util/zodHelpers";
+import { zEpochDate } from "../../util/zodHelpers";
 import { ModelIdSchema } from "../common/modelId";
 
 const ObjectDetectionSchema = z.object({
@@ -14,7 +14,7 @@ const ObjectDetectionSchema = z.object({
 export const InferenceSchema = z.object({
   id: z.string(),
   trackId: z.string(),
-  created: zStringDate,
+  created: zEpochDate,
   classifier: z.string().optional(),
   recordType: z.string(),
   sensorIdStr: z.string(),
@@ -33,7 +33,7 @@ export const InferenceSchema = z.object({
   reasonForFlag: z.string().optional(),
   improveAccuracyUsername: z.string().optional(),
   improveAccuracyUserId: ModelIdSchema.optional(),
-  improveAccuracyTimestamp: zStringDate.optional(),
+  improveAccuracyTimestamp: zEpochDate.optional(),
   objectDetections: z.array(ObjectDetectionSchema).optional(),
   llmResult: z.string().optional(),
 });

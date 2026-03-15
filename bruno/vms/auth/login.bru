@@ -1,0 +1,51 @@
+meta {
+  name: login
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{BASE_URL}}/vms/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "username": "{{VMS_USERNAME}}",
+    "password": "{{VMS_PASSWORD}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body.accessToken: isString
+}
+
+script:post-response {
+  bru.setVar("VMS_ACCESS_TOKEN", res.getBody().accessToken)
+}
+
+tests {
+  const { findCookie } = require("./lib/cookies");
+  
+  test("should set refresh token as opaque HttpOnly Secure cookie", function() {
+    const refreshCookie = findCookie(res, "da_vms_refresh_token");
+    expect(refreshCookie).to.be.a("string");
+    expect(refreshCookie).to.include("HttpOnly");
+    expect(refreshCookie).to.include("Secure");
+  
+    // Opaque token should be a hex string (64 chars), not a JWT (no dots)
+    const value = refreshCookie.split("=")[1].split(";")[0];
+    expect(value).to.match(/^[a-f0-9]{64}$/);
+  });
+  
+  test("should set has_session hint cookie (non-HttpOnly)", function() {
+    const sessionCookie = findCookie(res, "da_vms_has_session");
+    expect(sessionCookie).to.be.a("string");
+    expect(sessionCookie).to.include("da_vms_has_session=1");
+    expect(sessionCookie).to.include("Secure");
+    expect(sessionCookie).to.not.include("HttpOnly");
+  });
+}

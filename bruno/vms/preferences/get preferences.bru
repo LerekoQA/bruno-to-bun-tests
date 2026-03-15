@@ -1,0 +1,23 @@
+meta {
+  name: get preferences
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{BASE_URL}}/vms/preferences
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body.preferences.theme: isString
+  res.body.preferences.notificationSound: isString
+  res.body.preferences.defaultViewMode: isString
+  res.body.preferences.displayOptions.groupBy: isString
+  res.body.preferences.displayOptions.orderBy: isString
+  res.body.preferences.displayOptions.orderDirection: isString
+  res.body.preferences.displayOptions.visibleProperties: isArray
+}

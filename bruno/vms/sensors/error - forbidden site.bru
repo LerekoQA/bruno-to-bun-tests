@@ -1,0 +1,15 @@
+meta {
+  name: error - forbidden site
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{BASE_URL}}/vms/sensors?siteIds=999999
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 403
+}

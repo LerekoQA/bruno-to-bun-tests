@@ -17,23 +17,25 @@ import orgsRouter from "./routes/orgs";
 import rolesRouter from "./routes/roles";
 import sensorRouter from "./routes/sensors";
 import usersRouter from "./routes/users";
+import vmsRouter from "./routes/vms";
 import webRolesRouter from "./routes/webRoles";
+import { alertEventBus } from "./streaming/eventBus";
+import { startPoller } from "./streaming/alertPoller";
+import { startStreamReader } from "./streaming/streamReader";
 import { redis } from "./util/cache";
-import { checkConfig } from "./util/config";
+import { apiPrefix, checkConfig } from "./util/config";
 import { customHonoLogFunction } from "./util/logger";
 
 checkConfig();
-
-const apiPrefix = process.env.DA_API_BASE_PATH || "/api/v2.0";
 
 const app = new OpenAPIHono({ strict: false }).basePath(apiPrefix);
 app.use("/*", cors());
 
 app.use(honoLogger(customHonoLogFunction), prettyJSON());
 
-// exclude a few public routes from the auth check
-app.use("/*", except([`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`], authFailsafe));
-app.use("/*", except([`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`], decodeUser));
+// exclude a few public routes from the auth check (vms has its own middleware)
+app.use("/*", except([`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`, `${apiPrefix}/vms/*`], authFailsafe));
+app.use("/*", except([`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`, `${apiPrefix}/vms/*`], decodeUser));
 
 app.get("/public/alive", async c => {
   const info = { name: packageDef.name, version: packageDef.version };
@@ -60,6 +62,7 @@ app.route("/events", eventsRouter);
 app.route("/alerts", alertsRouter);
 app.route("/inferences", inferencesRouter);
 app.route("/analytics", analyticsRouter);
+app.route("/vms", vmsRouter);
 
 // OpenAPI and Swagger UI
 app.doc("/public/doc", {
@@ -76,7 +79,11 @@ app.openAPIRegistry.registerComponent("securitySchemes", "Bearer", {
   scheme: "bearer",
 });
 
+startPoller();
+startStreamReader(alertEventBus);
+
 export default {
   port: +(process.env.DA_API_PORT || 3000),
   fetch: app.fetch,
+  idleTimeout: 30, // seconds — must exceed HEARTBEAT_INTERVAL_MS
 };

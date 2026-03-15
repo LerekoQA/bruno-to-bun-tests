@@ -1,0 +1,29 @@
+meta {
+  name: get predefined notes
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{BASE_URL}}/vms/notes/predefined
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body.notes: isArray
+  res.body.notes[0].id: isString
+  res.body.notes[0].label: isString
+  res.body.notes[0].text: isDefined
+}
+
+tests {
+  test("should include known note ids", function() {
+    const ids = res.getBody().notes.map(n => n.id);
+    expect(ids).to.include("genuine_alert");
+    expect(ids).to.include("false_positive");
+    expect(ids).to.include("other");
+  });
+}

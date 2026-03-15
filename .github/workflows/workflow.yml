@@ -17,29 +17,29 @@ jobs:
   format-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v2
       - uses: biomejs/setup-biome@v2
         with:
-          version: 2.3.8
+          version: 2.4.6
       - name: Run format check
         run: biome format .
 
   lint-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v2
       - uses: biomejs/setup-biome@v2
         with:
-          version: 2.3.8
+          version: 2.4.6
       - name: Run lint check
         run: biome lint
 
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v2
       - name: Install dependencies
         run: bun install

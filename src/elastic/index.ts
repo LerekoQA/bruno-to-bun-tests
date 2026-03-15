@@ -1,4 +1,5 @@
-import { Client, type ClientOptions, HttpConnection } from "@elastic/elasticsearch";
+import { Client, HttpConnection } from "@elastic/elasticsearch";
+import type { ClientOptions } from "@elastic/elasticsearch/lib/client";
 
 import type { UserActivityModel } from "../models/elastic/userActivity";
 import { convertCase } from "../util/cases";
@@ -44,11 +45,11 @@ async function testElasticConnection() {
     await elasticClient.search({ index, size: 0 });
 
     if (!elasticReady) {
-      logger.info(`Elasticsearch connection to ${sanitizeUrl(process.env.DA_ELASTIC_URL)} established`);
+      logger.info("Elasticsearch connection established", { url: sanitizeUrl(process.env.DA_ELASTIC_URL) });
     }
     elasticReady = true;
   } catch (_error) {
-    logger.warn(`Elasticsearch connection to ${sanitizeUrl(process.env.DA_ELASTIC_URL)} failed`);
+    logger.warn("Elasticsearch connection failed", { url: sanitizeUrl(process.env.DA_ELASTIC_URL) });
     elasticReady = false;
   }
   lastElasticCheck = Date.now();
