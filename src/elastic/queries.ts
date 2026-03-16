@@ -30,8 +30,12 @@ export function buildCommonFilters(
     conditions.push({ terms: { sensor_id: filter.sensorIds } });
   }
   const range: { gte?: number; lte?: number } = {};
-  if (filter.startTime) range.gte = filter.startTime;
-  if (filter.endTime) range.lte = filter.endTime;
+  if (filter.startTime) {
+    range.gte = filter.startTime;
+  }
+  if (filter.endTime) {
+    range.lte = filter.endTime;
+  }
   if (range.gte !== undefined || range.lte !== undefined) {
     conditions.push({ range: { created: range } });
   }
@@ -72,7 +76,9 @@ export async function searchCollapsedByTrackId(
 
   const rawHits = res.hits.hits;
   const hasMore = rawHits.length > pagination.limit;
-  if (hasMore) rawHits.pop();
+  if (hasMore) {
+    rawHits.pop();
+  }
 
   const trackIds = rawHits.map(hit => (hit._source as { track_id?: string } | null)?.track_id).filter((id): id is string => !!id);
 
@@ -86,21 +92,16 @@ export async function searchCollapsedByTrackId(
  * Given a set of track IDs, returns those that have at least one flagged (improve_accuracy_flag=true)
  * alert or inference. Single multi-index query — no document parsing, just track_id strings.
  */
-export async function getFlaggedTrackIds(
-  alertsIndex: string,
-  inferencesIndex: string,
-  trackIds: string[],
-): Promise<Set<string>> {
-  if (!trackIds.length) return new Set();
+export async function getFlaggedTrackIds(alertsIndex: string, inferencesIndex: string, trackIds: string[]): Promise<Set<string>> {
+  if (!trackIds.length) {
+    return new Set();
+  }
 
   const res = await elasticClient.search({
     index: [alertsIndex, inferencesIndex],
     query: {
       bool: {
-        must: [
-          { terms: { track_id: trackIds } },
-          { term: { improve_accuracy_flag: true } },
-        ],
+        must: [{ terms: { track_id: trackIds } }, { term: { improve_accuracy_flag: true } }],
       },
     },
     collapse: { field: "track_id" },
@@ -111,7 +112,9 @@ export async function getFlaggedTrackIds(
   const flagged = new Set<string>();
   for (const hit of res.hits.hits) {
     const trackId = (hit._source as { track_id?: string } | null)?.track_id;
-    if (trackId) flagged.add(trackId);
+    if (trackId) {
+      flagged.add(trackId);
+    }
   }
   return flagged;
 }

@@ -105,7 +105,6 @@ export async function searchAlerts(
   return { alerts, totalAlerts, nextCursor, timeTakenMs: res.took };
 }
 
-export async function getAlertById(id: string) {
 export async function searchAlertsByStatus(
   orgId: ModelId,
   filter: {
@@ -135,7 +134,7 @@ export async function searchAlertsByStatus(
   return searchCollapsedByTrackId(process.env.DA_ALERTS_ALIAS, { bool: { must, must_not: mustNot } }, pagination);
 }
 
-export async function getAlertById(alertId: string) {
+export async function getAlertById(id: string) {
   const res = await elasticClient.search({
     index: process.env.DA_ALERTS_ALIAS,
     query: { term: { _id: id } },
