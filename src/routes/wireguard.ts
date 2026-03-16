@@ -44,6 +44,7 @@ wireguardRouter.post(
     const wireguardUrl = process.env.DA_WIREGUARD_SERVER_URL;
     const wireguardToken = process.env.DA_WIREGUARD_SERVER_API_TOKEN;
     if (!wireguardUrl || !wireguardToken) {
+      logger.error(`WireGuard server is not configured: ${!wireguardUrl ? "DA_WIREGUARD_SERVER_URL" : "DA_WIREGUARD_SERVER_API_TOKEN"} is not set`);
       return c.json({ errorMessage: "WireGuard server is not configured" }, 501);
     }
 
