@@ -13,11 +13,5 @@ export function checkConfig() {
   if (!process.env.DA_USER_ACTIVITY_ALIAS) {
     throw new Error("User activity alias is not set");
   }
-  if (!process.env.DA_WIREGUARD_SERVER_URL) {
-    throw new Error("WireGuard server URL is not set");
-  }
-  if (!process.env.DA_WIREGUARD_SERVER_API_TOKEN) {
-    throw new Error("WireGuard server API token is not set");
-  }
   return true;
 }
