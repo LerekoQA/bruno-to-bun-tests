@@ -83,6 +83,40 @@ export async function searchCollapsedByTrackId(
 }
 
 /**
+ * Given a set of track IDs, returns those that have at least one flagged (improve_accuracy_flag=true)
+ * alert or inference. Single multi-index query — no document parsing, just track_id strings.
+ */
+export async function getFlaggedTrackIds(
+  alertsIndex: string,
+  inferencesIndex: string,
+  trackIds: string[],
+): Promise<Set<string>> {
+  if (!trackIds.length) return new Set();
+
+  const res = await elasticClient.search({
+    index: [alertsIndex, inferencesIndex],
+    query: {
+      bool: {
+        must: [
+          { terms: { track_id: trackIds } },
+          { term: { improve_accuracy_flag: true } },
+        ],
+      },
+    },
+    collapse: { field: "track_id" },
+    size: trackIds.length,
+    _source: ["track_id"],
+  });
+
+  const flagged = new Set<string>();
+  for (const hit of res.hits.hits) {
+    const trackId = (hit._source as { track_id?: string } | null)?.track_id;
+    if (trackId) flagged.add(trackId);
+  }
+  return flagged;
+}
+
+/**
  * Search for flagged (improve_accuracy_flag=true) track IDs across both alerts and inferences indices
  * in a single query. Uses composite aggregation for cursor-based pagination and natural deduplication
  * — a track with both a flagged alert and flagged inference appears only once.

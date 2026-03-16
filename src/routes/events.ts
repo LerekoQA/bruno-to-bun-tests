@@ -2,17 +2,17 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { searchAlertsByStatus } from "../elastic/alert";
-import { getEventById, searchEvents, searchEventsByTrackIds } from "../elastic/event";
-import { buildCommonFilters, crossMatchDocuments, searchFlaggedByTrackId } from "../elastic/queries";
+import { getEventById } from "../elastic/event";
+import { crossMatchDocuments } from "../elastic/queries";
 import { canAccessOrg } from "../guards/orgAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { AlertListItemSchema, AlertSchema } from "../models/elastic/alert";
 import { InferenceItemSchema } from "../models/elastic/inference";
-import { EventCursorSchema, EventType, EventTypeEnum } from "../models/elastic/event";
+import { EventCursorSchema, EventTypeEnum } from "../models/elastic/event";
 import { Permissions, Resource } from "../models/user/permissions";
 import { alertsS3Client } from "../s3";
+import { fetchEvents } from "../util/events";
 import { buildInferenceImageUrl } from "../util/inferenceImageToken";
 import { logger as baseLogger } from "../util/logger";
 import { ONE_HOUR_MS, ONE_WEEK } from "../util/time";
@@ -38,7 +38,7 @@ eventRouter.get(
   ),
   checkPermissions([Resource.Event, Permissions.Read]),
   async c => {
-    const { orgId, limit, cursor, eventType, alertConfigTypes, ...baseFilters } = c.req.valid("query");
+    const { orgId, limit, cursor, eventType, ...filters } = c.req.valid("query");
 
     const orgAccess = await canAccessOrg(orgId, c);
 
@@ -46,43 +46,12 @@ eventRouter.get(
       return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
-    let events: Awaited<ReturnType<typeof searchEventsByTrackIds>>;
-    let totalEvents: number;
-    let nextCursor: Record<string, unknown> | undefined;
     const fetchStart = performance.now();
-
-    if (eventType === EventType.Silenced || eventType === EventType.Unsilenced) {
-      const alertCursor = cursor?.offset ? { offset: cursor.offset } : undefined;
-      const result = await searchAlertsByStatus(
-        orgId,
-        { ...baseFilters, alertConfigTypes, suppressFlag: eventType === EventType.Silenced },
-        { cursor: alertCursor, limit },
-      );
-      events = await searchEventsByTrackIds(result.trackIds);
-      totalEvents = result.totalEvents;
-      nextCursor = result.nextCursor;
-    } else if (eventType === EventType.Flagged) {
-      const flaggedCursor = cursor?.trackId ? { afterKey: { track_id: cursor.trackId } } : undefined;
-      const must = buildCommonFilters(orgId, baseFilters);
-      must.push({ term: { improve_accuracy_flag: true } });
-      const result = await searchFlaggedByTrackId(
-        process.env.DA_ALERTS_ALIAS,
-        process.env.DA_INFERENCES_ALIAS,
-        { bool: { must } },
-        { cursor: flaggedCursor, limit },
-      );
-      events = await searchEventsByTrackIds(result.trackIds);
-      totalEvents = result.totalEvents;
-      nextCursor = result.nextCursor ? { trackId: result.nextCursor.afterKey.track_id } : undefined;
-    } else {
-      // All, Filtered, Alerted — query events index directly
-      const eventCursor = cursor?.created && cursor?.trackId ? { created: cursor.created, trackId: cursor.trackId } : undefined;
-      const alertFilter = eventType === EventType.Filtered ? false : eventType === EventType.Alerted ? true : undefined;
-      const result = await searchEvents(orgId, { ...baseFilters, alertConfigTypes, alert: alertFilter }, { cursor: eventCursor, limit });
-      events = result.events;
-      totalEvents = result.totalEvents;
-      nextCursor = result.nextCursor;
-    }
+    const { events, totalEvents, nextCursor } = await fetchEvents(orgId, {
+      eventType,
+      filters,
+      pagination: { cursor, limit },
+    });
 
     const fetchEnd = performance.now();
     const queryTimeMs = Math.round(fetchEnd - fetchStart);
