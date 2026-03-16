@@ -1,19 +1,21 @@
+import { randomUUIDv7 } from "bun";
 import { z } from "zod";
-import { zStringDate } from "../../util/zodHelpers";
+import { zEpochDate } from "../../util/zodHelpers";
 import { ModelIdSchema } from "../common/modelId";
 
 const ReviewLogEntrySchema = z.object({
   entryType: z.string(),
   content: z.string().optional(),
-  created: zStringDate,
+  created: zEpochDate,
   logUserId: ModelIdSchema.optional(),
   logUsername: z.string().optional(),
   reviewStatus: z.string().optional(),
 });
 
 export const AlertSchema = z.object({
-  id: z.string(),
-  trackId: z.string(),
+  id: z.string(), // ElasticSearch documentId
+  index: z.string(), // Exact index the document was found in
+  trackId: z.string().default(() => randomUUIDv7()),
   alertConfigId: ModelIdSchema.optional(),
   alertConfigName: z.string().optional(),
   alertConfigType: z.string(),
@@ -24,17 +26,17 @@ export const AlertSchema = z.object({
   auraCalloutStatus: z.string().optional(),
   auraCalloutTag: z.string().optional(),
   classLabel: z.string().optional(),
-  created: zStringDate,
+  created: zEpochDate,
   dataOrigin: z.string().optional(),
   environment: z.string().optional(),
   filePath: z.string(),
   hubId: ModelIdSchema,
   hubIdStr: z.string(),
   improveAccuracyFlag: z.boolean().optional(),
-  improveAccuracyTimestamp: zStringDate.optional(),
+  improveAccuracyTimestamp: zEpochDate.optional(),
   improveAccuracyUserId: ModelIdSchema.optional(),
   improveAccuracyUsername: z.string().optional(),
-  lastUpdated: zStringDate,
+  lastUpdated: zEpochDate,
   message: z.string().optional(),
   orgId: ModelIdSchema,
   priority: z.string().optional(),
@@ -50,7 +52,7 @@ export const AlertSchema = z.object({
   s3BucketSecondary: z.string().optional(),
   s3Url: z.string(),
   s3UrlSecondary: z.string().optional(),
-  sensorEvent: zStringDate,
+  sensorEvent: zEpochDate,
   sensorHumanName: z.string(),
   sensorId: ModelIdSchema,
   sensorIdStr: z.string(),
@@ -68,6 +70,7 @@ export type Alert = z.infer<typeof AlertSchema>;
 export type ReviewLogEntry = z.infer<typeof ReviewLogEntrySchema>;
 
 export const AlertListItemSchema = AlertSchema.pick({
+  id: true,
   trackId: true,
   classLabel: true,
   message: true,
@@ -78,3 +81,43 @@ export const AlertListItemSchema = AlertSchema.pick({
 });
 
 export type AlertListItem = z.infer<typeof AlertListItemSchema>;
+
+export const VmsAlertListItemSchema = AlertSchema.pick({
+  id: true,
+  trackId: true,
+  classLabel: true,
+  created: true,
+  sensorId: true,
+  sensorEvent: true,
+  improveAccuracyFlag: true,
+  message: true,
+  shortMessage: true,
+  alertType: true,
+  priorityLevel: true,
+  priorityReason: true,
+  probability: true,
+  reviewStatus: true,
+  siteId: true,
+  orgId: true,
+  hubId: true,
+  timezoneStr: true,
+  filePath: true,
+  vaFilename: true,
+  vfFilename: true,
+  s3Bucket: true,
+  alertImageWidth: true,
+  alertImageHeight: true,
+});
+
+export type VmsAlertListItem = z.infer<typeof VmsAlertListItemSchema>;
+
+export const VmsStreamAlertSchema = VmsAlertListItemSchema.omit({
+  filePath: true,
+  vaFilename: true,
+  vfFilename: true,
+  s3Bucket: true,
+}).extend({
+  thumbnailUrl: z.string(),
+});
+
+export type VmsStreamAlert = z.infer<typeof VmsStreamAlertSchema>;

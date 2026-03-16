@@ -1,0 +1,29 @@
+meta {
+  name: list sites
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{BASE_URL}}/vms/sites
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body.sites: isArray
+}
+
+tests {
+  test("should contain site 150", function() {
+    const siteIds = res.getBody().sites.map(s => s.siteId);
+    expect(siteIds).to.include(150);
+  });
+  
+  test("should contain site 203", function() {
+    const siteIds = res.getBody().sites.map(s => s.siteId);
+    expect(siteIds).to.include(203);
+  });
+}

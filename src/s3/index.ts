@@ -1,6 +1,7 @@
 import { S3Client } from "bun";
 
 import { logger as baseLogger } from "../util/logger";
+import { ONE_WEEK } from "../util/time";
 
 const logger = baseLogger.child({ label: "S3-CLIENTS" });
 
@@ -11,4 +12,37 @@ export const alertsS3Client = new S3Client({
   region: process.env.DA_S3_ALERT_REGION,
 });
 
-logger.info(`Alerts S3 client initialized with endpoint: ${process.env.DA_S3_ALERT_URL}`);
+logger.info("Alerts S3 client initialized", { endpoint: process.env.DA_S3_ALERT_URL });
+
+const hasSecondaryAlertsS3Client =
+  process.env.DA_S3_ALERT_URL_SECONDARY && process.env.DA_S3_ALERT_KEY_SECONDARY && process.env.DA_S3_ALERT_SECRET_SECONDARY;
+
+export const secondaryAlertsS3Client = hasSecondaryAlertsS3Client
+  ? new S3Client({
+      endpoint: process.env.DA_S3_ALERT_URL_SECONDARY,
+      accessKeyId: process.env.DA_S3_ALERT_KEY_SECONDARY,
+      secretAccessKey: process.env.DA_S3_ALERT_SECRET_SECONDARY,
+      bucket: process.env.DA_S3_ALERT_BUCKET_SECONDARY,
+    })
+  : undefined;
+
+if (secondaryAlertsS3Client) {
+  logger.info("Secondary alerts S3 client initialized", { endpoint: process.env.DA_S3_ALERT_URL_SECONDARY });
+}
+
+export function getAlertImageUrl(filePath: string, vaFilename: string, s3Bucket: string): string {
+  return alertsS3Client.presign(`${filePath}/${vaFilename}`, {
+    bucket: s3Bucket,
+    expiresIn: ONE_WEEK,
+  });
+}
+
+export function getAlertVideoUrl(filePath: string, s3Bucket: string, vfFilename?: string): string | undefined {
+  if (!vfFilename) {
+    return undefined;
+  }
+  return alertsS3Client.presign(`${filePath}/${vfFilename}`, {
+    bucket: s3Bucket,
+    expiresIn: ONE_WEEK,
+  });
+}

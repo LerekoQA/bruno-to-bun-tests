@@ -23,13 +23,25 @@ declare module "bun" {
     DA_EVENTS_ALIAS: string;
     DA_ALERTS_ALIAS: string;
     DA_INFERENCES_ALIAS: string;
+    DA_VIDEOS_ALIAS: string;
 
-    // S3
+    // VMS Auth
+    DA_VMS_ACCESS_TOKEN_EXPIRY_SECS?: string;
+    DA_VMS_REFRESH_TOKEN_EXPIRY_SECS?: string;
+
+    // Primary alert S3
     DA_S3_ALERT_URL: string;
     DA_S3_ALERT_BUCKET: string;
     DA_S3_ALERT_KEY: string;
     DA_S3_ALERT_SECRET: string;
     DA_S3_ALERT_REGION?: string;
+
+    // Secondary alert S3
+    DA_S3_ALERT_URL_SECONDARY?: string;
+    DA_S3_ALERT_KEY_SECONDARY?: string;
+    DA_S3_ALERT_SECRET_SECONDARY?: string;
+    DA_S3_ALERT_BUCKET_SECONDARY?: string;
+    DA_S3_ALERT_REGION_SECONDARY?: string;
 
     // Inference Images
     DA_MANAGEMENT_SERVER_URL: string;

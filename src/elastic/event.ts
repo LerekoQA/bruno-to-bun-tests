@@ -2,9 +2,9 @@ import { z } from "zod";
 
 import type { ModelId } from "../models/common/modelId";
 import { DeepAlertEventSchema, type EventListItem, EventListItemSchema } from "../models/elastic/event";
-import { convertCase } from "../util/cases";
 import { getSchemaKeys } from "../util/zodHelpers";
 import { elasticClient } from "./index";
+import { mapElasticHits } from "./util";
 import { buildCommonFilters } from "./queries";
 
 export type EventPaginationCursor = { created: number; trackId: string };
@@ -60,7 +60,7 @@ export async function searchEvents(
     res.hits.hits.pop();
   }
 
-  const events = z.array(EventListItemSchema).parse(res.hits.hits.map(hit => convertCase(hit._source)));
+  const events = z.array(EventListItemSchema).parse(mapElasticHits(res.hits.hits));
   const totalEvents = typeof res.hits.total === "number" ? res.hits.total : (res.hits.total?.value ?? events.length);
   if (hasMore) {
     const lastEvent = events[events.length - 1];
@@ -83,6 +83,6 @@ export async function getEventById(trackId: string) {
     _source: getSchemaKeys(DeepAlertEventSchema, true),
   });
 
-  const events = z.array(DeepAlertEventSchema).parse(res.hits.hits.map(hit => convertCase(hit._source)));
+  const events = z.array(DeepAlertEventSchema).parse(mapElasticHits(res.hits.hits));
   return events?.[0];
 }

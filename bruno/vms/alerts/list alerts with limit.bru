@@ -1,0 +1,19 @@
+meta {
+  name: list alerts with limit
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{BASE_URL}}/vms/alerts?limit=5
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body.totalAlerts: isNumber
+  res.body.alerts: isArray
+  res.body.alerts.length: lte 5
+}

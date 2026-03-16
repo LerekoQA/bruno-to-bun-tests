@@ -1,3 +1,5 @@
+export const apiPrefix = process.env.DA_API_BASE_PATH || "/api/v2.0";
+
 export function checkConfig() {
   if (!process.env.DA_DB_CONNECTION_STRING) {
     throw new Error("Database connection string is not set");

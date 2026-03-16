@@ -3,10 +3,10 @@ import z from "zod";
 
 import { ROOT_ORG_ID } from "../guards/shared";
 import type { ModelId } from "../models/common/modelId";
-import { convertCase } from "../util/cases";
 import { logger } from "../util/logger";
 import { getSchemaKeys } from "../util/zodHelpers";
 import { elasticClient } from "./index";
+import { mapElasticHits } from "./util";
 
 export type OffsetCursor = { offset: number };
 export type FlaggedCursor = { afterKey: Record<string, estypes.FieldValue> };
@@ -212,12 +212,7 @@ export async function crossMatchDocuments<TSchema extends TrackIdDocSchemaType>(
 
   logger.debug(`Found ${res.hits.hits.length} documents under index ${index} in ${res.took}ms`);
 
-  const hitMapper = (hit: estypes.SearchHit) => {
-    const source = convertCase(hit._source);
-    return typeof source === "object" ? { ...source, id: hit._id } : source;
-  };
-
-  const items = z.array(schema).parse(res.hits.hits.map(hitMapper)) as z.infer<TSchema>[];
+  const items = z.array(schema).parse(mapElasticHits(res.hits.hits)) as z.infer<TSchema>[];
 
   for (const item of items) {
     const trackId = item.trackId;

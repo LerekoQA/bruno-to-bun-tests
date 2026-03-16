@@ -4,10 +4,14 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import packageDef from "../../package.json";
 import { logger } from "../util/logger";
 import { sanitizeUrl } from "../util/password";
+import { alertEndPoints, alertEndPointsRelations } from "./schemas/alertEndPoints";
 import { alertWebUserOrg, alertWebUserOrgRelations } from "./schemas/alertWebUserOrg";
 import { alertWebUserRole, alertWebUserRoleRelations } from "./schemas/alertWebUserRole";
+import { billingRates } from "./schemas/billingRates";
 import { orgs, orgsRelations } from "./schemas/orgs";
 import { roles, rolesRelations } from "./schemas/roles";
+import { sensors, sensorsRelations } from "./schemas/sensors";
+import { sites, sitesRelations } from "./schemas/sites";
 import { userOrgRoles, userOrgRolesRelations } from "./schemas/userOrgRoles";
 import { users, usersRelations } from "./schemas/users";
 
@@ -23,6 +27,8 @@ export const db = drizzle(url.toString(), {
   schema: {
     users,
     usersRelations,
+    alertEndPoints,
+    alertEndPointsRelations,
     orgs,
     orgsRelations,
     roles,
@@ -33,6 +39,11 @@ export const db = drizzle(url.toString(), {
     alertWebUserOrgRelations,
     alertWebUserRole,
     alertWebUserRoleRelations,
+    billingRates,
+    sites,
+    sitesRelations,
+    sensors,
+    sensorsRelations,
   },
 });
 
@@ -45,11 +56,11 @@ async function testConnection() {
   try {
     await db.execute("SELECT 1");
     if (!dbReady) {
-      logger.info(`Database connection to ${sanitizeUrl(process.env.DA_DB_CONNECTION_STRING)} established`);
     }
+    logger.info("Database connection established", { url: sanitizeUrl(process.env.DA_DB_CONNECTION_STRING) });
     dbReady = true;
   } catch (_error) {
-    logger.warn(`Database connection to ${sanitizeUrl(process.env.DA_DB_CONNECTION_STRING)} failed`);
+    logger.warn("Database connection failed", { url: sanitizeUrl(process.env.DA_DB_CONNECTION_STRING) });
     dbReady = false;
   }
   lastDbCheck = Date.now();

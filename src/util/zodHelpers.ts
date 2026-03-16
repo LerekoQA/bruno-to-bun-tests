@@ -39,7 +39,7 @@ export const zQueryNumber = z.preprocess(val => {
   return val;
 }, z.number());
 
-export const zStringDate = z.string().transform(s => new Date(s).getTime());
+export const zEpochDate = z.union([z.string().transform(s => new Date(s).getTime()), z.number()]);
 
 const trackIdRegex = /^(?<sensorIdStr>\S+)_(?<timeString>\d{8}_\d{6}\.\d+)_\S+_track_(?<trackNum>\d+)$/;
 const trackIdTimestampFormat = "yyyyMMdd_HHmmss.SSSSSS";

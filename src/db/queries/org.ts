@@ -10,7 +10,7 @@ import { userOrgRoles } from "../schemas/userOrgRoles";
 import { arrayRemoveNulls } from "../utils";
 
 // Gets a list of all sub-orgs of a given org, by searching through the org tree entries
-// Uses a 5min  TTL for cache lookups
+// Uses a 5min TTL for cache lookups
 export async function getSubOrgs(orgId: ModelId, includeDisabled = true) {
   const cacheKey = `${DEFAULT_CACHE_PREFIX}:sub-orgs:${orgId}:${includeDisabled ? "all" : "enabled"}`;
   const conditions: SQL[] = [];

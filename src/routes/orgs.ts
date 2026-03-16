@@ -114,7 +114,7 @@ orgsRouter.get(
       .from(orgs)
       .where(conditions.length > 0 ? and(...conditions) : undefined);
 
-    // Since we don't store root org id as a part of the tree, UI still requires to show full path based on the orgLevel.
+    // Since we don't store root org id as a part of the tree, UI still requires showing the full path based on the orgLevel.
     // We are adding the root prefix to orgTree for root org request:
     if (isRootOrg) {
       organisations = organisations.map(org => ({ ...org, orgTree: [ROOT_ORG_ID, ...org.orgTree] }));

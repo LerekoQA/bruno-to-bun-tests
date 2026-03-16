@@ -1,0 +1,15 @@
+meta {
+  name: error - alert not found
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{BASE_URL}}/vms/alerts/nonexistent_alert_id_999
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 404
+}

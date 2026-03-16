@@ -1,0 +1,26 @@
+meta {
+  name: list sensors single site
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{BASE_URL}}/vms/sensors?siteIds=150
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body.sensors: isArray
+}
+
+tests {
+  test("all sensors should belong to requested site", function() {
+    const sensors = res.getBody().sensors;
+    sensors.forEach(s => {
+      expect(s.siteId).to.equal(150);
+    });
+  });
+}

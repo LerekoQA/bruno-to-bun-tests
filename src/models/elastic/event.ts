@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { zStringDate } from "../../util/zodHelpers";
+
+import { zEpochDate } from "../../util/zodHelpers";
 import { ModelIdSchema } from "../common/modelId";
 import { AlertListItemSchema } from "./alert";
 
@@ -18,7 +19,7 @@ export const DeepAlertEventSchema = z.object({
   trackId: z.string(), // Track ID is the unique identifier that we can use to group events, inferences and alerts
   alert: z.boolean().default(false),
   alerts: z.array(AlertListItemSchema).optional(),
-  created: zStringDate,
+  created: zEpochDate,
   nativeDepth: z.number().int(),
   nativeHeight: z.number().int(),
   nativeWidth: z.number().int(),
@@ -27,7 +28,7 @@ export const DeepAlertEventSchema = z.object({
     .array(z.number().int().nullable())
     .transform(arr => arr.filter((id): id is number => id !== null))
     .default([]),
-  sensorEvent: zStringDate,
+  sensorEvent: zEpochDate,
   sensorHumanName: z.string(),
   sensorId: ModelIdSchema,
   sensorIdStr: z.string(),

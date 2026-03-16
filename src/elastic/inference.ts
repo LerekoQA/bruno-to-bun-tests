@@ -13,7 +13,9 @@ export async function getInferenceById(inferenceId: string) {
   });
 
   const hit = res.hits.hits[0];
-  if (!hit?._id || !hit._source) return null;
+  if (!hit?._id || !hit._source) {
+    return null;
+  }
 
   const source = InferenceLookupSchema.parse(convertCase(hit._source));
   return { index: hit._index, orgId: source.orgId };
