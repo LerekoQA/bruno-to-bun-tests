@@ -41,12 +41,18 @@ wireguardRouter.post(
       return c.json({ errorMessage: "Invalid billing rate data origin" }, 400);
     }
 
+    const wireguardUrl = process.env.DA_WIREGUARD_SERVER_URL;
+    const wireguardToken = process.env.DA_WIREGUARD_SERVER_API_TOKEN;
+    if (!wireguardUrl || !wireguardToken) {
+      return c.json({ errorMessage: "WireGuard server is not configured" }, 501);
+    }
+
     try {
-      const response = await fetch(process.env.DA_WIREGUARD_SERVER_URL!, {
+      const response = await fetch(wireguardUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-api-key": process.env.DA_WIREGUARD_SERVER_API_TOKEN!,
+          "x-api-key": wireguardToken,
         },
         body: JSON.stringify({ site_id: siteId }),
       });
