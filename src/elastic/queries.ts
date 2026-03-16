@@ -20,6 +20,7 @@ export function buildCommonFilters(
   filter: { siteIds?: ModelId[]; sensorIds?: ModelId[]; startTime?: number; endTime?: number },
 ): estypes.QueryDslQueryContainer[] {
   const conditions: estypes.QueryDslQueryContainer[] = [];
+  // No need to filter on org tree if we're searching for events from the root org
   if (orgId && orgId !== ROOT_ORG_ID) {
     conditions.push({ term: { org_tree: orgId } });
   }

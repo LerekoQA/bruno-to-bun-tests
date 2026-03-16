@@ -6,6 +6,7 @@ import { getSchemaKeys } from "../util/zodHelpers";
 import { elasticClient } from "./index";
 import { mapElasticHits } from "./util";
 import { buildCommonFilters } from "./queries";
+import { convertCase } from "../util/cases";
 
 export type EventPaginationCursor = { created: number; trackId: string };
 

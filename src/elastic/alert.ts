@@ -57,6 +57,7 @@ export async function searchAlerts(
   if (orgIds.length) {
     conditions.push({ terms: { org_id: orgIds } });
   }
+
   if (filter.siteIds?.length) {
     conditions.push({ terms: { site_id: filter.siteIds } });
   }

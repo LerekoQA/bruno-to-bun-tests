@@ -11,14 +11,13 @@
     "org": "*",
     "site": "read",
     "sensor": "read",
-    "event": ["read", "update"]
+    "event": "read"
   },
   "site_admin": {
     "user": ["read", "create", "update"],
     "org": "read",
     "site": "*",
-    "sensor": "*",
-    "event": ["read", "update"]
+    "sensor": "*"
   },
   "sys_admin": {
     "user": "*",
