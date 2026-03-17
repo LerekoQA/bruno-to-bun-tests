@@ -7,6 +7,7 @@ import { elasticClient } from "./index";
 import { mapElasticHits } from "./util";
 import { buildCommonFilters } from "./queries";
 import { convertCase } from "../util/cases";
+import type { EventListBaseFilters } from "../util/events";
 
 export type EventPaginationCursor = { created: number; trackId: string };
 
@@ -35,20 +36,10 @@ export async function searchEventsByTrackIds(
 
 export async function searchEvents(
   orgId: ModelId,
-  filter: { siteIds?: ModelId[]; sensorIds?: ModelId[]; alertConfigTypes?: string[]; startTime: number; endTime: number; alert?: boolean },
-  pagination: {
-    cursor?: EventPaginationCursor;
-    limit: number;
-  },
+  filter: EventListBaseFilters,
+  pagination: { cursor?: EventPaginationCursor; limit: number },
 ): Promise<{ events: EventListItem[]; totalEvents: number; timeTakenMs: number; nextCursor: EventPaginationCursor | undefined }> {
   const conditions = buildCommonFilters(orgId, filter);
-
-  if (filter.alertConfigTypes?.length) {
-    conditions.push({ terms: { alert_config_types: filter.alertConfigTypes } });
-  }
-  if (filter.alert !== undefined) {
-    conditions.push({ term: { alert: filter.alert } });
-  }
 
   const res = await elasticClient.search({
     index: process.env.DA_EVENTS_ALIAS,

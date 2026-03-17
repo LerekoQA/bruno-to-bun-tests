@@ -11,6 +11,15 @@ export enum EventType {
   Flagged = "flagged",
   Silenced = "silenced",
   Unsilenced = "unsilenced",
+  Escalated = "escalated",
+}
+
+export enum ReviewStatus {
+  Escalated = "escalated",
+  Unreviewed = "unreviewed",
+  Resolved = "resolved",
+  Done = "done",
+  BulkDone = "bulk_done",
 }
 
 export const EventTypeEnum = z.enum(Object.values(EventType));
@@ -37,8 +46,6 @@ export const DeepAlertEventSchema = z.object({
   // Optional fields
   alertConfigTypesAlerted: z.array(z.string()).optional(),
 });
-
-export type DeepAlertEvent = z.infer<typeof DeepAlertEventSchema>;
 
 export const EventListItemSchema = DeepAlertEventSchema.pick({
   trackId: true,
