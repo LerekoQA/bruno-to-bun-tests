@@ -38,7 +38,7 @@ export async function fetchSilencedOrUnsilencedEvents(
     { cursor: alertCursor, limit: pagination.limit },
   );
 
-  const events = await searchEventsByTrackIds(result.trackIds);
+  const events = await searchEventsByTrackIds(result.trackIds, { startTime: filter.startTime, endTime: filter.endTime });
   return { events, totalEvents: result.totalEvents, nextCursor: result.nextCursor };
 }
 
@@ -61,7 +61,7 @@ async function fetchFlaggedEventsByComposite(
     { cursor: flaggedCursor, limit: pagination.limit },
   );
 
-  const events = await searchEventsByTrackIds(result.trackIds);
+  const events = await searchEventsByTrackIds(result.trackIds, { startTime: filter.startTime, endTime: filter.endTime });
   const nextCursor = result.nextCursor ? { trackId: result.nextCursor.afterKey.track_id } : undefined;
   return { events, totalEvents: result.totalEvents, nextCursor };
 }

@@ -5,19 +5,27 @@ import { DeepAlertEventSchema, type EventListItem, EventListItemSchema } from ".
 import { getSchemaKeys } from "../util/zodHelpers";
 import { elasticClient } from "./index";
 import { mapElasticHits } from "./util";
-import { buildCommonFilters } from "./queries";
+import { buildCommonFilters, buildCreatedRangeFilter } from "./queries";
 import { convertCase } from "../util/cases";
 
 export type EventPaginationCursor = { created: number; trackId: string };
 
-export async function searchEventsByTrackIds(trackIds: string[]): Promise<EventListItem[]> {
+export async function searchEventsByTrackIds(
+  trackIds: string[],
+  filter?: { startTime?: number; endTime?: number },
+): Promise<EventListItem[]> {
   if (!trackIds.length) {
     return [];
   }
 
+  const createdRangeFilter = filter ? buildCreatedRangeFilter(filter) : undefined;
+  const query = createdRangeFilter
+    ? { bool: { must: [{ terms: { track_id: trackIds } }, createdRangeFilter] } }
+    : { terms: { track_id: trackIds } };
+
   const res = await elasticClient.search({
     index: process.env.DA_EVENTS_ALIAS,
-    query: { terms: { track_id: trackIds } },
+    query,
     sort: [{ created: "desc" }, { track_id: "asc" }],
     size: trackIds.length,
     _source: getSchemaKeys(EventListItemSchema, true),
