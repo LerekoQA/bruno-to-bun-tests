@@ -7,6 +7,7 @@ import { logger } from "../util/logger";
 import { getSchemaKeys } from "../util/zodHelpers";
 import { elasticClient } from "./index";
 import { mapElasticHits } from "./util";
+import type { EventListBaseFilters } from "../util/events";
 
 export type OffsetCursor = { offset: number };
 export type FlaggedCursor = { afterKey: Record<string, estypes.FieldValue> };
@@ -15,10 +16,7 @@ export type FlaggedCursor = { afterKey: Record<string, estypes.FieldValue> };
  * Builds the common Elasticsearch filter conditions shared across events, alerts, and inferences:
  * org tree, site, sensor, and created date range.
  */
-export function buildCommonFilters(
-  orgId: ModelId,
-  filter: { siteIds?: ModelId[]; sensorIds?: ModelId[]; startTime?: number; endTime?: number },
-): estypes.QueryDslQueryContainer[] {
+export function buildCommonFilters(orgId: ModelId, filter: EventListBaseFilters): estypes.QueryDslQueryContainer[] {
   const conditions: estypes.QueryDslQueryContainer[] = [];
   // No need to filter on org tree if we're searching for events from the root org
   if (orgId && orgId !== ROOT_ORG_ID) {
@@ -32,6 +30,15 @@ export function buildCommonFilters(
   }
   if (filter.endTime || filter.startTime) {
     conditions.push({ range: { created: { gte: filter.startTime, lte: filter.endTime } } });
+  }
+  if (filter.reviewStatus) {
+    conditions.push({ term: { review_status: filter.reviewStatus } });
+  }
+  if (filter.alertConfigTypes?.length) {
+    conditions.push({ terms: { alert_config_types: filter.alertConfigTypes } });
+  }
+  if (filter.alert !== undefined) {
+    conditions.push({ term: { alert: filter.alert } });
   }
   return conditions;
 }

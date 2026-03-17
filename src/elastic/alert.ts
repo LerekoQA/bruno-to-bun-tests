@@ -121,10 +121,6 @@ export async function searchAlertsByStatus(
   const must = buildCommonFilters(orgId, filter);
   const mustNot: estypes.QueryDslQueryContainer[] = [];
 
-  if (filter.alertConfigTypes?.length) {
-    must.push({ terms: { alert_config_type: filter.alertConfigTypes } });
-  }
-
   // silenced = `suppress_flag` is `true`, unsilenced = suppress_flag is false or missing
   if (filter.suppressFlag) {
     must.push({ term: { suppress_flag: true } });

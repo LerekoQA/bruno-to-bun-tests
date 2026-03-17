@@ -1,5 +1,5 @@
 import type { ModelId } from "../models/common/modelId";
-import { type EventListItem, EventType } from "../models/elastic/event";
+import { type EventListItem, EventType, ReviewStatus } from "../models/elastic/event";
 
 import { searchAlertsByStatus } from "../elastic/alert";
 import { searchEvents, searchEventsByTrackIds } from "../elastic/event";
@@ -11,6 +11,8 @@ export type EventListBaseFilters = {
   alertConfigTypes?: string[];
   startTime: number;
   endTime: number;
+  alert?: boolean;
+  reviewStatus?: ReviewStatus;
 };
 
 export type EventListCursor = {
@@ -144,7 +146,7 @@ export async function fetchFlaggedEvents(
 
 export async function fetchEventsDirect(
   orgId: ModelId,
-  eventType: Exclude<EventType, EventType.Silenced | EventType.Unsilenced | EventType.Flagged>,
+  eventType: Exclude<EventType, EventType.Silenced | EventType.Unsilenced | EventType.Flagged | EventType.Escalated>,
   filter: EventListBaseFilters,
   pagination: { cursor?: EventListCursor; limit: number },
 ): EventsFetchResult {
@@ -174,7 +176,11 @@ export async function fetchEvents(
   }
 
   if (eventType === EventType.Flagged) {
-    return fetchFlaggedEvents(orgId, filters, pagination);
+    return fetchFlaggedEvents(orgId, { ...filters, reviewStatus: ReviewStatus.Escalated }, pagination);
+  }
+
+  if (eventType === EventType.Escalated) {
+    return fetchEventsDirect(orgId, EventType.All, filters, pagination);
   }
 
   return fetchEventsDirect(orgId, eventType ?? EventType.All, filters, pagination);
