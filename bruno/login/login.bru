@@ -32,12 +32,5 @@ script:post-response {
     throw new Error("Login did not return access_token");
   }
 
-  if (body?.refresh_token) {
-    bru.setVar("USER_JWT", loginAccessToken);
-    bru.setEnvVar("USER_JWT", loginAccessToken);
-    return;
-  }
-
-  bru.setVar("LOGIN_ACCESS_TOKEN", loginAccessToken);
-  bru.setNextRequest("org login");
+  bru.setVar("USER_JWT", loginAccessToken);
 }
