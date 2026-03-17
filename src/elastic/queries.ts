@@ -11,20 +11,6 @@ import { mapElasticHits } from "./util";
 export type OffsetCursor = { offset: number };
 export type FlaggedCursor = { afterKey: Record<string, estypes.FieldValue> };
 
-export function buildCreatedRangeFilter(filter: { startTime?: number; endTime?: number }): estypes.QueryDslQueryContainer | undefined {
-  const range: { gte?: number; lte?: number } = {};
-  if (filter.startTime !== undefined) {
-    range.gte = filter.startTime;
-  }
-  if (filter.endTime !== undefined) {
-    range.lte = filter.endTime;
-  }
-  if (range.gte !== undefined || range.lte !== undefined) {
-    return { range: { created: range } };
-  }
-  return undefined;
-}
-
 /**
  * Builds the common Elasticsearch filter conditions shared across events, alerts, and inferences:
  * org tree, site, sensor, and created date range.
@@ -44,9 +30,8 @@ export function buildCommonFilters(
   if (filter.sensorIds?.length) {
     conditions.push({ terms: { sensor_id: filter.sensorIds } });
   }
-  const createdRangeFilter = buildCreatedRangeFilter(filter);
-  if (createdRangeFilter) {
-    conditions.push(createdRangeFilter);
+  if (filter.endTime || filter.startTime) {
+    conditions.push({ range: { created: { gte: filter.startTime, lte: filter.endTime } } });
   }
   return conditions;
 }

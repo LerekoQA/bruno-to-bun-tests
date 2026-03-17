@@ -5,22 +5,21 @@ import { DeepAlertEventSchema, type EventListItem, EventListItemSchema } from ".
 import { getSchemaKeys } from "../util/zodHelpers";
 import { elasticClient } from "./index";
 import { mapElasticHits } from "./util";
-import { buildCommonFilters, buildCreatedRangeFilter } from "./queries";
+import { buildCommonFilters } from "./queries";
 import { convertCase } from "../util/cases";
 
 export type EventPaginationCursor = { created: number; trackId: string };
 
 export async function searchEventsByTrackIds(
   trackIds: string[],
-  filter?: { startTime?: number; endTime?: number },
+  filter?: { startTime: number; endTime: number },
 ): Promise<EventListItem[]> {
   if (!trackIds.length) {
     return [];
   }
 
-  const createdRangeFilter = filter ? buildCreatedRangeFilter(filter) : undefined;
-  const query = createdRangeFilter
-    ? { bool: { must: [{ terms: { track_id: trackIds } }, createdRangeFilter] } }
+  const query = filter
+    ? { bool: { must: [{ terms: { track_id: trackIds } }, { range: { created: { gte: filter.startTime, lte: filter.endTime } } }] } }
     : { terms: { track_id: trackIds } };
 
   const res = await elasticClient.search({
