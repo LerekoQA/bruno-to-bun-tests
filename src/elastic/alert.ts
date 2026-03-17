@@ -1,12 +1,13 @@
+import type { ModelId } from "../models/common/modelId";
 import type { estypes } from "@elastic/elasticsearch";
 import { z } from "zod";
-import type { ModelId } from "../models/common/modelId";
 import { type Alert, AlertSchema, VmsAlertListItemSchema } from "../models/elastic/alert";
 import { convertCase } from "../util/cases";
 import { logger as baseLogger } from "../util/logger";
 import { getSchemaKeys } from "../util/zodHelpers";
 import { elasticClient } from "./index";
 import { mapElasticHits } from "./util";
+import { buildCommonFilters, type OffsetCursor, searchCollapsedByTrackId } from "./queries";
 
 const logger = baseLogger.child({ label: "ELASTIC-ALERT" });
 
@@ -103,6 +104,35 @@ export async function searchAlerts(
   }
 
   return { alerts, totalAlerts, nextCursor, timeTakenMs: res.took };
+}
+
+export async function searchAlertsByStatus(
+  orgId: ModelId,
+  filter: {
+    siteIds?: ModelId[];
+    sensorIds?: ModelId[];
+    alertConfigTypes?: string[];
+    startTime: number;
+    endTime: number;
+    suppressFlag: boolean;
+  },
+  pagination: { cursor?: OffsetCursor; limit: number },
+): Promise<{ trackIds: string[]; totalEvents: number; nextCursor: OffsetCursor | undefined; timeTakenMs: number }> {
+  const must = buildCommonFilters(orgId, filter);
+  const mustNot: estypes.QueryDslQueryContainer[] = [];
+
+  if (filter.alertConfigTypes?.length) {
+    must.push({ terms: { alert_config_type: filter.alertConfigTypes } });
+  }
+
+  // silenced = `suppress_flag` is `true`, unsilenced = suppress_flag is false or missing
+  if (filter.suppressFlag) {
+    must.push({ term: { suppress_flag: true } });
+  } else {
+    mustNot.push({ term: { suppress_flag: true } });
+  }
+
+  return searchCollapsedByTrackId(process.env.DA_ALERTS_ALIAS, { bool: { must, must_not: mustNot } }, pagination);
 }
 
 export async function getAlertById(id: string) {

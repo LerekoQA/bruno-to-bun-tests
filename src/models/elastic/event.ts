@@ -4,6 +4,17 @@ import { zEpochDate } from "../../util/zodHelpers";
 import { ModelIdSchema } from "../common/modelId";
 import { AlertListItemSchema } from "./alert";
 
+export enum EventType {
+  All = "all",
+  Filtered = "filtered",
+  Alerted = "alerted",
+  Flagged = "flagged",
+  Silenced = "silenced",
+  Unsilenced = "unsilenced",
+}
+
+export const EventTypeEnum = z.enum(Object.values(EventType));
+
 export const DeepAlertEventSchema = z.object({
   trackId: z.string(), // Track ID is the unique identifier that we can use to group events, inferences and alerts
   alert: z.boolean().default(false),
@@ -13,6 +24,10 @@ export const DeepAlertEventSchema = z.object({
   nativeHeight: z.number().int(),
   nativeWidth: z.number().int(),
   orgId: ModelIdSchema,
+  orgTree: z
+    .array(z.number().int().nullable())
+    .transform(arr => arr.filter((id): id is number => id !== null))
+    .default([]),
   sensorEvent: zEpochDate,
   sensorHumanName: z.string(),
   sensorId: ModelIdSchema,
@@ -40,3 +55,9 @@ export const EventListItemSchema = DeepAlertEventSchema.pick({
 });
 
 export type EventListItem = z.infer<typeof EventListItemSchema>;
+
+export const EventCursorSchema = z.object({
+  created: z.number().optional(), // events (all/filtered/alerted): search_after timestamp
+  trackId: z.string().optional(), // events: search_after track id  |  flagged: composite after_key
+  offset: z.number().optional(), // silenced/unsilenced: offset into collapsed results
+});

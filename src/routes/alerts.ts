@@ -27,7 +27,7 @@ alertsRouter.patch(
   async c => {
     const { alertId } = c.req.valid("param");
     const body = c.req.valid("json");
-    const { userId, firstName, lastName } = c.var.user;
+    const { userId, username } = c.var.user;
 
     const alert = await getAlertById(alertId);
     if (!alert) {
@@ -41,7 +41,7 @@ alertsRouter.patch(
 
     try {
       const comment = body.flagged ? body.comment : undefined;
-      await updateAlertImproveAccuracyFlag(alertId, alert.index, body.flagged, userId, `${firstName} ${lastName}`, comment);
+      await updateAlertImproveAccuracyFlag(alertId, alert.index, body.flagged, userId, username, comment);
       return c.json({}, { status: 200 });
     } catch (err) {
       logger.error(err);
@@ -59,7 +59,7 @@ alertsRouter.patch(
   async c => {
     const { alertId } = c.req.valid("param");
     const { silenced, comment } = c.req.valid("json");
-    const { userId, firstName, lastName } = c.var.user;
+    const { userId, username } = c.var.user;
 
     const alert = await getAlertById(alertId);
     if (!alert) {
@@ -72,7 +72,7 @@ alertsRouter.patch(
     }
 
     try {
-      await updateAlertSuppressFlag(alertId, alert.index, silenced, userId, `${firstName} ${lastName}`, comment);
+      await updateAlertSuppressFlag(alertId, alert.index, silenced, userId, username, comment);
       return c.json({}, { status: 200 });
     } catch (err) {
       logger.error(err);

@@ -1,0 +1,36 @@
+meta {
+  name: login
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{BASE_URL_V1}}/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+      "password": "{{PASSWORD}}",
+      "username": "{{USERNAME}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body.success: eq true
+  res.body.access_token: isString
+}
+
+script:post-response {
+  const body = res.getBody();
+  const loginAccessToken = body?.access_token;
+
+  if (!loginAccessToken) {
+    throw new Error("Login did not return access_token");
+  }
+
+  bru.setVar("USER_JWT", loginAccessToken);
+}

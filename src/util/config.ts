@@ -13,5 +13,17 @@ export function checkConfig() {
   if (!process.env.DA_USER_ACTIVITY_ALIAS) {
     throw new Error("User activity alias is not set");
   }
+  if (!process.env.DA_EVENTS_ALIAS) {
+    throw new Error("User events alias is not set");
+  }
+  if (!process.env.DA_ALERTS_ALIAS) {
+    throw new Error("User alerts alias is not set");
+  }
+  if (!process.env.DA_INFERENCES_ALIAS) {
+    throw new Error("User inferences alias is not set");
+  }
+  if (!process.env.DA_USER_ACTIVITY_ALIAS) {
+    throw new Error("User activity alias is not set");
+  }
   return true;
 }
