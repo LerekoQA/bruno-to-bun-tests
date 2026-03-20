@@ -3,6 +3,29 @@ import { z } from "zod";
 import { zEpochDate } from "../../util/zodHelpers";
 import { ModelIdSchema } from "../common/modelId";
 
+export enum AlertType {
+  HubReconnect = "hub_reconnect",
+  SensorReconnect = "sensor_reconnect",
+  Motion = "motion",
+  HubDisconnect = "hub_disconnect",
+  HubDisconnectReminder = "hub_disconnect_reminder",
+  SensorAnalyticsDisconnect = "sensor_analytics_disconnect",
+  SensorAnalyticsDisconnectReminder = "sensor_analytics_disconnect_reminder",
+  SensorAnalyticsReconnect = "sensor_analytics_reconnect",
+  SensorDisconnect = "sensor_disconnect",
+  SensorDisconnectReminder = "sensor_disconnect_reminder",
+  Snapshot = "snapshot",
+  Object = "object",
+  Analytics = "analytics",
+  Detector = "detector",
+  FlaggedImage = "flagged_image",
+  SilencedImage = "silenced_image",
+  UnsilencedImage = "unsilenced_image",
+  Scheduled = "scheduled",
+}
+
+export const AlertTypeEnum = z.enum(Object.values(AlertType));
+
 const ReviewLogEntrySchema = z.object({
   entryType: z.string(),
   content: z.string().optional(),

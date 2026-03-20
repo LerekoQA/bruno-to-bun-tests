@@ -1,13 +1,14 @@
 import type { ModelId } from "../models/common/modelId";
 import type { estypes } from "@elastic/elasticsearch";
 import { z } from "zod";
-import { type Alert, AlertSchema, VmsAlertListItemSchema } from "../models/elastic/alert";
+import { type AlertType, type Alert, AlertSchema, VmsAlertListItemSchema } from "../models/elastic/alert";
 import { convertCase } from "../util/cases";
 import { logger as baseLogger } from "../util/logger";
 import { getSchemaKeys } from "../util/zodHelpers";
 import { elasticClient } from "./index";
 import { mapElasticHits } from "./util";
 import { buildCommonFilters, type OffsetCursor, searchCollapsedByTrackId } from "./queries";
+import type { EventListBaseFilters } from "../util/events";
 
 const logger = baseLogger.child({ label: "ELASTIC-ALERT" });
 
@@ -25,14 +26,6 @@ function parseAlertHits(hits: Record<string, unknown>[]): z.infer<typeof VmsAler
 }
 
 export type AlertPaginationCursor = { created: number; trackId: string };
-
-export interface AlertSearchFilter {
-  siteIds?: ModelId[];
-  sensorIds?: ModelId[];
-  statuses?: string[];
-  startTime?: number;
-  endTime?: number;
-}
 
 export interface AlertSearchFilter {
   siteIds?: ModelId[];
@@ -106,26 +99,23 @@ export async function searchAlerts(
   return { alerts, totalAlerts, nextCursor, timeTakenMs: res.took };
 }
 
-export async function searchAlertsByStatus(
+export async function searchAlertTrackIds(
   orgId: ModelId,
-  filter: {
-    siteIds?: ModelId[];
-    sensorIds?: ModelId[];
-    alertConfigTypes?: string[];
-    startTime: number;
-    endTime: number;
-    suppressFlag: boolean;
-  },
+  filter: EventListBaseFilters & { suppressFlag?: boolean; alertType?: AlertType },
   pagination: { cursor?: OffsetCursor; limit: number },
 ): Promise<{ trackIds: string[]; totalEvents: number; nextCursor: OffsetCursor | undefined; timeTakenMs: number }> {
   const must = buildCommonFilters(orgId, filter);
   const mustNot: estypes.QueryDslQueryContainer[] = [];
 
   // silenced = `suppress_flag` is `true`, unsilenced = suppress_flag is false or missing
-  if (filter.suppressFlag) {
+  if (filter.suppressFlag === true) {
     must.push({ term: { suppress_flag: true } });
-  } else {
+  } else if (filter.suppressFlag === false) {
     mustNot.push({ term: { suppress_flag: true } });
+  }
+
+  if (filter.alertType) {
+    must.push({ term: { alert_type: filter.alertType } });
   }
 
   return searchCollapsedByTrackId(process.env.DA_ALERTS_ALIAS, { bool: { must, must_not: mustNot } }, pagination);

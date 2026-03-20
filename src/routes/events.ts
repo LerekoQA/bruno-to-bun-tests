@@ -7,7 +7,7 @@ import { crossMatchDocuments } from "../elastic/queries";
 import { canAccessOrg } from "../guards/orgAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
-import { AlertListItemSchema, AlertSchema } from "../models/elastic/alert";
+import { AlertTypeEnum, AlertListItemSchema, AlertSchema } from "../models/elastic/alert";
 import { InferenceItemSchema } from "../models/elastic/inference";
 import { EventCursorSchema, EventTypeEnum } from "../models/elastic/event";
 import { Permissions, Resource } from "../models/user/permissions";
@@ -29,6 +29,7 @@ eventRouter.get(
       siteIds: zQueryArray(zQueryId).optional(),
       sensorIds: zQueryArray(zQueryId).optional(),
       alertConfigTypes: zQueryArray(z.string()).optional(),
+      alertType: AlertTypeEnum.optional(),
       eventType: EventTypeEnum.optional(),
       startTime: zQueryNumber.default(() => Date.now() - ONE_HOUR_MS),
       endTime: zQueryNumber.default(() => Date.now()),
@@ -38,7 +39,7 @@ eventRouter.get(
   ),
   checkPermissions([Resource.Event, Permissions.Read]),
   async c => {
-    const { orgId, limit, cursor, eventType, ...filters } = c.req.valid("query");
+    const { orgId, limit, cursor, eventType, alertType, ...filters } = c.req.valid("query");
 
     const orgAccess = await canAccessOrg(orgId, c);
 
@@ -49,6 +50,7 @@ eventRouter.get(
     const fetchStart = performance.now();
     const { events, totalEvents, nextCursor } = await fetchEvents(orgId, {
       eventType,
+      alertType,
       filters,
       pagination: { cursor, limit },
     });

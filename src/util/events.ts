@@ -1,7 +1,8 @@
 import type { ModelId } from "../models/common/modelId";
 import { type EventListItem, EventType, ReviewStatus } from "../models/elastic/event";
+import type { AlertType } from "../models/elastic/alert";
 
-import { searchAlertsByStatus } from "../elastic/alert";
+import { searchAlertTrackIds } from "../elastic/alert";
 import { searchEvents, searchEventsByTrackIds } from "../elastic/event";
 import { buildCommonFilters, getFlaggedTrackIds, searchFlaggedByTrackId } from "../elastic/queries";
 
@@ -27,19 +28,13 @@ export type EventsFetchResult = Promise<{
   nextCursor: Record<string, unknown> | undefined;
 }>;
 
-export async function fetchSilencedOrUnsilencedEvents(
+async function fetchEventsThroughAlerts(
   orgId: ModelId,
-  eventType: EventType.Silenced | EventType.Unsilenced,
-  filter: EventListBaseFilters,
+  filter: EventListBaseFilters & { suppressFlag?: boolean; alertType?: AlertType },
   pagination: { cursor?: EventListCursor; limit: number },
 ): EventsFetchResult {
-  const alertCursor = pagination.cursor?.offset ? { offset: pagination.cursor.offset } : undefined;
-  const result = await searchAlertsByStatus(
-    orgId,
-    { ...filter, suppressFlag: eventType === EventType.Silenced },
-    { cursor: alertCursor, limit: pagination.limit },
-  );
-
+  const alertCursor = pagination.cursor?.offset !== undefined ? { offset: pagination.cursor.offset } : undefined;
+  const result = await searchAlertTrackIds(orgId, filter, { cursor: alertCursor, limit: pagination.limit });
   const events = await searchEventsByTrackIds(result.trackIds, { startTime: filter.startTime, endTime: filter.endTime });
   return { events, totalEvents: result.totalEvents, nextCursor: result.nextCursor };
 }
@@ -167,20 +162,25 @@ export async function fetchEvents(
     eventType?: EventType;
     filters: EventListBaseFilters;
     pagination: { cursor?: EventListCursor; limit: number };
+    alertType?: AlertType;
   },
 ): EventsFetchResult {
-  const { eventType, filters, pagination } = params;
+  const { eventType, filters, pagination, alertType } = params;
+
+  if (alertType) {
+    return fetchEventsThroughAlerts(orgId, { ...filters, alertType }, pagination);
+  }
 
   if (eventType === EventType.Silenced || eventType === EventType.Unsilenced) {
-    return fetchSilencedOrUnsilencedEvents(orgId, eventType, filters, pagination);
+    return fetchEventsThroughAlerts(orgId, { ...filters, suppressFlag: eventType === EventType.Silenced }, pagination);
   }
 
   if (eventType === EventType.Flagged) {
-    return fetchFlaggedEvents(orgId, { ...filters, reviewStatus: ReviewStatus.Escalated }, pagination);
+    return fetchFlaggedEvents(orgId, filters, pagination);
   }
 
   if (eventType === EventType.Escalated) {
-    return fetchEventsDirect(orgId, EventType.All, filters, pagination);
+    return fetchEventsDirect(orgId, EventType.All, { ...filters, reviewStatus: ReviewStatus.Escalated }, pagination);
   }
 
   return fetchEventsDirect(orgId, eventType ?? EventType.All, filters, pagination);
