@@ -15,7 +15,7 @@ body:json {
     "name": "TestOrganisation22",
     "typeStr": "department",
     "tag": "test-org-{{$timestamp}}",
-    "parentOrgId": 3,
+    "parentOrgId": 1663,
     "meta": {
       "description": "Test organisation created via Bruno"
     }
@@ -30,4 +30,8 @@ assert {
   res.body.orgLevel: isNumber
   res.body.orgTree: isArray
   res.body.id: isNumber
+}
+
+script:post-response {
+  bru.setVar("createdOrgId", res.getBody().id);
 }

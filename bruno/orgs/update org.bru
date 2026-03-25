@@ -11,12 +11,12 @@ patch {
 }
 
 params:path {
-  orgId: 3
+  orgId: 1892
 }
 
 body:json {
   {
-    "name": "Updated Organisation Name",
+    "name": "Automation Bruno disabled org",
     "meta": {
       "description": "Updated via Bruno test",
       "lastModified": "{{$timestamp}}"
@@ -27,6 +27,6 @@ body:json {
 assert {
   res.status: eq 200
   res.headers["content-type"]: eq application/json
-  res.body.name: eq Updated Organisation Name
-  res.body.id: eq 3
+  res.body.name: eq Automation Bruno disabled org
+  res.body.id: eq 1892
 }

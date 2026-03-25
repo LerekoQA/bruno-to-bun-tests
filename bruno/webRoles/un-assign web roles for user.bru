@@ -1,0 +1,29 @@
+meta {
+  name: un-assign web roles for user
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{BASE_URL}}/webRoles/:userId
+  body: json
+  auth: inherit
+}
+
+params:path {
+  userId: {{AUTOMATION_MULTI_ORG_USER_ID}}
+}
+
+body:json {
+  ["web_alerts", "web_mute_controls", "web_alert_history", "web_alert_escalations"]
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq application/json
+  res.body.rolesChanged: eq 1
+}
+
+settings {
+  encodeUrl: true
+}

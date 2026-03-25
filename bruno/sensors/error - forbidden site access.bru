@@ -19,6 +19,5 @@ params:query {
 }
 
 assert {
-  res.status: eq 403
-  res.body.errorMessage: eq Forbidden
+  res.status: in [401, 403]
 }

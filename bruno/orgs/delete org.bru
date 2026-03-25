@@ -1,0 +1,23 @@
+// Cleanup: removes the org created in "create org" (seq 5) to keep the environment clean
+
+meta {
+  name: delete org
+  type: http
+  seq: 9
+}
+
+delete {
+  url: {{BASE_URL_V1}}/manage_org
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "org_id": {{createdOrgId}}
+  }
+}
+
+assert {
+  res.status: eq 201
+}

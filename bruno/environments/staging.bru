@@ -1,11 +1,16 @@
 vars {
   BASE_URL: https://manage-rest.staging.deepalert.ai/api/v2.0
-  BASE_URL_V1: https://manage.staging.deepalert.ai/api/v1.3/
-  ORG_ID: 3,
+  BASE_URL_V1: https://manage.staging.deepalert.ai/api/v1.3
+  ORG_ID: 3
+  AUTOMATION_ORG_ID: 1663
+  AUTOMATION_USER_ID: 2059
+  AUTOMATION_MULTI_ORG_USER_ID: 2057
+  USERNAME: automation@deepalert.ai
   VMS_USERNAME: automation+vms@deepalert.ai
 }
 vars:secret [
   USER_JWT,
-  VMS_PASSWORD,
-  PASSWORD
+  LIMITED_USER_JWT,
+  PASSWORD,
+  VMS_PASSWORD
 ]

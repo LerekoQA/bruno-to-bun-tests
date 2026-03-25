@@ -4,6 +4,10 @@ meta {
   seq: 4
 }
 
+vars {
+   orgId: {{AUTOMATION_ORG_ID}}
+}
+
 get {
   url: {{BASE_URL}}/orgs/:orgId
   body: none
@@ -11,13 +15,13 @@ get {
 }
 
 params:path {
-  orgId: 3
+  orgId: {{orgId}}
 }
 
 assert {
   res.status: eq 200
   res.headers["content-type"]: eq application/json
-  res.body.id: eq 3
+  res.body.id: eq {{orgId}}
   res.body.name: isString
   res.body.orgLevel: isNumber
   res.body.orgTree: isArray

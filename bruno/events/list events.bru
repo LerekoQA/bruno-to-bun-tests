@@ -5,15 +5,14 @@ meta {
 }
 
 get {
-  url: {{BASE_URL}}/events?orgId=986&limit=10&sensorIds=4658,427
+  url: {{BASE_URL}}/events?orgId={{AUTOMATION_ORG_ID}}&limit=10
   body: none
   auth: inherit
 }
 
 params:query {
-  orgId: 986
+  orgId: {{AUTOMATION_ORG_ID}}
   limit: 10
-  sensorIds: 4658,427
 }
 
 assert {

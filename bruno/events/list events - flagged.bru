@@ -1,0 +1,28 @@
+meta {
+  name: list events - flagged
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{BASE_URL}}/events?orgId={{AUTOMATION_ORG_ID}}&eventType=flagged&limit=10
+  body: none
+  auth: inherit
+}
+
+params:query {
+  orgId: {{AUTOMATION_ORG_ID}}
+  eventType: flagged
+  limit: 10
+}
+
+assert {
+  res.status: eq 200
+  res.body.totalEvents: isNumber
+  res.body.events: isArray
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

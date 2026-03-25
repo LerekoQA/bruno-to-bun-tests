@@ -1,0 +1,36 @@
+meta {
+  name: list events - alerted
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{BASE_URL}}/events?orgId={{AUTOMATION_ORG_ID}}&eventType=alerted&limit=10
+  body: none
+  auth: inherit
+}
+
+params:query {
+  orgId: {{AUTOMATION_ORG_ID}}
+  eventType: alerted
+  limit: 10
+}
+
+assert {
+  res.status: eq 200
+  res.body.totalEvents: isNumber
+  res.body.events: isArray
+}
+
+tests {
+  test("all events should have alert flag set to true", function() {
+    res.getBody().events.forEach(e => {
+      expect(e.alert).to.equal(true);
+    });
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

@@ -1,0 +1,28 @@
+meta {
+  name: list events - escalated
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{BASE_URL}}/events?orgId={{AUTOMATION_ORG_ID}}&eventType=escalated&limit=10
+  body: none
+  auth: inherit
+}
+
+params:query {
+  orgId: {{AUTOMATION_ORG_ID}}
+  eventType: escalated
+  limit: 10
+}
+
+assert {
+  res.status: eq 200
+  res.body.totalEvents: isNumber
+  res.body.events: isArray
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

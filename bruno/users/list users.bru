@@ -5,13 +5,13 @@ meta {
 }
 
 get {
-  url: {{BASE_URL}}/users/?orgId=3
+  url: {{BASE_URL}}/users/?orgId={{AUTOMATION_ORG_ID}}
   body: none
   auth: inherit
 }
 
 params:query {
-  orgId: 3
+  orgId: {{AUTOMATION_ORG_ID}}
 }
 
 assert {
