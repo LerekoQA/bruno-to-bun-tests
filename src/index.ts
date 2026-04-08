@@ -18,7 +18,6 @@ import rolesRouter from "./routes/roles";
 import sensorRouter from "./routes/sensors";
 import usersRouter from "./routes/users";
 import vmsRouter from "./routes/vms";
-import mikrotikRouter from "./routes/mikrotik";
 import wireguardRouter from "./routes/wireguard";
 import webRolesRouter from "./routes/webRoles";
 import { alertEventBus } from "./streaming/eventBus";
@@ -66,7 +65,6 @@ app.route("/inferences", inferencesRouter);
 app.route("/analytics", analyticsRouter);
 app.route("/vms", vmsRouter);
 app.route("/wireguard", wireguardRouter);
-app.route("/mikrotik", mikrotikRouter);
 
 // OpenAPI and Swagger UI
 app.doc("/public/doc", {

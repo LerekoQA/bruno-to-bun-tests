@@ -65,6 +65,15 @@ wireguardRouter.get("/virtual-subnet/random", bypassResourceCheck, checkPermissi
 
 const siteIdParamSchema = z.object({ siteId: zQueryId });
 
+const wireguardDeviceSchema = z.object({
+  device_type: z.enum(["mikrotik", "teltonika"]),
+  ip: z.string(),
+  username: z.string(),
+  password: z.string(),
+  port: z.number().optional(),
+  use_https: z.boolean().default(false),
+});
+
 wireguardRouter.get("/:siteId", zValidator("param", siteIdParamSchema), checkPermissions([Resource.Site, Permissions.Read]), async c => {
   const { siteId } = c.req.valid("param");
   const siteAccess = await canAccessSite(siteId, c);
@@ -189,6 +198,70 @@ wireguardRouter.put(
         status: response.status,
         headers: { "Content-Type": response.headers.get("Content-Type") || "application/json" },
       });
+    } catch (err) {
+      logger.error(err);
+      return c.json({ errorMessage: "Internal server error" }, 500);
+    }
+  },
+);
+
+wireguardRouter.get(
+  "/:siteId/device",
+  zValidator("param", siteIdParamSchema),
+  checkPermissions([Resource.Site, Permissions.Read]),
+  async c => {
+    const { siteId } = c.req.valid("param");
+    const siteAccess = await canAccessSite(siteId, c);
+    if (!siteAccess) {
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    const [site] = await db.select({ meta: sites.meta }).from(sites).where(eq(sites.id, siteId));
+
+    if (!site) {
+      return c.json({ errorMessage: "Site not found" }, 404);
+    }
+
+    const wireguardDeviceJson = (site.meta as Record<string, unknown>)?.wireguard_device;
+
+    if (!wireguardDeviceJson) {
+      return c.json({ errorMessage: "Missing wireguard device config" }, 404);
+    }
+
+    const { data, success, error } = wireguardDeviceSchema.safeParse(wireguardDeviceJson);
+    if (!success) {
+      logger.warn(`Error parsing wireguard device config for site ${siteId}: ${error.message}`);
+      return c.json({ errorMessage: "Internal server error" }, 500);
+    }
+    return c.json({ wireguardDevice: data });
+  },
+);
+
+wireguardRouter.put(
+  "/:siteId/device",
+  zValidator("param", siteIdParamSchema),
+  zValidator("json", wireguardDeviceSchema),
+  checkPermissions([Resource.Site, Permissions.Update]),
+  async c => {
+    const { siteId } = c.req.valid("param");
+    const siteAccess = await canAccessSite(siteId, c);
+    if (!siteAccess) {
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    const wireguardDeviceData = c.req.valid("json");
+
+    const [site] = await db.select({ meta: sites.meta }).from(sites).where(eq(sites.id, siteId));
+
+    if (!site) {
+      return c.json({ errorMessage: "Site not found" }, 404);
+    }
+
+    const updatedMeta = { ...(site.meta as Record<string, unknown>), wireguard_device: wireguardDeviceData };
+
+    try {
+      await db.update(sites).set({ meta: updatedMeta }).where(eq(sites.id, siteId));
+      return c.json({ wireguardDevice: wireguardDeviceData });
     } catch (err) {
       logger.error(err);
       return c.json({ errorMessage: "Internal server error" }, 500);
