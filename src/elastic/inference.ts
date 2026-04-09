@@ -1,15 +1,16 @@
-import { InferenceSchema } from "../models/elastic/inference";
+import { InferenceItemSchema } from "../models/elastic/inference";
 import { convertCase } from "../util/cases";
+import { mapElasticHits } from "./util";
+import { getSchemaKeys } from "../util/zodHelpers";
 import { elasticClient } from "./index";
-
-const InferenceLookupSchema = InferenceSchema.pick({ orgId: true });
+import { z } from "zod";
 
 export async function getInferenceById(inferenceId: string) {
   const res = await elasticClient.search({
     index: process.env.DA_INFERENCES_ALIAS,
     query: { ids: { values: [inferenceId] } },
     size: 1,
-    _source: ["org_id"],
+    _source: getSchemaKeys(InferenceItemSchema, true),
   });
 
   const hit = res.hits.hits[0];
@@ -17,8 +18,13 @@ export async function getInferenceById(inferenceId: string) {
     return null;
   }
 
-  const source = InferenceLookupSchema.parse(convertCase(hit._source));
-  return { index: hit._index, orgId: source.orgId };
+  const inferences = z.array(InferenceItemSchema).parse(mapElasticHits(res.hits.hits));
+  const inference = inferences[0];
+  if (!inference) {
+    return null;
+  }
+
+  return { ...inference, index: hit._index };
 }
 
 export async function updateInferenceImproveAccuracyFlag(

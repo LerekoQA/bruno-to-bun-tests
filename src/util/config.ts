@@ -25,5 +25,8 @@ export function checkConfig() {
   if (!process.env.DA_USER_ACTIVITY_ALIAS) {
     throw new Error("User activity alias is not set");
   }
+  if (!process.env.DA_SENDGRID_API_KEY) {
+    throw new Error("SendGrid API key is not set");
+  }
   return true;
 }

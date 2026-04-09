@@ -11,12 +11,17 @@ import { AlertTypeEnum, AlertListItemSchema, AlertSchema } from "../models/elast
 import { InferenceItemSchema } from "../models/elastic/inference";
 import { EventCursorSchema, EventTypeEnum } from "../models/elastic/event";
 import { Permissions, Resource } from "../models/user/permissions";
-import { alertsS3Client } from "../s3";
-import { fetchEvents } from "../util/events";
+import { getAlertImageUrl } from "../s3";
+import { getUserById } from "../db/queries/user";
+import { fetchEvents, resolveEventImageUrl } from "../util/events";
+import { ForbiddenError, NotFoundError } from "../util/errors";
 import { buildInferenceImageUrl } from "../util/inferenceImageToken";
+import { emailAnnotatedEvent } from "../util/email";
+import { buildAnnotatedImage } from "../util/annotateImage";
 import { logger as baseLogger } from "../util/logger";
-import { ONE_HOUR_MS, ONE_WEEK } from "../util/time";
+import { ONE_HOUR_MS } from "../util/time";
 import { buildQueryCursor, zQueryArray, zQueryCursor, zQueryId, zQueryNumber, zQueryValidator, zTrackId } from "../util/zodHelpers";
+import { shareEventDtoSchema } from "../models/events/share";
 
 const logger = baseLogger.child({ label: "EVENT-ROUTER" });
 const eventRouter = new Hono<{ Variables: ValidatedVariables }>();
@@ -98,10 +103,7 @@ eventRouter.get(
 
       const alerts = alertsMap.get(event.trackId)?.map(alert => ({
         ...alert,
-        mediaUrl: alertsS3Client.presign(`${alert.filePath}/${alert.vaFilename}`, {
-          bucket: alert.s3Bucket,
-          expiresIn: ONE_WEEK,
-        }),
+        mediaUrl: getAlertImageUrl(alert.filePath, alert.vaFilename, alert.s3Bucket),
       }));
 
       const inferences = await Promise.all(
@@ -122,6 +124,65 @@ eventRouter.get(
     } catch (err) {
       logger.error(err);
       return c.json({ errorMessage: "Unknown error" }, 500);
+    }
+  },
+);
+
+eventRouter.post(
+  "/:trackId/share",
+  zValidator("param", z.object({ trackId: zTrackId })),
+  zValidator("json", shareEventDtoSchema),
+  checkPermissions([Resource.Event, Permissions.Read]),
+  async c => {
+    const { trackId } = c.req.valid("param");
+    const { annotations, stageWidth, stageHeight, note, recipients, eventLink, ...imageSource } = c.req.valid("json");
+
+    try {
+      const event = await getEventById(trackId.trackIdString);
+
+      if (!event) {
+        return c.json({ errorMessage: "Event not found" }, 404);
+      }
+
+      const orgAccess = await canAccessOrg(event.orgId, c);
+
+      if (!orgAccess) {
+        return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+
+      const imageUrl = await resolveEventImageUrl(event.trackId, imageSource);
+      const annotatedImageBuffer = await buildAnnotatedImage(imageUrl, annotations, stageWidth, stageHeight);
+      const user = await getUserById(c.var.user.userId);
+
+      await emailAnnotatedEvent({
+        imageBuffer: annotatedImageBuffer,
+        note,
+        recipients,
+        eventLink,
+        user: {
+          firstName: c.var.user.firstName,
+          lastName: c.var.user.lastName,
+          email: user?.email,
+        },
+        event: {
+          siteName: event.siteName,
+          sensorHumanName: event.sensorHumanName,
+          sensorIdStr: event.sensorIdStr,
+        },
+      });
+
+      return c.json({ success: true }, 200);
+    } catch (err) {
+      if (err instanceof NotFoundError) {
+        return c.json({ errorMessage: err.message }, 404);
+      }
+
+      if (err instanceof ForbiddenError) {
+        return c.json({ errorMessage: err.message }, 403);
+      }
+
+      logger.error(err);
+      return c.json({ errorMessage: "Failed to share event" }, 500);
     }
   },
 );

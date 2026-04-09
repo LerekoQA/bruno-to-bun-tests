@@ -47,5 +47,7 @@ declare module "bun" {
     DA_MANAGEMENT_SERVER_URL: string;
     DA_INFERENCE_IMAGE_JWT_SECRET: string;
     DA_INFERENCE_IMAGE_CACHE_TTL?: string;
+
+    DA_SENDGRID_API_KEY: string;
   }
 }

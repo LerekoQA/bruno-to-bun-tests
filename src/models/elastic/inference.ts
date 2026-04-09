@@ -47,6 +47,7 @@ export const InferenceItemSchema = InferenceSchema.pick({
   created: true,
   classifier: true,
   recordType: true,
+  orgId: true,
   vfImageWidth: true,
   vfImageHeight: true,
   vfFilename: true,

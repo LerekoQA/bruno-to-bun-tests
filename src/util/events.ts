@@ -2,9 +2,14 @@ import type { ModelId } from "../models/common/modelId";
 import { type EventListItem, EventType, ReviewStatus } from "../models/elastic/event";
 import type { AlertType } from "../models/elastic/alert";
 
-import { searchAlertTrackIds } from "../elastic/alert";
+import { getAlertById, searchAlertTrackIds } from "../elastic/alert";
 import { searchEvents, searchEventsByTrackIds } from "../elastic/event";
 import { buildCommonFilters, getFlaggedTrackIds, searchFlaggedByTrackId } from "../elastic/queries";
+import { getInferenceById } from "../elastic/inference";
+import { getAlertImageUrl } from "../s3";
+import { buildInferenceImageUrl } from "./inferenceImageToken";
+import { ForbiddenError, NotFoundError } from "./errors";
+import { type EventImageSource, EventImageSourceType } from "../models/events/share";
 
 export type EventListBaseFilters = {
   siteIds?: ModelId[];
@@ -184,4 +189,40 @@ export async function fetchEvents(
   }
 
   return fetchEventsDirect(orgId, eventType ?? EventType.All, filters, pagination);
+}
+
+export async function resolveEventImageUrl(eventTrackId: string, imageSource: EventImageSource): Promise<string> {
+  if (imageSource.imageSource === EventImageSourceType.Inference) {
+    const inference = await getInferenceById(imageSource.inferenceId);
+
+    if (!inference) {
+      throw new NotFoundError("Inference not found");
+    }
+
+    if (inference.trackId !== eventTrackId) {
+      throw new ForbiddenError("Inference does not belong to this event");
+    }
+
+    return buildInferenceImageUrl(
+      inference.trackId,
+      inference.vfFilename,
+      inference.startByte,
+      inference.endByte,
+      inference.s3Bucket,
+      inference.s3Url,
+      inference.filePath,
+    );
+  }
+
+  const alert = await getAlertById(imageSource.alertId);
+
+  if (!alert) {
+    throw new NotFoundError("Alert not found");
+  }
+
+  if (alert.trackId !== eventTrackId) {
+    throw new ForbiddenError("Alert does not belong to this event");
+  }
+
+  return getAlertImageUrl(alert.filePath, alert.vaFilename, alert.s3Bucket);
 }

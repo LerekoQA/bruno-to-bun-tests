@@ -1,0 +1,40 @@
+meta {
+  name: share event - alert
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{BASE_URL}}/events/:eventId/share
+  body: json
+  auth: inherit
+}
+
+params:path {
+  eventId: {{eventTrackId}}
+}
+
+body:json {
+  {
+    "annotations": [
+      { "shape": "arrow", "points": [10, 10, 100, 100], "color": "#FF9500", "strokeWidth": 4 }
+    ],
+    "stageWidth": 640,
+    "stageHeight": 480,
+    "note": "Test annotation from Bruno (alert image)",
+    "recipients": ["automation@deepalert.ai"],
+    "eventLink": "{{FRONTEND_URL}}/reviews/event/{{eventTrackId}}",
+    "imageSource": "alert",
+    "alertId": "{{alertId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

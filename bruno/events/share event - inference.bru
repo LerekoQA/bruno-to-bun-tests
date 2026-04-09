@@ -1,0 +1,40 @@
+meta {
+  name: share event - inference
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{BASE_URL}}/events/:eventId/share
+  body: json
+  auth: inherit
+}
+
+params:path {
+  eventId: {{eventTrackId}}
+}
+
+body:json {
+  {
+    "annotations": [
+      { "shape": "rect", "x": 10, "y": 10, "width": 100, "height": 60, "color": "#FF3B30", "strokeWidth": 4 }
+    ],
+    "stageWidth": 640,
+    "stageHeight": 480,
+    "note": "Test annotation from Bruno",
+    "recipients": ["automation@deepalert.ai"],
+    "eventLink": "{{FRONTEND_URL}}/reviews/event/{{eventTrackId}}",
+    "imageSource": "inference",
+    "inferenceId": "{{inferenceId}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
