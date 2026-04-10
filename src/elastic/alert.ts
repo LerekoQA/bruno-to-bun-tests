@@ -48,7 +48,7 @@ export async function searchAlerts(
   const conditions: estypes.QueryDslQueryContainer[] = [];
 
   if (orgIds.length) {
-    conditions.push({ terms: { org_id: orgIds } });
+    conditions.push({ terms: { org_tree: orgIds } });
   }
 
   if (filter.siteIds?.length) {
