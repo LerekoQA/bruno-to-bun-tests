@@ -11,7 +11,8 @@ import { AlertTypeEnum, AlertListItemSchema, AlertSchema } from "../models/elast
 import { InferenceItemSchema } from "../models/elastic/inference";
 import { EventCursorSchema, EventTypeEnum } from "../models/elastic/event";
 import { Permissions, Resource } from "../models/user/permissions";
-import { getAlertImageUrl } from "../s3";
+import { getAlertImageUrl, getAlertVideoUrl } from "../s3";
+import { getVideoByTrackId } from "../elastic/video";
 import { getUserById } from "../db/queries/user";
 import { fetchEvents, resolveEventImageUrl } from "../util/events";
 import { ForbiddenError, NotFoundError } from "../util/errors";
@@ -98,8 +99,11 @@ eventRouter.get(
         return c.json({ errorMessage: "Forbidden" }, 403);
       }
 
-      const alertsMap = await crossMatchDocuments(process.env.DA_ALERTS_ALIAS, AlertSchema, [event]);
-      const inferencesMap = await crossMatchDocuments(process.env.DA_INFERENCES_ALIAS, InferenceItemSchema, [event]);
+      const [alertsMap, inferencesMap, video] = await Promise.all([
+        crossMatchDocuments(process.env.DA_ALERTS_ALIAS, AlertSchema, [event]),
+        crossMatchDocuments(process.env.DA_INFERENCES_ALIAS, InferenceItemSchema, [event]),
+        event.alert ? getVideoByTrackId(event.trackId, { gte: event.created }) : undefined,
+      ]);
 
       const alerts = alertsMap.get(event.trackId)?.map(alert => ({
         ...alert,
@@ -120,7 +124,9 @@ eventRouter.get(
         ),
       );
 
-      return c.json({ ...event, alerts, inferences });
+      const videoClipUrl = video ? getAlertVideoUrl(video.filePath, video.s3Bucket, video.videoFilename) : undefined;
+
+      return c.json({ ...event, alerts, inferences, videoClipUrl });
     } catch (err) {
       logger.error(err);
       return c.json({ errorMessage: "Unknown error" }, 500);
