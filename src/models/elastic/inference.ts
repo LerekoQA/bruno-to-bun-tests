@@ -30,7 +30,7 @@ export const InferenceSchema = z.object({
   startByte: z.number().int(),
   endByte: z.number().int(),
   improveAccuracyFlag: z.boolean().optional(),
-  reasonForFlag: z.string().optional(),
+  reasonForFlag: z.string().nullish(),
   improveAccuracyUsername: z.string().optional(),
   improveAccuracyUserId: ModelIdSchema.optional(),
   improveAccuracyTimestamp: zEpochDate.optional(),

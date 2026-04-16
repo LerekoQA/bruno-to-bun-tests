@@ -66,7 +66,7 @@ export const AlertSchema = z.object({
   priorityLevel: z.int().optional(),
   priorityReason: z.string().optional(),
   probability: z.number().optional(),
-  reasonForFlag: z.string().optional(),
+  reasonForFlag: z.string().nullish(),
   reviewLogs: z.array(ReviewLogEntrySchema).optional(),
   reviewStatus: z.string(),
   reviewUserId: ModelIdSchema.optional(),
