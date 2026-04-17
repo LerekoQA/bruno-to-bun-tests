@@ -47,6 +47,7 @@ export async function searchEvents(
     search_after: pagination.cursor ? [pagination.cursor.created, pagination.cursor.trackId] : undefined,
     sort: [{ created: "desc" }, { track_id: "asc" }],
     size: pagination.limit + 1, // +1 to check if there are more events
+    track_total_hits: true,
     // Only fetch the keys needed, based on the schema
     _source: getSchemaKeys(EventListItemSchema, true),
   });

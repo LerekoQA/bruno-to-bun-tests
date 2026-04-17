@@ -35,7 +35,7 @@ export type EventsFetchResult = Promise<{
 
 async function fetchEventsThroughAlerts(
   orgId: ModelId,
-  filter: EventListBaseFilters & { suppressFlag?: boolean; alertType?: AlertType },
+  filter: EventListBaseFilters & { suppressFlag?: boolean; alertType?: AlertType; improveAccuracyFlag?: boolean },
   pagination: { cursor?: EventListCursor; limit: number },
 ): EventsFetchResult {
   const alertCursor = pagination.cursor?.offset !== undefined ? { offset: pagination.cursor.offset } : undefined;
@@ -172,20 +172,24 @@ export async function fetchEvents(
 ): EventsFetchResult {
   const { eventType, filters, pagination, alertType } = params;
 
+  if (eventType === EventType.Silenced || eventType === EventType.Unsilenced) {
+    return fetchEventsThroughAlerts(orgId, { ...filters, suppressFlag: eventType === EventType.Silenced, alertType }, pagination);
+  }
+
+  if (eventType === EventType.Escalated) {
+    return fetchEventsThroughAlerts(orgId, { ...filters, reviewStatus: ReviewStatus.Escalated, alertType }, pagination);
+  }
+
+  if (eventType === EventType.Flagged && alertType) {
+    return fetchEventsThroughAlerts(orgId, { ...filters, improveAccuracyFlag: true, alertType }, pagination);
+  }
+
   if (alertType) {
     return fetchEventsThroughAlerts(orgId, { ...filters, alertType }, pagination);
   }
 
-  if (eventType === EventType.Silenced || eventType === EventType.Unsilenced) {
-    return fetchEventsThroughAlerts(orgId, { ...filters, suppressFlag: eventType === EventType.Silenced }, pagination);
-  }
-
   if (eventType === EventType.Flagged) {
     return fetchFlaggedEvents(orgId, filters, pagination);
-  }
-
-  if (eventType === EventType.Escalated) {
-    return fetchEventsDirect(orgId, EventType.All, { ...filters, reviewStatus: ReviewStatus.Escalated }, pagination);
   }
 
   return fetchEventsDirect(orgId, eventType ?? EventType.All, filters, pagination);

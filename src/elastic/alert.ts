@@ -101,10 +101,11 @@ export async function searchAlerts(
 
 export async function searchAlertTrackIds(
   orgId: ModelId,
-  filter: EventListBaseFilters & { suppressFlag?: boolean; alertType?: AlertType },
+  filter: EventListBaseFilters & { suppressFlag?: boolean; alertType?: AlertType; improveAccuracyFlag?: boolean },
   pagination: { cursor?: OffsetCursor; limit: number },
 ): Promise<{ trackIds: string[]; totalEvents: number; nextCursor: OffsetCursor | undefined; timeTakenMs: number }> {
-  const must = buildCommonFilters(orgId, filter);
+  const { alertConfigTypes, ...restFilter } = filter;
+  const must = buildCommonFilters(orgId, restFilter);
   const mustNot: estypes.QueryDslQueryContainer[] = [];
 
   // silenced = `suppress_flag` is `true`, unsilenced = suppress_flag is false or missing
@@ -116,6 +117,19 @@ export async function searchAlertTrackIds(
 
   if (filter.alertType) {
     must.push({ term: { alert_type: filter.alertType } });
+  }
+
+  if (filter.improveAccuracyFlag !== undefined) {
+    must.push({ term: { improve_accuracy_flag: filter.improveAccuracyFlag } });
+  }
+
+  if (alertConfigTypes?.length) {
+    must.push({
+      bool: {
+        should: alertConfigTypes.map(type => ({ match: { alert_config_type: type } })),
+        minimum_should_match: 1,
+      },
+    });
   }
 
   return searchCollapsedByTrackId(process.env.DA_ALERTS_ALIAS, { bool: { must, must_not: mustNot } }, pagination);
