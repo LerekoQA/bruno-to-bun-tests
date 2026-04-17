@@ -22,8 +22,7 @@ inferencesRouter.patch(
       z.object({ flagged: z.literal(false) }),
     ]),
   ),
-  // @todo consider adding `Inference` resource?
-  checkPermissions([Resource.Event, Permissions.Update]),
+  checkPermissions([Resource.Event, Permissions.Read]),
   async c => {
     const { inferenceId } = c.req.valid("param");
     const body = c.req.valid("json");

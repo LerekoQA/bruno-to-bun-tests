@@ -22,8 +22,7 @@ alertsRouter.patch(
       z.object({ flagged: z.literal(false) }),
     ]),
   ),
-  // @todo consider adding `Alert` resource?
-  checkPermissions([Resource.Event, Permissions.Update]),
+  checkPermissions([Resource.Event, Permissions.Read]),
   async c => {
     const { alertId } = c.req.valid("param");
     const body = c.req.valid("json");
@@ -54,8 +53,7 @@ alertsRouter.patch(
   "/:alertId/silence",
   zValidator("param", z.object({ alertId: z.string() })),
   zValidator("json", z.object({ silenced: z.boolean(), comment: z.string().optional() })),
-  // @todo consider adding `Alert` resource?
-  checkPermissions([Resource.Event, Permissions.Update]),
+  checkPermissions([Resource.Event, Permissions.Read]),
   async c => {
     const { alertId } = c.req.valid("param");
     const { silenced, comment } = c.req.valid("json");
