@@ -34,6 +34,32 @@ export async function searchEventsByTrackIds(
   return z.array(EventListItemSchema).parse(res.hits.hits.map(hit => convertCase(hit._source)));
 }
 
+/**
+ * trackId → event map for the subset of `trackIds` that match the events-index filter.
+ * Full source in one shot — callers avoid a second events-index round trip.
+ */
+export async function searchMatchingEventsByTrackIds(
+  orgId: ModelId,
+  filter: EventListBaseFilters,
+  trackIds: string[],
+): Promise<Map<string, EventListItem>> {
+  if (!trackIds.length) {
+    return new Map();
+  }
+  const must = buildCommonFilters(orgId, filter);
+  must.push({ terms: { track_id: trackIds } });
+
+  const res = await elasticClient.search({
+    index: process.env.DA_EVENTS_ALIAS,
+    query: { bool: { must } },
+    size: trackIds.length,
+    _source: getSchemaKeys(EventListItemSchema, true),
+  });
+
+  const events = z.array(EventListItemSchema).parse(res.hits.hits.map(hit => convertCase(hit._source)));
+  return new Map(events.map(event => [event.trackId, event]));
+}
+
 export async function searchEvents(
   orgId: ModelId,
   filter: EventListBaseFilters,

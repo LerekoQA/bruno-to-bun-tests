@@ -45,3 +45,5 @@ jobs:
         run: bun install
       - name: Run test
         run: bun test
+        env:
+          DA_ELASTIC_URL: http://localhost:9200

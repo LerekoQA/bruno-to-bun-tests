@@ -63,8 +63,12 @@ export const EventListItemSchema = DeepAlertEventSchema.pick({
 
 export type EventListItem = z.infer<typeof EventListItemSchema>;
 
+const SearchAfterPointSchema = z.object({ created: z.number(), trackId: z.string() });
+
 export const EventCursorSchema = z.object({
   created: z.number().optional(), // events (all/filtered/alerted): search_after timestamp
-  trackId: z.string().optional(), // events: search_after track id  |  flagged: composite after_key
+  trackId: z.string().optional(), // events: search_after track id
   offset: z.number().optional(), // silenced/unsilenced: offset into collapsed results
+  alertsAfter: SearchAfterPointSchema.optional(), // flagged: per-index search_after for alerts
+  inferencesAfter: SearchAfterPointSchema.optional(), // flagged: per-index search_after for inferences
 });

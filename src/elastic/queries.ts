@@ -3,14 +3,43 @@ import z from "zod";
 
 import { ROOT_ORG_ID } from "../guards/shared";
 import type { ModelId } from "../models/common/modelId";
+import type { EventListBaseFilters } from "../util/events";
 import { logger } from "../util/logger";
 import { getSchemaKeys } from "../util/zodHelpers";
 import { elasticClient } from "./index";
 import { mapElasticHits } from "./util";
-import type { EventListBaseFilters } from "../util/events";
 
 export type OffsetCursor = { offset: number };
-export type FlaggedCursor = { afterKey: Record<string, estypes.FieldValue> };
+export type SearchAfterPoint = { created: number; trackId: string };
+export type FlaggedSearchAfterCursor = { alerts?: SearchAfterPoint; inferences?: SearchAfterPoint };
+export type FlaggedItem = SearchAfterPoint & { source: "alerts" | "inferences" };
+
+/**
+ * Per-stream flagged cursor at the end of a walked prefix. For callers that post-filter
+ * and stop partway through a batch — lets them resume from the stop point instead of
+ * the batch end (which would skip unconsumed items). Each stream falls back to `prior`
+ * if the prefix contains no items from it.
+ */
+export function cursorAfterWalking(prior: FlaggedSearchAfterCursor | undefined, walked: FlaggedItem[]): FlaggedSearchAfterCursor {
+  let alerts = prior?.alerts;
+  let inferences = prior?.inferences;
+  for (const item of walked) {
+    const point = { created: item.created, trackId: item.trackId };
+    if (item.source === "alerts") {
+      alerts = point;
+    } else {
+      inferences = point;
+    }
+  }
+  const result: FlaggedSearchAfterCursor = {};
+  if (alerts) {
+    result.alerts = alerts;
+  }
+  if (inferences) {
+    result.inferences = inferences;
+  }
+  return result;
+}
 
 /**
  * Builds the common Elasticsearch filter conditions shared across events, alerts, and inferences:
@@ -90,85 +119,180 @@ export async function searchCollapsedByTrackId(
 }
 
 /**
- * Given a set of track IDs, returns those that have at least one flagged (improve_accuracy_flag=true)
- * alert or inference. Single multi-index query — no document parsing, just track_id strings.
+ * Merge two streams (each already sorted by created desc, trackId asc) into the top-K
+ * unique trackIds, in the same global order. Mutates `seen` — pass the same set across
+ * iterations to dedupe cumulatively. Returns how many items were consumed from each
+ * input (including dedup-skipped ones) so the caller can advance per-stream cursors.
+ *
+ * Tiebreaker `(created equal → smaller trackId first)` matches the ES sort
+ * `[{created: desc}, {track_id: asc}]` so a code-side merge is consistent with what
+ * each per-stream ES query would produce on its own.
  */
-export async function getFlaggedTrackIds(alertsIndex: string, inferencesIndex: string, trackIds: string[]): Promise<Set<string>> {
-  if (!trackIds.length) {
-    return new Set();
-  }
+export function mergeDedupeByCreated<T extends SearchAfterPoint>(
+  streamA: T[],
+  streamB: T[],
+  limit: number,
+  seen: Set<string> = new Set(),
+): { top: T[]; aConsumed: number; bConsumed: number } {
+  const top: T[] = [];
+  let iA = 0;
+  let iB = 0;
 
-  const res = await elasticClient.search({
-    index: [alertsIndex, inferencesIndex],
-    query: {
-      bool: {
-        must: [{ terms: { track_id: trackIds } }, { term: { improve_accuracy_flag: true } }],
-      },
-    },
-    collapse: { field: "track_id" },
-    size: trackIds.length,
-    _source: ["track_id"],
-  });
+  while (top.length < limit) {
+    const a = streamA[iA];
+    const b = streamB[iB];
+    let item: T;
+    if (a && b) {
+      // Pick the most recent of the two streams
+      if (a.created > b.created || (a.created === b.created && a.trackId <= b.trackId)) {
+        item = a;
+        iA++;
+      } else {
+        item = b;
+        iB++;
+      }
+    } else if (a) {
+      item = a;
+      iA++;
+    } else if (b) {
+      item = b;
+      iB++;
+    } else {
+      break;
+    }
 
-  const flagged = new Set<string>();
-  for (const hit of res.hits.hits) {
-    const trackId = (hit._source as { track_id?: string } | null)?.track_id;
-    if (trackId) {
-      flagged.add(trackId);
+    if (!seen.has(item.trackId)) {
+      seen.add(item.trackId);
+      top.push(item);
     }
   }
-  return flagged;
+
+  return { top, aConsumed: iA, bConsumed: iB };
 }
 
+function toSortPoint(hit: estypes.SearchHit): SearchAfterPoint | null {
+  const [createdRaw, trackId] = hit.sort ?? [];
+  if (typeof trackId !== "string") {
+    return null;
+  }
+  const created = Number(createdRaw);
+  if (!Number.isFinite(created)) {
+    return null;
+  }
+  return { created, trackId };
+}
+
+// Guards against pathological data (e.g. a sensor flagging thousands of alerts on a
+// single track) from looping forever when cross-stream dedup leaves pages under-filled.
+const FLAGGED_MAX_ITERATIONS = 10;
+
 /**
- * Search for flagged (improve_accuracy_flag=true) track IDs across both alerts and inferences indices
- * in a single query. Uses composite aggregation for cursor-based pagination and natural deduplication
- * — a track with both a flagged alert and flagged inference appears only once.
+ * Flagged (improve_accuracy_flag=true) track IDs across alerts and inferences, merged
+ * and deduped by track_id. Two parallel sorted-per-index queries with `search_after` —
+ * much faster than a composite agg, which must evaluate every matching doc.
+ *
+ * We don't use `collapse`: it returns 0 hits on pages after the first when combined with
+ * `search_after` on the current ES cluster. Code-side dedup is equivalent for the
+ * ~1-flagged-doc-per-track common case; the rare multi-doc case can surface the same
+ * event on two consecutive pages (harmless).
  */
-export async function searchFlaggedByTrackId(
+export async function searchFlaggedByTrackIdSorted(
   alertsIndex: string,
   inferencesIndex: string,
   query: estypes.QueryDslQueryContainer,
-  pagination: { cursor?: FlaggedCursor; limit: number },
-): Promise<{ trackIds: string[]; totalEvents: number; nextCursor: FlaggedCursor | undefined; timeTakenMs: number }> {
-  const [res, countRes] = await Promise.all([
-    elasticClient.search({
-      index: [alertsIndex, inferencesIndex],
+  pagination: { cursor?: FlaggedSearchAfterCursor; limit: number; skipTotal?: boolean },
+): Promise<{ items: FlaggedItem[]; totalEvents: number; nextCursor: FlaggedSearchAfterCursor | undefined; timeTakenMs: number }> {
+  const fetchSize = pagination.limit + 1;
+
+  type Page = { items: FlaggedItem[]; exhausted: boolean; tookMs: number };
+  const fetchPage = async (
+    index: string,
+    source: FlaggedItem["source"],
+    after: SearchAfterPoint | undefined,
+    exhausted: boolean,
+  ): Promise<Page> => {
+    if (exhausted) {
+      return { items: [], exhausted: true, tookMs: 0 };
+    }
+    const res = await elasticClient.search({
+      index,
       query,
-      size: 0,
-      aggs: {
-        tracks: {
-          composite: {
-            size: pagination.limit,
-            sources: [{ track_id: { terms: { field: "track_id" } } }],
-            ...(pagination.cursor && { after: pagination.cursor.afterKey }),
-          },
-        },
-      },
-    }),
-    !pagination.cursor
-      ? elasticClient.search({
+      sort: [{ created: "desc" }, { track_id: "asc" }],
+      search_after: after && [after.created, after.trackId],
+      size: fetchSize,
+      _source: false,
+    });
+    const items: FlaggedItem[] = [];
+    for (const hit of res.hits.hits) {
+      const point = toSortPoint(hit);
+      if (point) {
+        items.push({ ...point, source });
+      }
+    }
+    return { items, exhausted: items.length < fetchSize, tookMs: res.took ?? 0 };
+  };
+
+  // Fire in parallel with iter 1 (first page only, and only when the caller wants it).
+  const totalPromise =
+    pagination.cursor || pagination.skipTotal
+      ? undefined
+      : elasticClient.search({
           index: [alertsIndex, inferencesIndex],
           query,
           size: 0,
-          aggs: { total_tracks: { cardinality: { field: "track_id", precision_threshold: 40000 } } },
-        })
-      : Promise.resolve(null),
-  ]);
+          aggs: { total_tracks: { cardinality: { field: "track_id" } } },
+        });
 
-  const tracksAgg = res.aggregations?.tracks as
-    | { buckets: Array<{ key: { track_id: string } }>; after_key?: Record<string, estypes.FieldValue> }
-    | undefined;
+  let alertsCursor = pagination.cursor?.alerts;
+  let inferencesCursor = pagination.cursor?.inferences;
+  let alertsExhausted = false;
+  let inferencesExhausted = false;
+  let maxTookMs = 0;
 
-  const buckets = tracksAgg?.buckets ?? [];
-  const trackIds = buckets.map(b => b.key.track_id).filter(Boolean);
-  const totalEvents = (countRes?.aggregations?.total_tracks as { value: number } | undefined)?.value ?? trackIds.length;
+  const items: FlaggedItem[] = [];
+  const seen = new Set<string>();
 
-  // composite agg signals more pages when it returns exactly `size` buckets
-  const hasMore = buckets.length === pagination.limit;
-  const nextCursor: FlaggedCursor | undefined = hasMore && tracksAgg?.after_key ? { afterKey: tracksAgg.after_key } : undefined;
+  for (let iter = 0; iter < FLAGGED_MAX_ITERATIONS; iter++) {
+    if (items.length >= pagination.limit) {
+      break;
+    }
+    if (alertsExhausted && inferencesExhausted) {
+      break;
+    }
 
-  return { trackIds, totalEvents, nextCursor, timeTakenMs: res.took };
+    const pages: [Page, Page] = await Promise.all([
+      fetchPage(alertsIndex, "alerts", alertsCursor, alertsExhausted),
+      fetchPage(inferencesIndex, "inferences", inferencesCursor, inferencesExhausted),
+    ]);
+    const [alertsPage, inferencesPage] = pages;
+
+    alertsExhausted = alertsPage.exhausted;
+    inferencesExhausted = inferencesPage.exhausted;
+    maxTookMs = Math.max(maxTookMs, alertsPage.tookMs, inferencesPage.tookMs);
+
+    const merged = mergeDedupeByCreated(alertsPage.items, inferencesPage.items, pagination.limit - items.length, seen);
+    for (const item of merged.top) {
+      items.push(item);
+    }
+
+    // Advance each cursor past the last item we WALKED past (including dedup-skipped
+    // ones), not just the last kept. Otherwise the next page re-fetches discarded dups.
+    alertsCursor = alertsPage.items[merged.aConsumed - 1] ?? alertsCursor;
+    inferencesCursor = inferencesPage.items[merged.bConsumed - 1] ?? inferencesCursor;
+  }
+
+  const totalRes = await totalPromise;
+  const totalEvents = (totalRes?.aggregations?.total_tracks as { value?: number } | undefined)?.value ?? items.length;
+
+  const hasMore = !alertsExhausted || !inferencesExhausted;
+  const nextCursor: FlaggedSearchAfterCursor | undefined = hasMore
+    ? {
+        ...(alertsCursor && { alerts: alertsCursor }),
+        ...(inferencesCursor && { inferences: inferencesCursor }),
+      }
+    : undefined;
+
+  return { items, totalEvents, nextCursor, timeTakenMs: maxTookMs };
 }
 
 type TrackIdDocSchemaType = z.ZodObject<z.ZodRawShape> & z.ZodType<{ trackId: string }>;
