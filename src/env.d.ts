@@ -49,5 +49,6 @@ declare module "bun" {
     DA_INFERENCE_IMAGE_CACHE_TTL?: string;
 
     DA_SENDGRID_API_KEY: string;
+    DA_LOG_LEVEL?: string;
   }
 }
