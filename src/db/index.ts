@@ -57,7 +57,7 @@ async function testConnection() {
     await db.execute("SELECT 1");
     if (!dbReady) {
     }
-    logger.info("Database connection established", { url: sanitizeUrl(process.env.DA_DB_CONNECTION_STRING) });
+    logger.debug("Database connection established", { url: sanitizeUrl(process.env.DA_DB_CONNECTION_STRING) });
     dbReady = true;
   } catch (_error) {
     logger.warn("Database connection failed", { url: sanitizeUrl(process.env.DA_DB_CONNECTION_STRING) });
