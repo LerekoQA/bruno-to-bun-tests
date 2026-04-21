@@ -13,6 +13,7 @@ import { roles, rolesRelations } from "./schemas/roles";
 import { sensors, sensorsRelations } from "./schemas/sensors";
 import { sites, sitesRelations } from "./schemas/sites";
 import { userOrgRoles, userOrgRolesRelations } from "./schemas/userOrgRoles";
+import { hubs, hubsRelations } from "./schemas/hubs";
 import { users, usersRelations } from "./schemas/users";
 
 // Add application name to connection string for metrics
@@ -44,6 +45,8 @@ export const db = drizzle(url.toString(), {
     sitesRelations,
     sensors,
     sensorsRelations,
+    hubs,
+    hubsRelations,
   },
 });
 

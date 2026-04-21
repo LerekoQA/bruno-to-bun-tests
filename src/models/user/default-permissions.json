@@ -4,41 +4,47 @@
     "org": "read",
     "site": "read",
     "sensor": "read",
-    "event": "read"
+    "event": "read",
+    "hub": "read"
   },
   "org_admin": {
     "user": ["read", "create", "update"],
     "org": "*",
     "site": "read",
     "sensor": "read",
-    "event": "read"
+    "event": "read",
+    "hub": "read"
   },
   "site_admin": {
     "user": ["read", "create", "update"],
     "org": "read",
     "site": "*",
-    "sensor": "*"
+    "sensor": "*",
+    "hub": "*"
   },
   "sys_admin": {
     "user": "*",
     "org": "*",
     "site": "*",
     "sensor": "*",
-    "event": "*"
+    "event": "*",
+    "hub": "*"
   },
   "support": {
     "user": "read",
     "org": "read",
     "site": "read",
     "sensor": "read",
-    "event": "read"
+    "event": "read",
+    "hub": "read"
   },
   "default": {
     "user": "read",
     "org": "read",
     "site": "read",
     "sensor": "read",
-    "event": "read"
+    "event": "read",
+    "hub": "read"
   },
   "move_site": {
     "user": "read",

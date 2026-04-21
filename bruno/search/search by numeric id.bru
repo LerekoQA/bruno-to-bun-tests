@@ -1,0 +1,22 @@
+meta {
+  name: search by numeric id
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{BASE_URL}}/search?q=115
+  body: none
+  auth: inherit
+}
+
+params:query {
+  q: 115
+  ~types: org,site,sensor,hub,user
+  ~limit: 20
+}
+
+assert {
+  res.status: eq 200
+  res.body.results: isArray
+}

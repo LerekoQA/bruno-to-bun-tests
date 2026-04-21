@@ -1,0 +1,22 @@
+meta {
+  name: search single type
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{BASE_URL}}/search?q=jas&types=org
+  body: none
+  auth: inherit
+}
+
+params:query {
+  q: jas
+  types: org
+  ~limit: 20
+}
+
+assert {
+  res.status: eq 200
+  res.body.results: isArray
+}

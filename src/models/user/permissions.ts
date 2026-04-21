@@ -18,6 +18,7 @@ export enum Resource {
   Site = "site",
   Sensor = "sensor",
   Event = "event",
+  Hub = "hub",
 }
 
 // Some schemas for validating the permissions map

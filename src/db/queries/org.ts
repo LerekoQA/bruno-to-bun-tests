@@ -7,22 +7,19 @@ import { logger } from "../../util/logger";
 import { db } from "../index";
 import { orgs } from "../schemas/orgs";
 import { userOrgRoles } from "../schemas/userOrgRoles";
-import { arrayRemoveNulls } from "../utils";
+import { arrayRemoveNulls, orgTreeScope } from "../utils";
 
 // Gets a list of all sub-orgs of a given org, by searching through the org tree entries
 // Uses a 5min TTL for cache lookups
 export async function getSubOrgs(orgId: ModelId, includeDisabled = true) {
   const cacheKey = `${DEFAULT_CACHE_PREFIX}:sub-orgs:${orgId}:${includeDisabled ? "all" : "enabled"}`;
-  const conditions: SQL[] = [];
+  const conditions: (SQL | undefined)[] = [];
 
   if (!includeDisabled) {
     conditions.push(eq(orgs.enabled, true));
   }
 
-  // Root org has access to all orgs and is not currently included in the org tree
-  if (orgId !== ROOT_ORG_ID) {
-    conditions.push(arrayOverlaps(orgs.orgTree, [orgId]));
-  }
+  conditions.push(orgTreeScope(orgs.orgTree, orgId));
 
   return await checkCacheOrQuery(cacheKey, () =>
     db

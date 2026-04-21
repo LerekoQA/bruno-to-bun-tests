@@ -1,0 +1,19 @@
+meta {
+  name: error - search too short
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{BASE_URL}}/search?q=a
+  body: none
+  auth: inherit
+}
+
+params:query {
+  q: a
+}
+
+assert {
+  res.status: eq 400
+}

@@ -1,6 +1,5 @@
-import { and, arrayOverlaps, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, type SQL } from "drizzle-orm";
 
-import { ROOT_ORG_ID } from "../../guards/shared";
 import type { ModelId } from "../../models/common/modelId";
 import type { RoleMap } from "../../models/user/roleMap.model";
 import type { UserRole } from "../../models/user/userRole.enum";
@@ -9,6 +8,7 @@ import { db } from "../index";
 import { orgs } from "../schemas/orgs";
 import { roles } from "../schemas/roles";
 import { userOrgRoles } from "../schemas/userOrgRoles";
+import { orgTreeScope } from "../utils";
 
 export async function getRoleIdMapping() {
   const cacheKey = `${DEFAULT_CACHE_PREFIX}:roles-map`;
@@ -42,11 +42,7 @@ export async function getRoleList(userId: ModelId, orgId: ModelId) {
 
 // Get a map of orgId to role names for a given user
 export async function getRoleMap(userId: ModelId, topLevelOrgId: ModelId) {
-  const conditions = [eq(userOrgRoles.userId, userId)];
-
-  if (topLevelOrgId !== ROOT_ORG_ID) {
-    conditions.push(arrayOverlaps(orgs.orgTree, [topLevelOrgId]));
-  }
+  const conditions: (SQL | undefined)[] = [eq(userOrgRoles.userId, userId), orgTreeScope(orgs.orgTree, topLevelOrgId)];
 
   const roleQuery = await db
     .select({ orgId: userOrgRoles.orgId, role: roles.role })

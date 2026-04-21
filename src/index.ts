@@ -20,6 +20,7 @@ import usersRouter from "./routes/users";
 import vmsRouter from "./routes/vms";
 import wireguardRouter from "./routes/wireguard";
 import webRolesRouter from "./routes/webRoles";
+import searchRouter from "./routes/search";
 import { alertEventBus } from "./streaming/eventBus";
 import { startPoller } from "./streaming/alertPoller";
 import { startStreamReader } from "./streaming/streamReader";
@@ -65,6 +66,7 @@ app.route("/inferences", inferencesRouter);
 app.route("/analytics", analyticsRouter);
 app.route("/vms", vmsRouter);
 app.route("/wireguard", wireguardRouter);
+app.route("/search", searchRouter);
 
 // OpenAPI and Swagger UI
 app.doc("/public/doc", {
