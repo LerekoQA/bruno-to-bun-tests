@@ -22,7 +22,7 @@ export enum AlertType {
   SilencedImage = "silenced_image",
   UnsilencedImage = "unsilenced_image",
   Scheduled = "scheduled",
-  Health = "health"
+  Health = "health",
 }
 
 export const AlertTypeEnum = z.enum(Object.values(AlertType));
