@@ -1,3 +1,12 @@
+import "hono";
+
+// Extend existing ContextVariableMap definition
+declare module "hono" {
+  interface ContextVariableMap {
+    logContext: Record<string, unknown>;
+  }
+}
+
 declare module "bun" {
   interface Env {
     // API

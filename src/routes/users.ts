@@ -20,7 +20,7 @@ import type { ValidatedVariables } from "../middleware/decodeUser";
 import { ModelIdSchema } from "../models/common/modelId";
 import { Permissions, Resource } from "../models/user/permissions";
 import { isWebRole, UserRole, UserRoleEnum } from "../models/user/userRole.enum";
-import { logger as baseLogger } from "../util/logger";
+import { addLogContext, logger as baseLogger } from "../util/logger";
 import { passwordValidationMessage, validatePassword } from "../util/password";
 import { isWhitelistedTestEmail } from "../util/tests";
 import { getRecordDiff } from "../util/types";
@@ -47,6 +47,7 @@ usersRouter.post(
     const { orgId, roles, webRoles, password, ...newUser } = c.req.valid("json");
     const currentUser = c.var.user;
     const currentUserClaims = c.var.claims;
+    addLogContext(c, { orgId });
 
     // Check that the current user has access to the target org
     const orgAccess = await canAccessOrg(orgId, c);
@@ -159,6 +160,7 @@ usersRouter.get(
   ]),
   async c => {
     const { orgId, includeSubOrgs, includeDisabled } = c.req.valid("query");
+    addLogContext(c, { orgId });
 
     const orgAccess = await canAccessOrg(orgId, c);
     if (!orgAccess) {
@@ -230,6 +232,7 @@ usersRouter.patch(
   checkPermissions([Resource.User, Permissions.Update], true),
   async c => {
     const { userId } = c.req.valid("param");
+    addLogContext(c, { userId });
 
     const canModify = await canModifyUser(userId, c);
     if (!canModify) {
@@ -306,6 +309,7 @@ usersRouter.delete(
   checkPermissions([Resource.User, Permissions.Delete], true),
   async c => {
     const { userId } = c.req.valid("param");
+    addLogContext(c, { userId });
 
     // Authorize caller based on their email retrieved from DB using JWT identity
     const callerUserId = c.var.user.userId;

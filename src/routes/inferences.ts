@@ -7,7 +7,7 @@ import { canAccessOrg } from "../guards/orgAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { Permissions, Resource } from "../models/user/permissions";
-import { logger as baseLogger } from "../util/logger";
+import { addLogContext, logger as baseLogger } from "../util/logger";
 
 const logger = baseLogger.child({ label: "INFERENCES-ROUTER" });
 const inferencesRouter = new Hono<{ Variables: ValidatedVariables }>();
@@ -32,6 +32,7 @@ inferencesRouter.patch(
     if (!inference) {
       return c.json({ errorMessage: "Inference not found" }, 404);
     }
+    addLogContext(c, { orgId: inference.orgId });
 
     const orgAccess = await canAccessOrg(inference.orgId, c);
     if (!orgAccess) {

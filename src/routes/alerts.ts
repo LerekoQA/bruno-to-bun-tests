@@ -7,7 +7,7 @@ import { canAccessOrg } from "../guards/orgAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { Permissions, Resource } from "../models/user/permissions";
-import { logger as baseLogger } from "../util/logger";
+import { addLogContext, logger as baseLogger } from "../util/logger";
 
 const logger = baseLogger.child({ label: "ALERTS-ROUTER" });
 const alertsRouter = new Hono<{ Variables: ValidatedVariables }>();
@@ -32,6 +32,7 @@ alertsRouter.patch(
     if (!alert) {
       return c.json({ errorMessage: "Alert not found" }, 404);
     }
+    addLogContext(c, { orgId: alert.orgId });
 
     const orgAccess = await canAccessOrg(alert.orgId, c);
     if (!orgAccess) {
@@ -63,6 +64,7 @@ alertsRouter.patch(
     if (!alert) {
       return c.json({ errorMessage: "Alert not found" }, 404);
     }
+    addLogContext(c, { orgId: alert.orgId });
 
     const orgAccess = await canAccessOrg(alert.orgId, c);
     if (!orgAccess) {

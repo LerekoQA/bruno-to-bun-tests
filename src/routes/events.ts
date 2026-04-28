@@ -1,28 +1,27 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
-
+import { getUserById } from "../db/queries/user";
 import { getEventById } from "../elastic/event";
 import { crossMatchDocuments } from "../elastic/queries";
+import { getVideoByTrackId } from "../elastic/video";
 import { canAccessOrg } from "../guards/orgAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
-import { AlertTypeEnum, AlertListItemSchema, AlertSchema } from "../models/elastic/alert";
-import { InferenceItemSchema } from "../models/elastic/inference";
+import { AlertListItemSchema, AlertSchema, AlertTypeEnum } from "../models/elastic/alert";
 import { EventCursorSchema, EventTypeEnum } from "../models/elastic/event";
+import { InferenceItemSchema } from "../models/elastic/inference";
+import { shareEventDtoSchema } from "../models/events/share";
 import { Permissions, Resource } from "../models/user/permissions";
 import { getAlertImageUrl, getAlertVideoUrl } from "../s3";
-import { getVideoByTrackId } from "../elastic/video";
-import { getUserById } from "../db/queries/user";
-import { fetchEvents, resolveEventImageUrl } from "../util/events";
-import { ForbiddenError, NotFoundError } from "../util/errors";
-import { buildInferenceImageUrl } from "../util/inferenceImageToken";
-import { emailAnnotatedEvent } from "../util/email";
 import { buildAnnotatedImage } from "../util/annotateImage";
+import { emailAnnotatedEvent } from "../util/email";
+import { ForbiddenError, NotFoundError } from "../util/errors";
+import { fetchEvents, resolveEventImageUrl } from "../util/events";
+import { buildInferenceImageUrl } from "../util/inferenceImageToken";
 import { logger as baseLogger } from "../util/logger";
 import { ONE_HOUR_MS } from "../util/time";
 import { buildQueryCursor, zQueryArray, zQueryCursor, zQueryId, zQueryNumber, zQueryValidator, zTrackId } from "../util/zodHelpers";
-import { shareEventDtoSchema } from "../models/events/share";
 
 const logger = baseLogger.child({ label: "EVENT-ROUTER" });
 const eventRouter = new Hono<{ Variables: ValidatedVariables }>();

@@ -1,6 +1,7 @@
 import { swaggerUI } from "@hono/swagger-ui";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { except } from "hono/combine";
+import { contextStorage } from "hono/context-storage";
 import { cors } from "hono/cors";
 import { logger as honoLogger } from "hono/logger";
 import { prettyJSON } from "hono/pretty-json";
@@ -26,12 +27,18 @@ import { startPoller } from "./streaming/alertPoller";
 import { startStreamReader } from "./streaming/streamReader";
 import { redis } from "./util/cache";
 import { apiPrefix, checkConfig } from "./util/config";
-import { customHonoLogFunction } from "./util/logger";
+import { addLogContext, customHonoLogFunction } from "./util/logger";
 
 checkConfig();
 
 const app = new OpenAPIHono({ strict: false }).basePath(apiPrefix);
 app.use("/*", cors());
+
+app.use(contextStorage());
+app.use("/*", async (c, next) => {
+  addLogContext(c, { requestId: c.req.header("x-request-id") ?? crypto.randomUUID() });
+  await next();
+});
 
 app.use(honoLogger(customHonoLogFunction), prettyJSON());
 

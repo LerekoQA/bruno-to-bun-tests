@@ -13,7 +13,7 @@ import type { ValidatedVariables } from "../middleware/decodeUser";
 import { ModelIdSchema } from "../models/common/modelId";
 import { Permissions, Resource } from "../models/user/permissions";
 import { canAssignRoles, isWebRole, UserRole, UserRoleEnum } from "../models/user/userRole.enum";
-import { logger as baseLogger } from "../util/logger";
+import { addLogContext, logger as baseLogger } from "../util/logger";
 import { zQueryId } from "../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "ROLES-ROUTER" });
@@ -49,6 +49,7 @@ rolesRouter.delete(
   checkPermissions([Resource.User, Permissions.Delete], true),
   async c => {
     const { userId, orgId } = c.req.valid("param");
+    addLogContext(c, { orgId });
 
     // In this case, we're modifying the user at the org-level, rather than across all entry points, so canAccessUser is sufficient
     const canAccess = await canAccessUser(userId, c, true);
@@ -91,6 +92,8 @@ rolesRouter.put(
   checkPermissions([Resource.User, Permissions.Update], true),
   async c => {
     const { userId, orgId } = c.req.valid("param");
+    addLogContext(c, { orgId });
+
     const roles = c.req.valid("json");
 
     const canAccess = await canAccessUser(userId, c, true);
@@ -163,6 +166,7 @@ rolesRouter.patch(
   async c => {
     const { userId } = c.req.valid("param");
     const { sourceOrgId, destinationOrgId } = c.req.valid("json");
+    addLogContext(c, { orgId: sourceOrgId });
 
     // We're modifying the user at the org-level, so the authenticated user must have access to the user, the source org and the destination org
     const canAccessResources =

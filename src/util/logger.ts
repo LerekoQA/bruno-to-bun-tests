@@ -1,4 +1,24 @@
+import type { Context } from "hono";
+import { tryGetContext } from "hono/context-storage";
 import winston, { format } from "winston";
+
+const injectRequestContext = format(info => {
+  const logContext = tryGetContext()?.get("logContext");
+  if (!logContext) {
+    return info;
+  }
+  for (const [k, v] of Object.entries(logContext)) {
+    if (info[k] === undefined && v !== undefined) {
+      info[k] = v;
+    }
+  }
+  return info;
+});
+
+/** Merge fields into the per-request log context — included on every subsequent log line in this request. */
+export function addLogContext(c: Context, fields: Record<string, unknown>): void {
+  c.set("logContext", { ...c.get("logContext"), ...fields });
+}
 
 function formatMeta(meta: Record<string, unknown>): string {
   return Object.entries(meta)
@@ -17,7 +37,7 @@ function formatMeta(meta: Record<string, unknown>): string {
 
 export const logger = winston.createLogger({
   level: process.env.DA_LOG_LEVEL || "info",
-  format: format.combine(winston.format.errors({ stack: true }), winston.format.json()),
+  format: format.combine(injectRequestContext(), winston.format.errors({ stack: true }), winston.format.json()),
   defaultMeta: { service: "management-backend" },
   transports: [],
 });
@@ -27,6 +47,7 @@ if (process.env.NODE_ENV === "production") {
   logger.add(new winston.transports.Console());
 } else {
   const loggerFormat = format.combine(
+    injectRequestContext(),
     format.timestamp(),
     format.printf(info => {
       const { timestamp, label, file, line, level, message, service, ...meta } = info;

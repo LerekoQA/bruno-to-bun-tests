@@ -12,7 +12,7 @@ import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { ModelIdSchema } from "../models/common/modelId";
 import { Permissions, Resource } from "../models/user/permissions";
-import { logger as baseLogger } from "../util/logger";
+import { addLogContext, logger as baseLogger } from "../util/logger";
 import { zQueryBool, zQueryId } from "../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "ORG-ROUTER" });
@@ -30,6 +30,7 @@ orgsRouter.post(
   checkPermissions([Resource.Org, Permissions.Create]),
   async c => {
     const { parentOrgId, ...newOrg } = c.req.valid("json");
+    addLogContext(c, { orgId: parentOrgId });
 
     const orgAccess = await canAccessOrg(parentOrgId, c);
     if (!orgAccess) {
@@ -131,6 +132,7 @@ orgsRouter.get(
   checkPermissions([Resource.Org, Permissions.Read]),
   async c => {
     const { orgId } = c.req.valid("param");
+    addLogContext(c, { orgId });
 
     const orgAccess = await canAccessOrg(orgId, c);
     if (!orgAccess) {
@@ -155,6 +157,8 @@ orgsRouter.patch(
   checkPermissions([Resource.Org, Permissions.Update]),
   async c => {
     const { orgId } = c.req.valid("param");
+    addLogContext(c, { orgId });
+
     const updateData = c.req.valid("json");
 
     const orgAccess = await canAccessOrg(orgId, c);

@@ -11,7 +11,7 @@ import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { Permissions, Resource } from "../models/user/permissions";
 import { isWebRole, UserRole, UserRoleEnum } from "../models/user/userRole.enum";
-import { logger as baseLogger } from "../util/logger";
+import { addLogContext, logger as baseLogger } from "../util/logger";
 import { zQueryId } from "../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "WEB-ROLES-ROUTER" });
@@ -51,6 +51,8 @@ webRolesRouter.put(
   checkPermissions([Resource.User, Permissions.Update], true),
   async c => {
     const { userId } = c.req.valid("param");
+    addLogContext(c, { userId });
+
     const roles = c.req.valid("json");
 
     // Web roles are not scoped to the org level, so we need to ensure the user can modify the user

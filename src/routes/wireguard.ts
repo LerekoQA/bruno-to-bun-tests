@@ -1,7 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { eq } from "drizzle-orm";
 
 import { db } from "../db";
 import { billingRates } from "../db/schemas/billingRates";
@@ -13,7 +13,7 @@ import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { ModelIdSchema } from "../models/common/modelId";
 import { Permissions, Resource } from "../models/user/permissions";
-import { logger as baseLogger } from "../util/logger";
+import { addLogContext, logger as baseLogger } from "../util/logger";
 import { zQueryId } from "../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "WIREGUARD-ROUTER" });
@@ -174,6 +174,8 @@ wireguardRouter.put(
   checkPermissions([Resource.Site, Permissions.Update]),
   async c => {
     const { siteId } = c.req.valid("param");
+    addLogContext(c, { siteId });
+
     const siteAccess = await canAccessSite(siteId, c);
     if (!siteAccess) {
       return c.json({ errorMessage: "Forbidden" }, 403);
@@ -244,6 +246,8 @@ wireguardRouter.put(
   checkPermissions([Resource.Site, Permissions.Update]),
   async c => {
     const { siteId } = c.req.valid("param");
+    addLogContext(c, { siteId });
+
     const siteAccess = await canAccessSite(siteId, c);
     if (!siteAccess) {
       return c.json({ errorMessage: "Forbidden" }, 403);
@@ -275,6 +279,8 @@ wireguardRouter.post(
   checkPermissions([Resource.Site, Permissions.Update]),
   async c => {
     const { siteId, deviceType } = c.req.valid("json");
+    addLogContext(c, { siteId });
+
     const siteAccess = await canAccessSite(siteId, c);
     if (!siteAccess) {
       return c.json({ errorMessage: "Forbidden" }, 403);
@@ -318,6 +324,8 @@ wireguardRouter.patch(
   checkPermissions([Resource.Site, Permissions.Update]),
   async c => {
     const { siteId, deviceType } = c.req.valid("json");
+    addLogContext(c, { siteId });
+
     const siteAccess = await canAccessSite(siteId, c);
     if (!siteAccess) {
       return c.json({ errorMessage: "Forbidden" }, 403);
