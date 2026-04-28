@@ -13,7 +13,7 @@
     "lint": "bunx biome lint --fix",
     "bruno": "cd bruno; bunx -bun @usebruno/cli  run --env local",
     "test": "bun test",
-    "prepare": "husky"
+    "prepare": "husky || true"
   },
   "dependencies": {
     "@elastic/elasticsearch": "^9.3.4",
