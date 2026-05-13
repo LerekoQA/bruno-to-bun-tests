@@ -110,5 +110,17 @@ export const defaultReturningSiteColumns = {
   disabledDate: sites.disabledDate,
 };
 
+export const siteReturningColumns = {
+  siteId: sites.id,
+  name: sites.name,
+  enabled: sites.enabled,
+  timezoneStr: sites.timezoneStr,
+  orgId: sites.orgId,
+  orgName: orgs.name,
+  orgTree: arrayRemoveNulls(sites.orgTree),
+  productName: billingRates.product,
+  meta: sites.meta,
+};
+
 export type SiteUpdateDto = z.infer<typeof siteUpdateDtoSchema>;
 export type SiteCreateDto = z.infer<typeof siteCreateDtoSchema>;

@@ -7,6 +7,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { sign } from "hono/jwt";
 
 import { db } from "../../db";
+import { userHasAnyVmsSite } from "../../db/queries/sites";
 import { alertWebUserOrg } from "../../db/schemas/alertWebUserOrg";
 import { alertWebUserRole } from "../../db/schemas/alertWebUserRole";
 import { orgs } from "../../db/schemas/orgs";
@@ -76,6 +77,15 @@ async function buildTokenPayload(userId: number) {
     return null;
   }
 
+  const orgIds = webOrgs.map(o => o.orgId);
+
+  // Use the same access predicate as the read path
+  // guarantees the user has at least one site to view
+  const hasSite = await userHasAnyVmsSite(userId, orgIds);
+  if (!hasSite) {
+    return null;
+  }
+
   const identity: VmsUserModel = {
     userId: user.id,
     username: user.username,
@@ -85,7 +95,7 @@ async function buildTokenPayload(userId: number) {
 
   const claims: VmsUserClaimsModel = {
     roles: webRoles.map(r => r.role),
-    orgIds: webOrgs.map(o => o.orgId),
+    orgIds,
   };
 
   return { identity, claims };
@@ -199,8 +209,8 @@ authRouter.post(
       // Build token payload (roles, orgs, etc.)
       const payload = await buildTokenPayload(user.id);
       if (!payload) {
-        logger.warn(`login failure: no web roles or orgs configured for username=${username}`);
-        return c.json({ errorMessage: "user not configured with roles for Alert Web Interface" }, 401);
+        logger.warn(`login failure: no roles or no site/group access configured for username=${username}`);
+        return c.json({ errorMessage: "User not configured with access to any Sites or Groups for Alert Web Interface" }, 401);
       }
       const { identity, claims } = payload;
 
@@ -250,8 +260,8 @@ authRouter.post("/refresh", async c => {
     // Re-fetch identity and claims from DB so changes are picked up
     const payload = await buildTokenPayload(tokenData.userId);
     if (!payload) {
-      logger.warn(`refresh failure: user ${tokenData.userId} no longer has valid web roles/orgs`);
-      return c.json({ errorMessage: "user no longer configured for Alert Web Interface" }, 401);
+      logger.warn(`refresh failure: user ${tokenData.userId} no longer has valid roles or site/group access`);
+      return c.json({ errorMessage: "User not configured with access to any Sites or Groups for Alert Web Interface" }, 401);
     }
     const { identity, claims } = payload;
 

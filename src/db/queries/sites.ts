@@ -1,30 +1,101 @@
-import { and, arrayOverlaps, eq } from "drizzle-orm";
+import { and, arrayOverlaps, eq, sql } from "drizzle-orm";
 import type { ModelId } from "../../models/common/modelId";
+import type { VmsSite } from "../../models/vms/site";
+import { anyTrue } from "../../util/promises";
 import { db } from "../index";
+import { alertEndPoints } from "../schemas/alertEndPoints";
+import { alertWebUserEndPoint } from "../schemas/alertWebUserEndPoint";
 import { billingRates } from "../schemas/billingRates";
 import { orgs } from "../schemas/orgs";
-import { sites } from "../schemas/sites";
-import { arrayRemoveNulls } from "../utils";
+import { siteReturningColumns, sites } from "../schemas/sites";
 import { hasEnabledWebEndPoint } from "./alertEndPoints";
 
-export async function getVmsSites(orgIds: ModelId[]) {
-  if (!orgIds.length) {
-    return [];
-  }
+export function siteAccessibleByOrg(orgIds: ModelId[]) {
+  return and(eq(sites.enabled, true), arrayOverlaps(sites.orgTree, orgIds), hasEnabledWebEndPoint);
+}
+
+export function siteAccessibleByDirectAssignment(userId: ModelId) {
+  return and(
+    eq(alertWebUserEndPoint.userId, userId),
+    eq(alertEndPoints.enabled, true),
+    eq(alertEndPoints.endPointType, "web"),
+    eq(sites.enabled, true),
+  );
+}
+
+function selectFullSites() {
   return db
+    .select(siteReturningColumns)
+    .from(sites)
+    .innerJoin(orgs, eq(sites.orgId, orgs.id))
+    .leftJoin(billingRates, eq(sites.billingRateId, billingRates.id));
+}
+
+function selectDirectSites() {
+  return db
+    .select(siteReturningColumns)
+    .from(alertWebUserEndPoint)
+    .innerJoin(alertEndPoints, eq(alertWebUserEndPoint.endPointId, alertEndPoints.id))
+    .innerJoin(sites, eq(alertEndPoints.siteId, sites.id))
+    .innerJoin(orgs, eq(sites.orgId, orgs.id))
+    .leftJoin(billingRates, eq(sites.billingRateId, billingRates.id));
+}
+
+export async function getVmsSites(userId: ModelId, orgIds: ModelId[]) {
+  async function fetchByOrg() {
+    if (!orgIds.length) {
+      return [];
+    }
+    return selectFullSites().where(siteAccessibleByOrg(orgIds));
+  }
+
+  async function fetchByDirect() {
+    return selectDirectSites().where(siteAccessibleByDirectAssignment(userId));
+  }
+
+  const [orgRows, directRows] = await Promise.all([fetchByOrg(), fetchByDirect()]);
+  const merged = new Map<ModelId, VmsSite>();
+  for (const row of orgRows) {
+    merged.set(row.siteId, row);
+  }
+  for (const row of directRows) {
+    merged.set(row.siteId, row);
+  }
+  return Array.from(merged.values());
+}
+
+export async function getSiteSopBySiteId(siteId: ModelId) {
+  const [row] = await db
     .select({
       siteId: sites.id,
       name: sites.name,
-      enabled: sites.enabled,
-      timezoneStr: sites.timezoneStr,
-      orgId: sites.orgId,
-      orgName: orgs.name,
-      orgTree: arrayRemoveNulls(sites.orgTree),
-      productName: billingRates.product,
-      meta: sites.meta,
+      sopText: sql<string | null>`${sites.meta}->>'sop'`,
+      lastUpdated: sites.lastUpdated,
     })
     .from(sites)
-    .innerJoin(orgs, eq(sites.orgId, orgs.id))
-    .leftJoin(billingRates, eq(sites.billingRateId, billingRates.id))
-    .where(and(eq(sites.enabled, true), arrayOverlaps(sites.orgTree, orgIds), hasEnabledWebEndPoint));
+    .where(eq(sites.id, siteId));
+  return row;
+}
+
+export async function userHasAnyVmsSite(userId: ModelId, orgIds: ModelId[]): Promise<boolean> {
+  async function hasOrgAccess() {
+    if (!orgIds.length) {
+      return false;
+    }
+    const [row] = await db.select({ id: sites.id }).from(sites).where(siteAccessibleByOrg(orgIds)).limit(1);
+    return !!row;
+  }
+
+  async function hasDirectAccess() {
+    const [row] = await db
+      .select({ id: alertWebUserEndPoint.id })
+      .from(alertWebUserEndPoint)
+      .innerJoin(alertEndPoints, eq(alertWebUserEndPoint.endPointId, alertEndPoints.id))
+      .innerJoin(sites, eq(alertEndPoints.siteId, sites.id))
+      .where(siteAccessibleByDirectAssignment(userId))
+      .limit(1);
+    return !!row;
+  }
+
+  return anyTrue([hasOrgAccess(), hasDirectAccess()]);
 }

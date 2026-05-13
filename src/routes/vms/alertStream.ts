@@ -10,10 +10,11 @@ import { alertEventBus } from "../../streaming/eventBus";
 const alertStreamRouter = new Hono<{ Variables: VmsValidatedVariables }>();
 
 alertStreamRouter.get("/", zQueryValidator(z.object({ siteIds: zQueryArray(zQueryId) })), async c => {
+  const { userId } = c.get("user");
   const { orgIds } = c.get("claims");
   const { siteIds } = c.req.valid("query");
 
-  const siteAccess = await canVmsAccessSites(siteIds, orgIds);
+  const siteAccess = await canVmsAccessSites(siteIds, userId, orgIds);
   if (!siteAccess) {
     return c.json({ errorMessage: "Forbidden" }, 403);
   }

@@ -9,6 +9,7 @@ import { getAlertImageUrl, getAlertVideoUrl } from "../../s3";
 import { buildAlertThumbnailUrl } from "../../util/alertThumbnailToken";
 import { logger as baseLogger } from "../../util/logger";
 import { buildQueryCursor, zQueryArray, zQueryCursor, zQueryId, zQueryNumber, zQueryValidator } from "../../util/zodHelpers";
+import { canVmsAccessSites } from "../../guards/vmsAccess";
 
 const logger = baseLogger.child({ label: "VMS-ALERTS" });
 
@@ -100,7 +101,9 @@ alertsRouter.put(
       if (!existing) {
         return c.json({ errorMessage: "Alert not found" }, 404);
       }
-      if (!orgIds.includes(existing.orgId)) {
+
+      const canAccessSite = canVmsAccessSites([existing.siteId], user.userId, orgIds);
+      if (!canAccessSite) {
         return c.json({ errorMessage: "Forbidden" }, 403);
       }
 

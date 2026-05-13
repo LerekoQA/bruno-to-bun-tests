@@ -13,11 +13,12 @@ const logger = baseLogger.child({ label: "VMS-SENSORS" });
 const sensorsRouter = new Hono<{ Variables: VmsValidatedVariables }>();
 
 sensorsRouter.get("/", zQueryValidator(z.object({ siteIds: zQueryArray(zQueryId) })), async c => {
+  const { userId } = c.get("user");
   const { orgIds } = c.get("claims");
   const { siteIds } = c.req.valid("query");
 
   try {
-    const hasAccess = await canVmsAccessSites(siteIds, orgIds);
+    const hasAccess = await canVmsAccessSites(siteIds, userId, orgIds);
     if (!hasAccess) {
       return c.json({ errorMessage: "Forbidden" }, 403);
     }
@@ -35,12 +36,13 @@ sensorsRouter.put(
   zValidator("param", z.object({ sensorId: z.coerce.number().int().positive() })),
   zValidator("json", z.object({ duration: z.number().int().positive() })),
   async c => {
+    const { userId } = c.get("user");
     const { orgIds } = c.get("claims");
     const { sensorId } = c.req.valid("param");
     const { duration } = c.req.valid("json");
 
     try {
-      const hasAccess = await canVmsAccessSensor(sensorId, orgIds);
+      const hasAccess = await canVmsAccessSensor(sensorId, userId, orgIds);
       if (!hasAccess) {
         return c.json({ errorMessage: "Forbidden" }, 403);
       }
@@ -59,11 +61,12 @@ sensorsRouter.put(
 );
 
 sensorsRouter.put("/:sensorId/unmute", zValidator("param", z.object({ sensorId: z.coerce.number().int().positive() })), async c => {
+  const { userId } = c.get("user");
   const { orgIds } = c.get("claims");
   const { sensorId } = c.req.valid("param");
 
   try {
-    const hasAccess = await canVmsAccessSensor(sensorId, orgIds);
+    const hasAccess = await canVmsAccessSensor(sensorId, userId, orgIds);
     if (!hasAccess) {
       return c.json({ errorMessage: "Forbidden" }, 403);
     }

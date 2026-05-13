@@ -112,6 +112,7 @@ export const VmsAlertListItemSchema = AlertSchema.pick({
   classLabel: true,
   created: true,
   sensorId: true,
+  sensorHumanName: true,
   sensorEvent: true,
   improveAccuracyFlag: true,
   message: true,
