@@ -99,3 +99,23 @@ export async function userHasAnyVmsSite(userId: ModelId, orgIds: ModelId[]): Pro
 
   return anyTrue([hasOrgAccess(), hasDirectAccess()]);
 }
+
+export async function getSiteDetails(siteId: number) {
+  return db
+    .select({
+      siteId: sites.id,
+      name: sites.name,
+      enabled: sites.enabled,
+      timezoneStr: sites.timezoneStr,
+      orgId: sites.orgId,
+      orgName: orgs.name,
+      orgTree: arrayRemoveNulls(sites.orgTree),
+      productName: billingRates.product,
+      meta: sites.meta,
+    })
+    .from(sites)
+    .innerJoin(orgs, eq(sites.orgId, orgs.id))
+    .leftJoin(billingRates, eq(sites.billingRateId, billingRates.id))
+    .where(eq(sites.id, siteId))
+    .limit(1);
+}

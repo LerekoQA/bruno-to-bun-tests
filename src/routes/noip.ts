@@ -1,0 +1,237 @@
+import { zValidator } from "@hono/zod-validator";
+import { count, eq } from "drizzle-orm";
+import { Hono } from "hono";
+import { z } from "zod";
+
+import { db } from "../db";
+import { indexUserActivity } from "../elastic";
+import { ActionType } from "../models/elastic/userActivity";
+import { createDynDnsConfig, getActiveHostnameCountSnapshotsBySubOrg } from "../db/queries/dyndnsConfigQueries";
+import { dynDnsConfig } from "../db/schemas/dyndnsConfiguration";
+import { aesEncrypt } from "../util/aes256Encrypt";
+import { addLogContext, logger as baseLogger } from "../util/logger";
+import { zQueryId } from "../util/zodHelpers";
+import { getUsageSnapshotBySubOrgIdDateRange } from "../db/queries/usageSnapshotQueries";
+import { getProvisioningEvents } from "../db/queries/provisioningEventQueries";
+import { NoIpClient } from "../noip/no_ip_client";
+import type { ValidatedVariables } from "../middleware/decodeUser";
+import { deriveHostnameFromSiteName } from "../util/deriveHostName";
+import { rollback, type CompensationAction } from "../util/rollback";
+import { getSiteDetails } from "../db/queries/sites";
+import { ensureZone } from "../noip/helperFunction";
+import { canAccessSite } from "../guards/siteAccess";
+import { SchemaValidationError } from "ky";
+import { ApiError } from "../util/errors";
+import { checkPermissions } from "../middleware/checkPermissions";
+import { Permissions, Resource } from "../models/user/permissions";
+
+const logger = baseLogger.child({ label: "NOIP-ROUTER" });
+const noipRouter = new Hono<{ Variables: ValidatedVariables }>();
+
+const ZONE = "dyn.deepalert.ai";
+
+const getClient = () =>
+  new NoIpClient(process.env.DA_NOIP_API_KEY ?? "", process.env.DA_NOIP_API_BASE_URL ?? "http://localhost:8080", {
+    ddnsUrl: process.env.DA_NOIP_DDNS_URL,
+  });
+
+noipRouter.post(
+  "/provision",
+  checkPermissions([Resource.DynDns, Permissions.Create]),
+  zValidator(
+    "json",
+    z.object({
+      siteId: z.number().positive(),
+    }),
+  ),
+  async c => {
+    const { siteId } = c.req.valid("json");
+    const userId = c.var.user.userId;
+    addLogContext(c, { authUserId: userId });
+    const client = getClient();
+    const compensations: CompensationAction[] = [];
+
+    const siteAccess = await canAccessSite(siteId, c);
+    if (!siteAccess) {
+      return c.json({ message: "Forbidden" }, 403);
+    }
+
+    const siteDetails = await getSiteDetails(siteId);
+    const site = siteDetails[0];
+    if (site == null) {
+      logger.error(`Site with ID ${siteId} not found in database`);
+      return c.json({ message: "Site not found" }, 404);
+    }
+
+    const zoneCheck = await ensureZone(client, ZONE);
+    if (!zoneCheck.ok) {
+      return c.json({ message: zoneCheck.message, error: zoneCheck.error }, zoneCheck.status);
+    }
+
+    const hostname = deriveHostnameFromSiteName(site.name);
+    const fqdn = `${hostname}.${ZONE}`;
+
+    const addHostnameCompensation = () => {
+      compensations.push({
+        type: "delete_hostname",
+        undo: async () => {
+          await client.deleteHostname(ZONE, hostname);
+          logger.info(`Rolled back hostname for ${fqdn}`);
+        },
+      });
+    };
+
+    try {
+      try {
+        await client.createHostname(ZONE, hostname, [{ dnsType: "A", ttl: 60, rdata: [{ value: "0.0.0.0" }] }]);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 409) {
+          logger.warn(`RRSet for ${fqdn} already exists, skipping creation`);
+          return c.json({ message: `RRSet for ${fqdn} already exists` }, 409);
+        }
+
+        if (err instanceof SchemaValidationError) {
+          addHostnameCompensation();
+        }
+
+        throw err;
+      }
+
+      addHostnameCompensation();
+
+      const ddnsKey = await client.createDdnsKey({
+        description: `DDNS key for ${fqdn}`,
+        targets: [{ name: hostname, zoneName: ZONE }],
+      });
+
+      if (!ddnsKey.credentials.password) {
+        throw new Error(`No credentials returned when creating DDNS key for ${fqdn}`);
+      }
+
+      const { username, password } = ddnsKey.credentials;
+
+      compensations.push({
+        type: "delete_ddns_key",
+        undo: async () => {
+          await client.deleteDdnsKey(username);
+          logger.info(`Rolled back DDNS key ${username} for ${fqdn}`);
+        },
+      });
+
+      const encryptedPassword = await aesEncrypt(password);
+
+      const record = await createDynDnsConfig({
+        id: crypto.randomUUID(),
+        siteId,
+        hostname,
+        fqdn,
+        ddnsUsername: username,
+        ddnsPasswordEnc: encryptedPassword,
+        status: "active",
+        lastIp: null,
+        created: ddnsKey.createdAt ? new Date(ddnsKey.createdAt) : new Date(),
+        lastUpdated: ddnsKey.createdAt ? new Date(ddnsKey.createdAt) : new Date(),
+      });
+
+      indexUserActivity({
+        actionType: ActionType.DdnsProvision,
+        byUserId: userId,
+        byUsername: c.var.user.username,
+        byEntryOrgId: c.var.user.entryOrgId,
+        siteId,
+        created: new Date().toISOString(),
+        strActivityDetail: JSON.stringify({ action: "ddns_provision", fqdn }),
+      }).catch(err => logger.warn("Failed to log provisioning activity:", err));
+
+      return c.json({ data: record }, 201);
+    } catch (err) {
+      logger.error(`Provisioning failed for site ${siteId} (${hostname}):`, err);
+      await rollback(compensations, logger);
+
+      if (err instanceof SchemaValidationError) {
+        return c.json(
+          {
+            message: "Invalid response from No-IP API",
+            error: err.issues.map(i => i.message).join("; "),
+          },
+          502,
+        );
+      }
+
+      return c.json(
+        {
+          message: "Provisioning failed, all changes have been rolled back",
+          error: err instanceof Error ? err.message : "Unknown error",
+        },
+        500,
+      );
+    }
+  },
+);
+
+const zOptionalDate = z.coerce.date().optional();
+
+noipRouter.get("/usage/current", zValidator("query", z.object({ clientSubOrgId: zQueryId.optional() })), async c => {
+  const { clientSubOrgId } = c.req.valid("query");
+
+  const data = await getActiveHostnameCountSnapshotsBySubOrg(clientSubOrgId);
+
+  return c.json({ data });
+});
+
+noipRouter.get(
+  "/usage/snapshots",
+  zValidator(
+    "query",
+    z.object({
+      clientSubOrgId: zQueryId,
+      from: zOptionalDate,
+      to: zOptionalDate,
+    }),
+  ),
+  async c => {
+    const { clientSubOrgId, from, to } = c.req.valid("query");
+
+    const data = await getUsageSnapshotBySubOrgIdDateRange(clientSubOrgId, from ?? new Date(0), to ?? new Date());
+
+    return c.json({ data });
+  },
+);
+
+noipRouter.get(
+  "/usage/events",
+  zValidator(
+    "query",
+    z.object({
+      clientSubOrgId: zQueryId,
+      siteId: zQueryId.optional(),
+      from: zOptionalDate,
+      to: zOptionalDate,
+    }),
+  ),
+  async c => {
+    const { clientSubOrgId, siteId, from, to } = c.req.valid("query");
+
+    const data = await getProvisioningEvents(clientSubOrgId, siteId, from, to);
+
+    return c.json({ data });
+  },
+);
+
+noipRouter.get("/usage/account-summary", async c => {
+  const planLimit = Number.parseInt(process.env.NOIP_PLAN_HOSTNAME_LIMIT ?? "250", 10);
+
+  const [result] = await db.select({ total: count() }).from(dynDnsConfig).where(eq(dynDnsConfig.status, "active"));
+
+  const total = result?.total ?? 0;
+
+  return c.json({
+    data: {
+      activeHostnameCount: total,
+      planLimit,
+      usagePercent: Math.round((total / planLimit) * 100),
+    },
+  });
+});
+
+export default noipRouter;

@@ -28,6 +28,8 @@ import { startStreamReader } from "./streaming/streamReader";
 import { redis } from "./util/cache";
 import { apiPrefix, checkConfig } from "./util/config";
 import { addLogContext, customHonoLogFunction } from "./util/logger";
+import { startSnapshotJob } from "./util/scheduledJob";
+import noipRouter from "./routes/noip";
 
 checkConfig();
 
@@ -43,8 +45,12 @@ app.use("/*", async (c, next) => {
 app.use(honoLogger(customHonoLogFunction), prettyJSON());
 
 // exclude a few public routes from the auth check (vms has its own middleware)
-app.use("/*", except([`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`, `${apiPrefix}/vms/*`], authFailsafe));
-app.use("/*", except([`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`, `${apiPrefix}/vms/*`], decodeUser));
+// noip/usage/* routes are excluded; noip/provision uses the global middleware
+app.use(
+  "/*",
+  except([`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`, `${apiPrefix}/vms/*`, `${apiPrefix}/noip/usage/*`], authFailsafe),
+);
+app.use("/*", except([`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`, `${apiPrefix}/vms/*`, `${apiPrefix}/noip/usage/*`], decodeUser));
 
 app.get("/public/alive", async c => {
   const info = { name: packageDef.name, version: packageDef.version };
@@ -73,6 +79,7 @@ app.route("/inferences", inferencesRouter);
 app.route("/analytics", analyticsRouter);
 app.route("/vms", vmsRouter);
 app.route("/wireguard", wireguardRouter);
+app.route("/noip", noipRouter);
 app.route("/search", searchRouter);
 
 // OpenAPI and Swagger UI
@@ -92,6 +99,7 @@ app.openAPIRegistry.registerComponent("securitySchemes", "Bearer", {
 
 startPoller();
 startStreamReader(alertEventBus);
+startSnapshotJob();
 
 export default {
   port: +(process.env.DA_API_PORT || 3000),

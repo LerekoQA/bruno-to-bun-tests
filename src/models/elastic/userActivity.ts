@@ -7,6 +7,7 @@ export enum ActionType {
   AddUser = "add_user",
   EditUser = "edit_user",
   DeleteUser = "delete_user",
+  DdnsProvision = "ddns_provision",
   Unknown = "unknown",
 }
 

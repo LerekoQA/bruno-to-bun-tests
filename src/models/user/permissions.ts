@@ -19,6 +19,7 @@ export enum Resource {
   Sensor = "sensor",
   Event = "event",
   Hub = "hub",
+  DynDns = "dyndns",
 }
 
 // Some schemas for validating the permissions map

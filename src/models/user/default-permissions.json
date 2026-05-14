@@ -13,14 +13,16 @@
     "site": "read",
     "sensor": "read",
     "event": "read",
-    "hub": "read"
+    "hub": "read",
+    "dyndns": "*"
   },
   "site_admin": {
     "user": ["read", "create", "update"],
     "org": "read",
     "site": "*",
     "sensor": "*",
-    "hub": "*"
+    "hub": "*",
+    "dyndns": "*"
   },
   "sys_admin": {
     "user": "*",
@@ -28,7 +30,8 @@
     "site": "*",
     "sensor": "*",
     "event": "*",
-    "hub": "*"
+    "hub": "*",
+    "dyndns": "*"
   },
   "support": {
     "user": "read",

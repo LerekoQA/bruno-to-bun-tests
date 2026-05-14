@@ -11,3 +11,21 @@ export class ForbiddenError extends Error {
     this.name = "ForbiddenError";
   }
 }
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly body?: unknown,
+  ) {
+    super(message);
+    this.name = "NoIpApiError";
+  }
+}
+
+export class RateLimitError extends ApiError {
+  constructor(public readonly retryAfterMs?: number) {
+    super("No-IP API rate limit exceeded", 429);
+    this.name = "NoIpRateLimitError";
+  }
+}

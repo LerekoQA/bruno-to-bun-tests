@@ -15,6 +15,9 @@ import { sites, sitesRelations } from "./schemas/sites";
 import { userOrgRoles, userOrgRolesRelations } from "./schemas/userOrgRoles";
 import { hubs, hubsRelations } from "./schemas/hubs";
 import { users, usersRelations } from "./schemas/users";
+import { dynDnsConfig } from "./schemas/dyndnsConfiguration";
+import { provisioningEvent } from "./schemas/provisioningEvents";
+import { usageSnapshots } from "./schemas/usageSnapshots";
 
 // Add application name to connection string for metrics
 const url = new URL(process.env.DA_DB_CONNECTION_STRING);
@@ -47,6 +50,9 @@ export const db = drizzle(url.toString(), {
     sensorsRelations,
     hubs,
     hubsRelations,
+    dynDnsConfig,
+    provisioningEvent,
+    usageSnapshots,
   },
 });
 
