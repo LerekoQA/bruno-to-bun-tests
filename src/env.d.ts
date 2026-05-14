@@ -59,5 +59,12 @@ declare module "bun" {
 
     DA_SENDGRID_API_KEY: string;
     DA_LOG_LEVEL?: string;
+
+    // NoIP Config
+    DA_NOIP_API_KEY: string;
+    DA_NOIP_API_BASE_URL: string;
+    DA_NOIP_DDNS_URL: string;
+
+    DA_ENCRYPTION_KEY: string;
   }
 }
