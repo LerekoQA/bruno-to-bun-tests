@@ -1,5 +1,5 @@
 import { VmsAlertListItemSchema, type VmsStreamAlert } from "../models/elastic/alert";
-import { getAlertImageUrl, getAlertVideoUrl } from "../s3";
+import { getAlertImageUrl } from "../s3";
 import { buildAlertThumbnailUrl } from "../util/alertThumbnailToken";
 import { createRedisClient } from "../util/cache";
 import { logger as baseLogger } from "../util/logger";
@@ -57,7 +57,6 @@ export function startStreamReader(bus: EventBus<VmsStreamAlert>): { stop: () => 
             ...rest,
             thumbnailUrl: await buildAlertThumbnailUrl(filePath, vaFilename, s3Bucket),
             imageUrl: getAlertImageUrl(filePath, vaFilename, s3Bucket),
-            videoUrl: getAlertVideoUrl(filePath, s3Bucket, vfFilename),
           };
           const delayMs = Date.now() - alert.created;
           logger.debug("Publishing alert", { trackId: alert.trackId, siteId: alert.siteId, elasticDelayMs: delayMs });

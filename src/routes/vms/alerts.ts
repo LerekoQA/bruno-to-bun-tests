@@ -29,8 +29,13 @@ alertsRouter.get(
     }),
   ),
   async c => {
+    const { userId } = c.get("user");
     const { orgIds } = c.get("claims");
     const { limit, cursor, ...filters } = c.req.valid("query");
+
+    if (filters.siteIds?.length && !(await canVmsAccessSites(filters.siteIds, userId, orgIds))) {
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
 
     try {
       const { alerts, totalAlerts, timeTakenMs, nextCursor } = await searchAlerts(orgIds, filters, { cursor, limit });
@@ -57,6 +62,7 @@ alertsRouter.get(
 );
 
 alertsRouter.get("/:alertId", zValidator("param", z.object({ alertId: z.string() })), async c => {
+  const { userId } = c.get("user");
   const { orgIds } = c.get("claims");
   const { alertId } = c.req.valid("param");
 
@@ -66,7 +72,8 @@ alertsRouter.get("/:alertId", zValidator("param", z.object({ alertId: z.string()
       return c.json({ errorMessage: "Alert not found" }, 404);
     }
 
-    if (!orgIds.includes(alert.orgId)) {
+    const canAccessSite = await canVmsAccessSites([alert.siteId], userId, orgIds);
+    if (!canAccessSite) {
       return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
@@ -102,7 +109,7 @@ alertsRouter.put(
         return c.json({ errorMessage: "Alert not found" }, 404);
       }
 
-      const canAccessSite = canVmsAccessSites([existing.siteId], user.userId, orgIds);
+      const canAccessSite = await canVmsAccessSites([existing.siteId], user.userId, orgIds);
       if (!canAccessSite) {
         return c.json({ errorMessage: "Forbidden" }, 403);
       }
@@ -156,7 +163,9 @@ alertsRouter.put(
       if (!existing) {
         return c.json({ errorMessage: "Alert not found" }, 404);
       }
-      if (!orgIds.includes(existing.orgId)) {
+
+      const canAccessSite = await canVmsAccessSites([existing.siteId], user.userId, orgIds);
+      if (!canAccessSite) {
         return c.json({ errorMessage: "Forbidden" }, 403);
       }
 
