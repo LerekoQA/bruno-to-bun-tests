@@ -52,7 +52,7 @@ export function startStreamReader(bus: EventBus<VmsStreamAlert>): { stop: () => 
             lastId = entryId;
             continue;
           }
-          const { filePath, vaFilename, vfFilename, s3Bucket, ...rest } = parsed.data;
+          const { filePath, vaFilename, s3Bucket, ...rest } = parsed.data;
           const alert = {
             ...rest,
             thumbnailUrl: await buildAlertThumbnailUrl(filePath, vaFilename, s3Bucket),

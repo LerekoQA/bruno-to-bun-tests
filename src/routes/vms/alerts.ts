@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getAlertById, searchAlerts, updateAlertImproveAccuracyFlag, updateAlertStatus } from "../../elastic/alert";
 import { getVideoByAlertId } from "../../elastic/video";
 import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
+import { ReviewStatus } from "../../models/elastic/event";
 import { getAlertImageUrl, getAlertVideoUrl } from "../../s3";
 import { buildAlertThumbnailUrl } from "../../util/alertThumbnailToken";
 import { logger as baseLogger } from "../../util/logger";
@@ -12,6 +13,19 @@ import { buildQueryCursor, zQueryArray, zQueryCursor, zQueryId, zQueryNumber, zQ
 import { canVmsAccessSites } from "../../guards/vmsAccess";
 
 const logger = baseLogger.child({ label: "VMS-ALERTS" });
+
+const userActionableStatuses = [ReviewStatus.Unreviewed, ReviewStatus.Escalated, ReviewStatus.Resolved, ReviewStatus.Done];
+const noteRequiredStatuses: ReadonlyArray<ReviewStatus> = [ReviewStatus.Escalated, ReviewStatus.Resolved];
+
+const StatusUpdateBodySchema = z
+  .object({
+    status: z.enum(userActionableStatuses),
+    note: z.string().trim().min(1).optional(),
+  })
+  .refine(data => !noteRequiredStatuses.includes(data.status) || !!data.note, {
+    message: `note is required when status is one of: ${noteRequiredStatuses.join(", ")}`,
+    path: ["note"],
+  });
 
 const alertsRouter = new Hono<{ Variables: VmsValidatedVariables }>();
 
@@ -33,11 +47,11 @@ alertsRouter.get(
     const { orgIds } = c.get("claims");
     const { limit, cursor, ...filters } = c.req.valid("query");
 
-    if (filters.siteIds?.length && !(await canVmsAccessSites(filters.siteIds, userId, orgIds))) {
-      return c.json({ errorMessage: "Forbidden" }, 403);
-    }
-
     try {
+      if (filters.siteIds?.length && !(await canVmsAccessSites(filters.siteIds, userId, orgIds))) {
+        return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+
       const { alerts, totalAlerts, timeTakenMs, nextCursor } = await searchAlerts(orgIds, filters, { cursor, limit });
       logger.debug(`Found ${alerts.length} alerts in ${timeTakenMs}ms`);
 
@@ -96,7 +110,7 @@ alertsRouter.get("/:alertId", zValidator("param", z.object({ alertId: z.string()
 alertsRouter.put(
   "/:alertId/status",
   zValidator("param", z.object({ alertId: z.string() })),
-  zValidator("json", z.object({ status: z.string(), note: z.string().optional() })),
+  zValidator("json", StatusUpdateBodySchema),
   async c => {
     const { orgIds } = c.get("claims");
     const user = c.get("user");
