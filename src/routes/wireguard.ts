@@ -224,7 +224,7 @@ wireguardRouter.get(
       return c.json({ errorMessage: "Site not found" }, 404);
     }
 
-    const wireguardDeviceJson = (site.meta as Record<string, unknown>)?.wireguard_device;
+    const wireguardDeviceJson = site.meta?.wireguard_device;
 
     if (!wireguardDeviceJson) {
       return c.json({ errorMessage: "Missing wireguard device config" }, 404);

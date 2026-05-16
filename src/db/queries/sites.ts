@@ -8,6 +8,7 @@ import { alertWebUserEndPoint } from "../schemas/alertWebUserEndPoint";
 import { billingRates } from "../schemas/billingRates";
 import { orgs } from "../schemas/orgs";
 import { siteReturningColumns, sites } from "../schemas/sites";
+import { arrayRemoveNulls } from "../utils";
 import { hasEnabledWebEndPoint } from "./alertEndPoints";
 
 export function siteAccessibleByOrg(orgIds: ModelId[]) {

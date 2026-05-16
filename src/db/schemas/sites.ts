@@ -34,7 +34,7 @@ export const sites = pgTable(
     dynDnsPassword: varchar({ length: 256 }),
 
     note: text(),
-    meta: jsonb(),
+    meta: jsonb().$type<Record<string, unknown>>(),
     defaultAlertConfigs: jsonb(),
 
     disabledDate: timestamp({ withTimezone: true }),
