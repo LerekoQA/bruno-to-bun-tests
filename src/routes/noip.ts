@@ -24,6 +24,7 @@ import { SchemaValidationError } from "ky";
 import { ApiError } from "../util/errors";
 import { checkPermissions } from "../middleware/checkPermissions";
 import { Permissions, Resource } from "../models/user/permissions";
+import { sendDynDnsConfig } from "../util/email";
 
 const logger = baseLogger.child({ label: "NOIP-ROUTER" });
 const noipRouter = new Hono<{ Variables: ValidatedVariables }>();
@@ -42,10 +43,11 @@ noipRouter.post(
     "json",
     z.object({
       siteId: z.number().positive(),
+      recipientEmail: z.email(),
     }),
   ),
   async c => {
-    const { siteId } = c.req.valid("json");
+    const { siteId, recipientEmail } = c.req.valid("json");
     const userId = c.var.user.userId;
     addLogContext(c, { authUserId: userId });
     const client = getClient();
@@ -132,6 +134,14 @@ noipRouter.post(
         created: ddnsKey.createdAt ? new Date(ddnsKey.createdAt) : new Date(),
         lastUpdated: ddnsKey.createdAt ? new Date(ddnsKey.createdAt) : new Date(),
       });
+
+      sendDynDnsConfig({
+        recipients: [recipientEmail],
+        siteName: site.name,
+        fqdn: `${hostname}.${ZONE}`,
+        ddnsUsername: username,
+        ddnsPassword: ddnsKey.credentials.password,
+      }).catch(err => logger.warn("Failed to send DynDNS config email:", err));
 
       indexUserActivity({
         actionType: ActionType.DdnsProvision,

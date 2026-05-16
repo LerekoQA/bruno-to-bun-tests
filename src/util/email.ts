@@ -10,6 +10,14 @@ type ShareEmailParams = {
   event: { siteName: string; sensorHumanName: string; sensorIdStr: string };
 };
 
+type DynDnsConfigEmailParams = {
+  recipients: string[];
+  siteName: string;
+  fqdn: string;
+  ddnsUsername: string;
+  ddnsPassword: string;
+};
+
 export async function emailAnnotatedEvent({ imageBuffer, note, recipients, eventLink, user, event }: ShareEmailParams): Promise<void> {
   const sharerLabel = `${user.firstName} ${user.lastName} (${user.email})`;
 
@@ -46,5 +54,36 @@ export async function emailAnnotatedEvent({ imageBuffer, note, recipients, event
         disposition: "attachment",
       },
     ],
+  });
+}
+
+export async function sendDynDnsConfig({ recipients, siteName, fqdn, ddnsUsername, ddnsPassword }: DynDnsConfigEmailParams): Promise<void> {
+  const text = [
+    `Your DynDNS configuration for site "${siteName}" has been provisioned.`,
+    "",
+    `Hostname: ${fqdn}`,
+    `Username: ${ddnsUsername}`,
+    `Password: ${ddnsPassword}`,
+    "",
+    "Use these credentials to configure your DDNS client.",
+  ].join("\n");
+
+  const e = Bun.escapeHTML;
+  const html = `
+    <p>Your DynDNS configuration for site <strong>${e(siteName)}</strong> has been provisioned.</p>
+    <table>
+      <tr><td><strong>Hostname</strong></td><td>${e(fqdn)}</td></tr>
+      <tr><td><strong>Username</strong></td><td>${e(ddnsUsername)}</td></tr>
+      <tr><td><strong>Password</strong></td><td>${e(ddnsPassword)}</td></tr>
+    </table>
+    <p>Use these credentials to configure your DDNS client.</p>
+  `.trim();
+
+  await sgMail.send({
+    to: recipients,
+    from: SENDER_EMAIL,
+    subject: `DeepAlert — DynDNS Configuration for ${siteName}`,
+    text,
+    html,
   });
 }
