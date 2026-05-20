@@ -11,3 +11,6 @@ node_modules/
 .env.bruno
 bruno/.env.bruno
 CLIENT_GUIDE.md
+
+.claude
+.mcp.json

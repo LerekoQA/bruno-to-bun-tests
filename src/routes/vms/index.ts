@@ -10,6 +10,7 @@ import notesRouter from "./notes";
 import preferencesRouter from "./preferences";
 import sensorsRouter from "./sensors";
 import sitesRouter from "./sites";
+import streamsRouter from "./streams";
 
 const vmsRouter = new Hono();
 
@@ -25,6 +26,7 @@ vmsRouter.route("/sites", sitesRouter);
 vmsRouter.route("/sensors", sensorsRouter);
 vmsRouter.route("/preferences", preferencesRouter);
 vmsRouter.route("/notes", notesRouter);
+vmsRouter.route("/streams", streamsRouter);
 vmsRouter.get("/alive", async c => {
   return c.json({ message: "VMS is alive" });
 });
