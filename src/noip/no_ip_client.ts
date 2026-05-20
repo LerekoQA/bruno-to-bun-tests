@@ -1,4 +1,4 @@
-import ky, { isHTTPError, type KyInstance } from "ky";
+import ky, { type KyInstance } from "ky";
 import {
   CreateDdnsKeyResultSchema,
   DdnsKeySchema,
@@ -18,8 +18,7 @@ import {
   type RRSet,
   type ZoneDetail,
 } from "../models/noip/noIPScemas";
-import { ApiError, RateLimitError } from "../util/errors";
-import { convertCase, toSnakeCase } from "../util/cases";
+import { afterResponse, beforeError, beforeRequest } from "../util/hook";
 import z from "zod";
 
 export class NoIpClient {
@@ -37,88 +36,9 @@ export class NoIpClient {
         Accept: "application/json",
       },
       hooks: {
-        beforeRequest: [
-          async ({ request }) => {
-            const url = new URL(request.url);
-            const newParams = new URLSearchParams();
-
-            url.searchParams.forEach((value, key) => {
-              newParams.set(toSnakeCase(key), value);
-            });
-
-            url.search = newParams.toString();
-
-            // Non-JSON requests: just fix the URL
-            const contentType = request.headers.get("Content-Type") || "";
-            if (!contentType.includes("application/json")) {
-              return new Request(url.toString(), {
-                method: request.method,
-                headers: request.headers,
-                body: request.body,
-                signal: request.signal,
-              });
-            }
-
-            const body = await request.text();
-            if (!body) {
-              return new Request(url.toString(), {
-                method: request.method,
-                headers: request.headers,
-                signal: request.signal,
-              });
-            }
-
-            const parsed = JSON.parse(body);
-            const converted = convertCase(parsed, false);
-
-            return new Request(url.toString(), {
-              method: request.method,
-              headers: request.headers,
-              body: JSON.stringify(converted),
-              signal: request.signal,
-            });
-          },
-        ],
-        beforeError: [
-          async ({ error }) => {
-            if (!isHTTPError(error)) {
-              return error;
-            }
-            const { response } = error;
-            if (response.status === 429) {
-              return new RateLimitError();
-            }
-            return new ApiError(
-              `No-IP API ${error.request.method} ${error.request.url} returned ${response.status}`,
-              response.status,
-              error.data,
-            );
-          },
-        ],
-        afterResponse: [
-          async ({ response }) => {
-            //Convert JSON response body from snake_case to camelCase
-            const contentType = response.headers.get("Content-Type") || "";
-            if (!contentType.includes("application/json")) {
-              return response;
-            }
-
-            const text = await response.clone().text();
-            if (!text) {
-              return response;
-            }
-
-            const parsed = JSON.parse(text);
-            const converted = convertCase(parsed, true);
-
-            // Create a new Response with the converted body
-            return new Response(JSON.stringify(converted), {
-              status: response.status,
-              statusText: response.statusText,
-              headers: response.headers,
-            });
-          },
-        ],
+        beforeRequest: [beforeRequest()],
+        beforeError: [beforeError("No-IP API")],
+        afterResponse: [afterResponse()],
       },
     });
   }

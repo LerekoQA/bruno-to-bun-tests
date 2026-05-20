@@ -1,4 +1,4 @@
-import { integer, jsonb, pgTable, serial, text } from "drizzle-orm/pg-core";
+import { integer, pgTable, serial, text } from "drizzle-orm/pg-core";
 
 import { sites } from "./sites";
 
@@ -13,5 +13,4 @@ export const wireguard = pgTable("wireguard", {
   allowedIps: text().notNull(),
   persistentKeepalive: integer().notNull().default(25),
   deviceType: text().notNull(),
-  subnetMappings: jsonb(),
 });

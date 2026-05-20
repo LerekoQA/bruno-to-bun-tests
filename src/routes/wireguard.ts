@@ -1,35 +1,26 @@
 import { zValidator } from "@hono/zod-validator";
 import { eq } from "drizzle-orm";
+import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import { db } from "../db";
 import { billingRates } from "../db/schemas/billingRates";
 import { dataOrigin } from "../db/schemas/dataOrigin";
+import { sensors } from "../db/schemas/sensors";
 import { sites } from "../db/schemas/sites";
 import { canAccessSite } from "../guards/siteAccess";
-import { bypassResourceCheck } from "../middleware/authFailsafe";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { ModelIdSchema } from "../models/common/modelId";
 import { Permissions, Resource } from "../models/user/permissions";
 import { addLogContext, logger as baseLogger } from "../util/logger";
 import { zQueryId } from "../util/zodHelpers";
+import { type WireguardClient, getWireguardClient } from "../wireguard/client";
+import { cameraScanSchema } from "../models/wireguard/schema";
 
 const logger = baseLogger.child({ label: "WIREGUARD-ROUTER" });
 const wireguardRouter = new Hono<{ Variables: ValidatedVariables }>();
-
-function getWireguardConfig() {
-  const baseUrl = process.env.DA_WIREGUARD_SERVER_URL;
-  const apiToken = process.env.DA_WIREGUARD_SERVER_API_TOKEN;
-  if (!baseUrl || !apiToken) {
-    logger.error(
-      `WireGuard server is not configured: ${!baseUrl ? "DA_WIREGUARD_SERVER_URL" : "DA_WIREGUARD_SERVER_API_TOKEN"} is not set`,
-    );
-    return null;
-  }
-  return { baseUrl, apiToken };
-}
 
 async function checkBillingRate(siteId: number) {
   const [siteData] = await db
@@ -42,26 +33,28 @@ async function checkBillingRate(siteId: number) {
   return siteData?.dataOriginName === "alert_smtp_client";
 }
 
-wireguardRouter.get("/virtual-subnet/random", bypassResourceCheck, checkPermissions([Resource.Site, Permissions.Read]), async c => {
-  const wg = getWireguardConfig();
-  if (!wg) {
+async function withWireguard(
+  c: Context<{ Variables: ValidatedVariables }>,
+  siteId: number,
+  fn: (client: WireguardClient) => Promise<Response>,
+): Promise<Response> {
+  const siteAccess = await canAccessSite(siteId, c);
+  if (!siteAccess) {
+    return c.json({ errorMessage: "Forbidden" }, 403);
+  }
+
+  const client = getWireguardClient();
+  if (!client) {
     return c.json({ errorMessage: "WireGuard server is not configured" }, 501);
   }
 
   try {
-    const response = await fetch(`${wg.baseUrl}/peers/virtual-subnet/random`, {
-      headers: { "x-api-key": wg.apiToken },
-    });
-    const responseBody = await response.text();
-    return new Response(responseBody, {
-      status: response.status,
-      headers: { "Content-Type": response.headers.get("Content-Type") || "application/json" },
-    });
+    return await fn(client);
   } catch (err) {
     logger.error(err);
     return c.json({ errorMessage: "Internal server error" }, 500);
   }
-});
+}
 
 const siteIdParamSchema = z.object({ siteId: zQueryId });
 
@@ -76,29 +69,7 @@ const wireguardDeviceSchema = z.object({
 
 wireguardRouter.get("/:siteId", zValidator("param", siteIdParamSchema), checkPermissions([Resource.Site, Permissions.Read]), async c => {
   const { siteId } = c.req.valid("param");
-  const siteAccess = await canAccessSite(siteId, c);
-  if (!siteAccess) {
-    return c.json({ errorMessage: "Forbidden" }, 403);
-  }
-
-  const wg = getWireguardConfig();
-  if (!wg) {
-    return c.json({ errorMessage: "WireGuard server is not configured" }, 501);
-  }
-
-  try {
-    const response = await fetch(`${wg.baseUrl}/peers/${siteId}`, {
-      headers: { "x-api-key": wg.apiToken },
-    });
-    const responseBody = await response.text();
-    return new Response(responseBody, {
-      status: response.status,
-      headers: { "Content-Type": response.headers.get("Content-Type") || "application/json" },
-    });
-  } catch (err) {
-    logger.error(err);
-    return c.json({ errorMessage: "Internal server error" }, 500);
-  }
+  return withWireguard(c, siteId, client => client.getPeer(siteId));
 });
 
 wireguardRouter.get(
@@ -107,103 +78,7 @@ wireguardRouter.get(
   checkPermissions([Resource.Site, Permissions.Read]),
   async c => {
     const { siteId } = c.req.valid("param");
-    const siteAccess = await canAccessSite(siteId, c);
-    if (!siteAccess) {
-      return c.json({ errorMessage: "Forbidden" }, 403);
-    }
-
-    const wg = getWireguardConfig();
-    if (!wg) {
-      return c.json({ errorMessage: "WireGuard server is not configured" }, 501);
-    }
-
-    try {
-      const response = await fetch(`${wg.baseUrl}/peers/${siteId}/check-router`, {
-        headers: { "x-api-key": wg.apiToken },
-      });
-      const responseBody = await response.text();
-      return new Response(responseBody, {
-        status: response.status,
-        headers: { "Content-Type": response.headers.get("Content-Type") || "application/json" },
-      });
-    } catch (err) {
-      logger.error(err);
-      return c.json({ errorMessage: "Internal server error" }, 500);
-    }
-  },
-);
-
-wireguardRouter.get(
-  "/:siteId/subnet-mappings",
-  zValidator("param", siteIdParamSchema),
-  checkPermissions([Resource.Site, Permissions.Read]),
-  async c => {
-    const { siteId } = c.req.valid("param");
-    const siteAccess = await canAccessSite(siteId, c);
-    if (!siteAccess) {
-      return c.json({ errorMessage: "Forbidden" }, 403);
-    }
-
-    const wg = getWireguardConfig();
-    if (!wg) {
-      return c.json({ errorMessage: "WireGuard server is not configured" }, 501);
-    }
-
-    try {
-      const response = await fetch(`${wg.baseUrl}/peers/${siteId}/subnet-mappings`, {
-        headers: { "x-api-key": wg.apiToken },
-      });
-      const responseBody = await response.text();
-      return new Response(responseBody, {
-        status: response.status,
-        headers: { "Content-Type": response.headers.get("Content-Type") || "application/json" },
-      });
-    } catch (err) {
-      logger.error(err);
-      return c.json({ errorMessage: "Internal server error" }, 500);
-    }
-  },
-);
-
-const subnetMappingSchema = z.array(z.object({ real: z.string(), virtual: z.string(), name: z.string() }));
-
-wireguardRouter.put(
-  "/:siteId/subnet-mappings",
-  zValidator("param", siteIdParamSchema),
-  zValidator("json", subnetMappingSchema),
-  checkPermissions([Resource.Site, Permissions.Update]),
-  async c => {
-    const { siteId } = c.req.valid("param");
-    addLogContext(c, { siteId });
-
-    const siteAccess = await canAccessSite(siteId, c);
-    if (!siteAccess) {
-      return c.json({ errorMessage: "Forbidden" }, 403);
-    }
-
-    const wg = getWireguardConfig();
-    if (!wg) {
-      return c.json({ errorMessage: "WireGuard server is not configured" }, 501);
-    }
-
-    try {
-      const response = await fetch(`${wg.baseUrl}/peers/${siteId}/subnet-mappings`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": wg.apiToken,
-        },
-        body: JSON.stringify(c.req.valid("json")),
-      });
-      const responseBody = await response.text();
-      return new Response(responseBody, {
-        status: response.status,
-        headers: { "Content-Type": response.headers.get("Content-Type") || "application/json" },
-      });
-    } catch (err) {
-      logger.error(err);
-      return c.json({ errorMessage: "Internal server error" }, 500);
-    }
+    return withWireguard(c, siteId, client => client.checkRouter(siteId));
   },
 );
 
@@ -219,7 +94,6 @@ wireguardRouter.get(
     }
 
     const [site] = await db.select({ meta: sites.meta }).from(sites).where(eq(sites.id, siteId));
-
     if (!site) {
       return c.json({ errorMessage: "Site not found" }, 404);
     }
@@ -254,9 +128,7 @@ wireguardRouter.put(
     }
 
     const wireguardDeviceData = c.req.valid("json");
-
     const [site] = await db.select({ meta: sites.meta }).from(sites).where(eq(sites.id, siteId));
-
     if (!site) {
       return c.json({ errorMessage: "Site not found" }, 404);
     }
@@ -281,40 +153,13 @@ wireguardRouter.post(
     const { siteId, deviceType } = c.req.valid("json");
     addLogContext(c, { siteId });
 
-    const siteAccess = await canAccessSite(siteId, c);
-    if (!siteAccess) {
-      return c.json({ errorMessage: "Forbidden" }, 403);
-    }
-
     const validBilling = await checkBillingRate(siteId);
     logger.debug("Billing rate check", { siteId, validBilling });
     if (!validBilling) {
       return c.json({ errorMessage: "Invalid billing rate data origin" }, 400);
     }
 
-    const wg = getWireguardConfig();
-    if (!wg) {
-      return c.json({ errorMessage: "WireGuard server is not configured" }, 501);
-    }
-
-    try {
-      const response = await fetch(`${wg.baseUrl}/peers`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": wg.apiToken,
-        },
-        body: JSON.stringify({ site_id: siteId, device_type: deviceType }),
-      });
-      const responseBody = await response.text();
-      return new Response(responseBody, {
-        status: response.status,
-        headers: { "Content-Type": response.headers.get("Content-Type") || "application/json" },
-      });
-    } catch (err) {
-      logger.error(err);
-      return c.json({ errorMessage: "Internal server error" }, 500);
-    }
+    return withWireguard(c, siteId, client => client.createPeer(siteId, deviceType));
   },
 );
 
@@ -325,35 +170,59 @@ wireguardRouter.patch(
   async c => {
     const { siteId, deviceType } = c.req.valid("json");
     addLogContext(c, { siteId });
+    return withWireguard(c, siteId, client => client.patchPeer(siteId, deviceType));
+  },
+);
 
-    const siteAccess = await canAccessSite(siteId, c);
-    if (!siteAccess) {
-      return c.json({ errorMessage: "Forbidden" }, 403);
+wireguardRouter.delete(
+  "/:siteId",
+  zValidator("param", siteIdParamSchema),
+  checkPermissions([Resource.Site, Permissions.Delete]),
+  async c => {
+    const { siteId } = c.req.valid("param");
+    addLogContext(c, { siteId });
+    return withWireguard(c, siteId, client => client.deletePeer(siteId));
+  },
+);
+
+wireguardRouter.put(
+  "/:siteId/vxlan-ip",
+  zValidator("param", siteIdParamSchema),
+  zValidator("json", z.object({ vxlan_ip: z.cidrv4() })),
+  checkPermissions([Resource.Site, Permissions.Update]),
+  async c => {
+    const { siteId } = c.req.valid("param");
+    addLogContext(c, { siteId });
+    return withWireguard(c, siteId, client => client.setVxlanIp(siteId, c.req.valid("json").vxlan_ip));
+  },
+);
+
+wireguardRouter.post(
+  "/:siteId/scan",
+  zValidator("param", siteIdParamSchema),
+  zValidator("json", cameraScanSchema),
+  checkPermissions([Resource.Site, Permissions.Read]),
+  async c => {
+    const { siteId } = c.req.valid("param");
+    addLogContext(c, { siteId });
+    return withWireguard(c, siteId, client => client.scanCameras(siteId, c.req.valid("json")));
+  },
+);
+
+wireguardRouter.post(
+  "/:sensorIdStr/push-smtp",
+  zValidator("param", z.object({ sensorIdStr: z.string() })),
+  checkPermissions([Resource.Site, Permissions.Update]),
+  async c => {
+    const { sensorIdStr } = c.req.valid("param");
+    addLogContext(c, { sensorIdStr });
+
+    const [sensor] = await db.select({ siteId: sensors.siteId }).from(sensors).where(eq(sensors.sensorIdStr, sensorIdStr));
+    if (!sensor) {
+      return c.json({ errorMessage: "Sensor not found" }, 404);
     }
 
-    const wg = getWireguardConfig();
-    if (!wg) {
-      return c.json({ errorMessage: "WireGuard server is not configured" }, 501);
-    }
-
-    try {
-      const response = await fetch(`${wg.baseUrl}/peers`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": wg.apiToken,
-        },
-        body: JSON.stringify({ site_id: siteId, device_type: deviceType }),
-      });
-      const responseBody = await response.text();
-      return new Response(responseBody, {
-        status: response.status,
-        headers: { "Content-Type": response.headers.get("Content-Type") || "application/json" },
-      });
-    } catch (err) {
-      logger.error(err);
-      return c.json({ errorMessage: "Internal server error" }, 500);
-    }
+    return withWireguard(c, sensor.siteId, client => client.pushSmtp(sensorIdStr));
   },
 );
 

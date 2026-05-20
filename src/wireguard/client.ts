@@ -1,0 +1,69 @@
+import ky, { type KyInstance } from "ky";
+
+import { afterResponse, beforeRequest } from "../util/hook";
+import { logger as baseLogger } from "../util/logger";
+
+import type { CameraScanParams } from "../models/wireguard/schema";
+
+const logger = baseLogger.child({ label: "WIREGUARD-CLIENT" });
+
+export class WireguardClient {
+  private readonly api: KyInstance;
+
+  constructor(baseUrl: string, apiToken: string) {
+    this.api = ky.create({
+      prefix: baseUrl.replace(/\/$/, ""),
+      headers: { "x-api-key": apiToken },
+      throwHttpErrors: false,
+      retry: 0,
+      hooks: {
+        beforeRequest: [beforeRequest()],
+        afterResponse: [afterResponse()],
+      },
+    });
+  }
+
+  getPeer(siteId: number) {
+    return this.api.get(`peers/${siteId}`);
+  }
+
+  checkRouter(siteId: number) {
+    return this.api.get(`peers/${siteId}/check-router`);
+  }
+
+  createPeer(siteId: number, deviceType: string) {
+    return this.api.post("peers", { json: { siteId, deviceType } });
+  }
+
+  patchPeer(siteId: number, deviceType: string) {
+    return this.api.patch("peers", { json: { siteId, deviceType } });
+  }
+
+  deletePeer(siteId: number) {
+    return this.api.delete(`peers/${siteId}`);
+  }
+
+  setVxlanIp(siteId: number, vxlanIp: string) {
+    return this.api.put(`peers/${siteId}/vxlan-ip`, { json: { vxlanIp } });
+  }
+
+  scanCameras(siteId: number, params: CameraScanParams) {
+    return this.api.post(`camera/${siteId}/scan`, { json: params });
+  }
+
+  pushSmtp(sensorIdStr: string) {
+    return this.api.post(`camera/${sensorIdStr}/push-smtp`);
+  }
+}
+
+export function getWireguardClient(): WireguardClient | null {
+  const baseUrl = process.env.DA_WIREGUARD_SERVER_URL;
+  const apiToken = process.env.DA_WIREGUARD_SERVER_API_TOKEN;
+  if (!baseUrl || !apiToken) {
+    logger.error(
+      `WireGuard server is not configured: ${!baseUrl ? "DA_WIREGUARD_SERVER_URL" : "DA_WIREGUARD_SERVER_API_TOKEN"} is not set`,
+    );
+    return null;
+  }
+  return new WireguardClient(baseUrl, apiToken);
+}
