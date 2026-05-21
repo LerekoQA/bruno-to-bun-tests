@@ -10,6 +10,7 @@ import { ModelIdSchema } from "../../models/common/modelId";
 import { zQueryId } from "../../util/zodHelpers";
 
 const streamsRouter = new Hono<{ Variables: VmsValidatedVariables }>();
+const STREAMING_SERVER_URL = process.env.DA_STREAMING_SERVER_URL ?? "";
 const STREAMING_JWT_SECRET = process.env.DA_STREAMING_JWT_SECRET ?? "";
 
 const upstreamStreamResponseSchema = z.object({
@@ -18,7 +19,7 @@ const upstreamStreamResponseSchema = z.object({
 });
 
 streamsRouter.get("/:sensorId", zValidator("param", z.object({ sensorId: zQueryId })), async c => {
-  if (!STREAMING_JWT_SECRET) {
+  if (!STREAMING_JWT_SECRET || !STREAMING_SERVER_URL) {
     return c.json({ errorMessage: "streaming service misconfigured" }, 500);
   }
 
@@ -43,8 +44,7 @@ streamsRouter.get("/:sensorId", zValidator("param", z.object({ sensorId: zQueryI
       "HS256",
     );
 
-    const upstreamUrl = `${process.env.DA_STREAMING_SERVER_URL}/stream/${sensor.sensorIdStr}`;
-    const res = await fetch(upstreamUrl, {
+    const res = await fetch(`${STREAMING_SERVER_URL}/stream?sensor_id_str=${encodeURIComponent(sensor.sensorIdStr)}`, {
       headers: { Authorization: `Bearer ${streamingJwt}` },
     });
     if (!res.ok) {
@@ -62,7 +62,7 @@ streamsRouter.get("/:sensorId", zValidator("param", z.object({ sensorId: zQueryI
 });
 
 streamsRouter.post("/batch", zValidator("json", z.object({ sensorIds: z.array(ModelIdSchema).min(1).max(20) })), async c => {
-  if (!STREAMING_JWT_SECRET) {
+  if (!STREAMING_JWT_SECRET || !STREAMING_SERVER_URL) {
     return c.json({ errorMessage: "streaming service misconfigured" }, 500);
   }
 
@@ -90,7 +90,7 @@ streamsRouter.post("/batch", zValidator("json", z.object({ sensorIds: z.array(Mo
       "HS256",
     );
 
-    const res = await fetch(`${process.env.DA_STREAMING_SERVER_URL}/stream/${sensor.sensorIdStr}`, {
+    const res = await fetch(`${STREAMING_SERVER_URL}/stream?sensor_id_str=${encodeURIComponent(sensor.sensorIdStr)}`, {
       headers: { Authorization: `Bearer ${streamingJwt}` },
     });
     if (!res.ok) {
