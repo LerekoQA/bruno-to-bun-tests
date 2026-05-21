@@ -7,6 +7,7 @@ import { db } from "../db";
 import { indexUserActivity } from "../elastic";
 import { ActionType } from "../models/elastic/userActivity";
 import { createDynDnsConfig, getActiveHostnameCountSnapshotsBySubOrg } from "../db/queries/dyndnsConfigQueries";
+import { insertProvisioningEvent } from "../db/queries/provisioningEventQueries";
 import { dynDnsConfig } from "../db/schemas/dyndnsConfiguration";
 import { aesEncrypt } from "../util/aes256Encrypt";
 import { addLogContext, logger as baseLogger } from "../util/logger";
@@ -63,6 +64,11 @@ noipRouter.post(
     if (site == null) {
       logger.error(`Site with ID ${siteId} not found in database`);
       return c.json({ message: "Site not found" }, 404);
+    }
+
+    const clientSubOrgId = site.orgTree[2];
+    if (!clientSubOrgId) {
+      logger.warn(`Could not resolve client sub-org (level-3) for site ${siteId} — provisioning event will not be logged`);
     }
 
     const zoneCheck = await ensureZone(client, ZONE);
@@ -134,6 +140,19 @@ noipRouter.post(
         created: ddnsKey.createdAt ? new Date(ddnsKey.createdAt) : new Date(),
         lastUpdated: ddnsKey.createdAt ? new Date(ddnsKey.createdAt) : new Date(),
       });
+
+      if (clientSubOrgId) {
+        insertProvisioningEvent({
+          id: crypto.randomUUID(),
+          siteId,
+          clientSubOrgId,
+          hostname,
+          fqdn,
+          eventType: "provisioned",
+          provisionedBy: userId,
+          created: new Date(),
+        }).catch(err => logger.warn("Failed to insert provisioning event:", err));
+      }
 
       sendDynDnsConfig({
         recipients: [recipientEmail],

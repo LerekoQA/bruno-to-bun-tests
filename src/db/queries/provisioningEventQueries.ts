@@ -1,6 +1,11 @@
 import { and, eq, gte, lte, type SQL } from "drizzle-orm";
 import { db } from "..";
-import { provisioningEvent } from "../schemas/provisioningEvents";
+import { provisioningEvent, type ProvisioningEventInsert } from "../schemas/provisioningEvents";
+
+export async function insertProvisioningEvent(data: ProvisioningEventInsert) {
+  const [created] = await db.insert(provisioningEvent).values(data).returning();
+  return created;
+}
 
 export async function getProvisioningEvents(clientSubOrgId?: number, siteId?: number, from?: Date, to?: Date) {
   const conditions: (SQL | undefined)[] = [];
