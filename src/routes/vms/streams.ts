@@ -1,6 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { sign } from "hono/jwt";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
 
 import { getSensorById, getSensorsByIds } from "../../db/queries/sensors";
@@ -48,6 +49,10 @@ streamsRouter.get("/:sensorId", zValidator("param", z.object({ sensorId: zQueryI
       headers: { Authorization: `Bearer ${streamingJwt}` },
     });
     if (!res.ok) {
+      const body = (await res.text().catch(() => "")).trim();
+      if (res.status >= 400 && res.status < 500) {
+        return c.json({ errorMessage: body || "streaming service rejected request" }, res.status as ContentfulStatusCode);
+      }
       return c.json({ errorMessage: "streaming service unavailable" }, 502);
     }
 
@@ -76,12 +81,12 @@ streamsRouter.post("/batch", zValidator("json", z.object({ sensorIds: z.array(Mo
   async function fetchStream(sensorId: number) {
     const sensor = sensorById.get(sensorId);
     if (!sensor) {
-      throw new Error("sensor not found");
+      throw Object.assign(new Error("sensor not found"), { status: 404 });
     }
 
     const hasAccess = await canVmsAccessSensor(sensor.id, userId, orgIds);
     if (!hasAccess) {
-      throw new Error("forbidden");
+      throw Object.assign(new Error("forbidden"), { status: 403 });
     }
 
     const streamingJwt = await sign(
@@ -94,20 +99,28 @@ streamsRouter.post("/batch", zValidator("json", z.object({ sensorIds: z.array(Mo
       headers: { Authorization: `Bearer ${streamingJwt}` },
     });
     if (!res.ok) {
-      throw new Error("streaming service unavailable");
+      const body = (await res.text().catch(() => "")).trim();
+      if (res.status >= 400 && res.status < 500) {
+        throw Object.assign(new Error(body || "streaming service rejected request"), { status: res.status });
+      }
+      throw Object.assign(new Error("streaming service unavailable"), { status: 502 });
     }
 
     const parsed = upstreamStreamResponseSchema.safeParse(await res.json());
     if (!parsed.success) {
-      throw new Error("invalid streaming service response");
+      throw Object.assign(new Error("invalid streaming service response"), { status: 502 });
     }
     return { sensorId: sensor.id, hlsUrl: parsed.data.hls_url, token: parsed.data.token };
   }
 
   const results = await Promise.allSettled(sensorIds.map(fetchStream));
-  const streams = results.map((r, i) =>
-    r.status === "fulfilled" ? r.value : { sensorId: sensorIds[i], error: (r.reason as Error).message },
-  );
+  const streams = results.map((r, i) => {
+    if (r.status === "fulfilled") {
+      return r.value;
+    }
+    const reason = r.reason as Error & { status?: number };
+    return { sensorId: sensorIds[i], error: reason.message, status: reason.status ?? 500 };
+  });
   return c.json({ streams });
 });
 
