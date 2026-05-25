@@ -116,7 +116,7 @@ usersRouter.post(
 
     // Fire-and-forget: log the user activity
     indexUserActivity(
-      createAddUserActivity({
+      ...createAddUserActivity({
         byUserId: currentUser.userId,
         byUsername: currentUser.username,
         byEntryOrgId: currentUser.entryOrgId,
@@ -348,7 +348,7 @@ usersRouter.delete(
 
     // Fire-and-forget: log the user activity
     indexUserActivity(
-      createDeleteUserActivity({
+      ...createDeleteUserActivity({
         byUserId: c.var.user.userId,
         byUsername: c.var.user.username,
         byEntryOrgId: c.var.user.entryOrgId,

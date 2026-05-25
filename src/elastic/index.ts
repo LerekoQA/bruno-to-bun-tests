@@ -1,6 +1,7 @@
 import { Client, HttpConnection } from "@elastic/elasticsearch";
 import type { ClientOptions } from "@elastic/elasticsearch/lib/client";
 
+import { insertUserActivity } from "../db/queries/timescale/userActivity";
 import type { UserActivityModel } from "../models/elastic/userActivity";
 import { convertCase } from "../util/cases";
 import { logger } from "../util/logger";
@@ -27,10 +28,19 @@ if (process.env.DA_ELASTIC_API_KEY) {
 
 export const elasticClient = new Client(clientOptions);
 
-// Index a user activity and returns the id of the document
-export async function indexUserActivity(activity: UserActivityModel): Promise<string> {
+// `activityDetail` is the raw object stored as jsonb in Timescale; the ES
+// doc gets the stringified version on `activity.strActivityDetail`.
+export async function indexUserActivity(activity: UserActivityModel, activityDetail?: Record<string, unknown>): Promise<string> {
   const index = getIndexName(process.env.DA_USER_ACTIVITY_ALIAS);
   const res = await elasticClient.index({ index, body: convertCase(activity, false) as Record<string, unknown> });
+
+  // Dual-write to timescale; ES is authoritative during cutover.
+  try {
+    await insertUserActivity({ ...activity, activityDetail });
+  } catch (err) {
+    logger.error("Timescale dual-write failed (user activity)", err);
+  }
+
   return res._id;
 }
 

@@ -16,20 +16,21 @@ import packageDef from "../../package.json";
 
 const SYSTEM_NAME = packageDef.name;
 
-function createUserActivity<T extends Record<string, unknown>>(actionType: ActionType, options: UserActivityOptions<T>): UserActivityModel {
-  return {
-    byUserId: options.byUserId,
-    byUsername: options.byUsername,
-    byEntryOrgId: options.byEntryOrgId,
+// Returns [esModel, rawActivityDetail] — the ES model carries the
+// stringified detail; the raw detail is forwarded to the Timescale dual-write.
+function createUserActivity<T extends Record<string, unknown>>(
+  actionType: ActionType,
+  options: UserActivityOptions<T>,
+): [UserActivityModel, T] {
+  const { activityDetail, ...rest } = options;
+  const activity: UserActivityModel = {
+    ...rest,
     system: SYSTEM_NAME,
     actionType,
-    orgId: options.orgId,
-    orgName: options.orgName,
-    userId: options.userId,
-    username: options.username,
     created: new Date().toISOString(),
-    strActivityDetail: JSON.stringify(convertCase(options.activityDetail, false)),
+    strActivityDetail: JSON.stringify(convertCase(activityDetail, false)),
   };
+  return [activity, activityDetail];
 }
 
 export const createAddUserActivity = (options: UserActivityOptions<AddUserActivityDetail>) =>
@@ -58,7 +59,7 @@ export async function logEditUserActivity(
       return;
     }
     await indexUserActivity(
-      createEditUserActivity({
+      ...createEditUserActivity({
         ...options,
         userId,
         username: user.username,

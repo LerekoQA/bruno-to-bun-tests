@@ -1,21 +1,37 @@
-import type { ModelId } from "../models/common/modelId";
 import type { estypes } from "@elastic/elasticsearch";
 import { z } from "zod";
+import { setAlertSuppressionAtomic } from "../db/queries/timescale/alert";
+import { setImproveAccuracyFlag } from "../db/queries/timescale/eventFlags";
+import { insertReview, type ReviewLogEntry as TimescaleReviewLogEntry } from "../db/queries/timescale/eventReview";
+import { FlaggableType } from "../db/schemas/timescale/eventFlags";
+import type { ModelId } from "../models/common/modelId";
 import { type AlertType, type Alert, AlertSchema, VmsAlertListItemSchema } from "../models/elastic/alert";
 import { convertCase } from "../util/cases";
+import type { EventListBaseFilters } from "../util/events";
 import { logger as baseLogger } from "../util/logger";
+import { isUuidV7 } from "../util/uuidv7";
 import { getSchemaKeys } from "../util/zodHelpers";
 import { elasticClient } from "./index";
-import { mapElasticHits } from "./util";
 import { buildCommonFilters, type OffsetCursor, searchCollapsedByTrackId } from "./queries";
-import type { EventListBaseFilters } from "../util/events";
+import { mapElasticHits } from "./util";
 
 const logger = baseLogger.child({ label: "ELASTIC-ALERT" });
+
+// Legacy alert docs may lack `track_id`; fall back to the ES `_id` so every
+// alert has a stable id for cursoring and Timescale dual-writes. Exported
+// so consumers downstream of `mapElasticHits` / `pushAlerts` (e.g.
+// `streamReader`) can apply the same safety net.
+export function withAlertTrackIdFallback<T extends Record<string, unknown>>(hit: T): T {
+  if (!hit.trackId && hit.id) {
+    return { ...hit, trackId: hit.id };
+  }
+  return hit;
+}
 
 function parseAlertHits(hits: Record<string, unknown>[]): z.infer<typeof VmsAlertListItemSchema>[] {
   const alerts: z.infer<typeof VmsAlertListItemSchema>[] = [];
   for (const hit of hits) {
-    const result = VmsAlertListItemSchema.safeParse(hit);
+    const result = VmsAlertListItemSchema.safeParse(withAlertTrackIdFallback(hit));
     if (result.success) {
       alerts.push(result.data);
     } else {
@@ -143,7 +159,7 @@ export async function getAlertById(id: string) {
     _source: getSchemaKeys(AlertSchema, true),
   });
 
-  const alerts = z.array(AlertSchema).parse(mapElasticHits(res.hits.hits));
+  const alerts = z.array(AlertSchema).parse(mapElasticHits(res.hits.hits).map(withAlertTrackIdFallback));
   return alerts?.[0];
 }
 
@@ -160,33 +176,53 @@ export async function fetchAlertsSince(since: Date): Promise<z.infer<typeof VmsA
 }
 
 export async function updateAlertImproveAccuracyFlag(
-  docId: string,
-  index: string,
+  alert: Alert,
   improveAccuracyFlag: boolean,
   userId: number,
   username: string,
   reasonForFlag?: string,
 ) {
+  const flaggedAt = new Date();
   await elasticClient.update({
-    index,
-    id: docId,
+    index: alert.index,
+    id: alert.id,
     refresh: "wait_for",
     doc: convertCase(
       {
         improveAccuracyFlag,
         improveAccuracyUserId: userId,
         improveAccuracyUsername: username,
-        improveAccuracyTimestamp: new Date().toISOString(),
+        improveAccuracyTimestamp: flaggedAt.toISOString(),
         ...(reasonForFlag !== undefined && { reasonForFlag }),
       },
       false,
     ),
   });
+
+  // Dual-write to timescale; ES is authoritative during cutover.
+  if (!isUuidV7(alert.trackId)) {
+    logger.warn("Skipping Timescale dual-write: alert.trackId is not a UUIDv7", { trackId: alert.trackId, alertId: alert.id });
+    return;
+  }
+  try {
+    await setImproveAccuracyFlag({
+      flaggableType: FlaggableType.Alert,
+      flaggableId: alert.trackId,
+      flagged: improveAccuracyFlag,
+      reason: reasonForFlag,
+      userId,
+      username,
+      flaggedAt,
+    });
+  } catch (err) {
+    logger.error("Timescale dual-write failed (improve-accuracy flag)", err);
+  }
 }
 
 export async function updateAlertStatus(alert: Alert, status: string, userId: ModelId, username: string, note?: string) {
-  const now = new Date().toISOString();
-  const logEntry = {
+  const reviewTimestamp = new Date();
+  const now = reviewTimestamp.toISOString();
+  const logEntry: TimescaleReviewLogEntry = {
     entryType: "status_change",
     content: note,
     created: now,
@@ -194,6 +230,7 @@ export async function updateAlertStatus(alert: Alert, status: string, userId: Mo
     logUsername: username,
     reviewStatus: status,
   };
+  const reviewLogs = [...(alert.reviewLogs ?? []), logEntry];
 
   await elasticClient.update({
     index: alert.index,
@@ -205,24 +242,42 @@ export async function updateAlertStatus(alert: Alert, status: string, userId: Mo
         reviewUserId: userId,
         reviewUsername: username,
         lastUpdated: now,
-        reviewLogs: [...(alert.reviewLogs ?? []), logEntry],
+        reviewLogs,
       },
       false,
     ),
   });
+
+  // Dual-write to timescale; ES is authoritative during cutover.
+  if (!isUuidV7(alert.trackId)) {
+    logger.warn("Skipping Timescale dual-write: alert.trackId is not a UUIDv7", { trackId: alert.trackId, alertId: alert.id });
+    return;
+  }
+  try {
+    await insertReview({
+      alertId: alert.trackId,
+      reviewStatus: status,
+      reviewUserId: userId,
+      reviewUsername: username,
+      reviewTimestamp,
+      reviewLogs,
+    });
+  } catch (err) {
+    logger.error("Timescale dual-write failed (review)", err);
+  }
 }
 
 export async function updateAlertSuppressFlag(
-  docId: string,
-  index: string,
+  alert: Alert,
   suppressFlag: boolean,
   userId: number,
   username: string,
   reasonForFlag?: string,
 ) {
+  const flaggedAt = new Date();
   await elasticClient.update({
-    index,
-    id: docId,
+    index: alert.index,
+    id: alert.id,
     refresh: "wait_for",
     doc: convertCase(
       {
@@ -232,10 +287,30 @@ export async function updateAlertSuppressFlag(
           improveAccuracyFlag: true,
           improveAccuracyUserId: userId,
           improveAccuracyUsername: username,
-          improveAccuracyTimestamp: new Date().toISOString(),
+          improveAccuracyTimestamp: flaggedAt.toISOString(),
         }),
       },
       false,
     ),
   });
+
+  // Silencing also raises the improve-accuracy flag (matches ES behaviour);
+  // unsilencing does not clear it. Wrapped in a transaction so the suppress
+  // column and the event_flags row can't diverge.
+  if (!isUuidV7(alert.trackId)) {
+    logger.warn("Skipping Timescale dual-write: alert.trackId is not a UUIDv7", { trackId: alert.trackId, alertId: alert.id });
+    return;
+  }
+  try {
+    await setAlertSuppressionAtomic({
+      alertId: alert.trackId,
+      suppressFlag,
+      reason: reasonForFlag,
+      userId,
+      username,
+      flaggedAt,
+    });
+  } catch (err) {
+    logger.error("Timescale dual-write failed (suppress flag)", err);
+  }
 }

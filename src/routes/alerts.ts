@@ -41,7 +41,7 @@ alertsRouter.patch(
 
     try {
       const comment = body.flagged ? body.comment : undefined;
-      await updateAlertImproveAccuracyFlag(alertId, alert.index, body.flagged, userId, username, comment);
+      await updateAlertImproveAccuracyFlag(alert, body.flagged, userId, username, comment);
       return c.json({}, { status: 200 });
     } catch (err) {
       logger.error(err);
@@ -72,7 +72,7 @@ alertsRouter.patch(
     }
 
     try {
-      await updateAlertSuppressFlag(alertId, alert.index, silenced, userId, username, comment);
+      await updateAlertSuppressFlag(alert, silenced, userId, username, comment);
       return c.json({}, { status: 200 });
     } catch (err) {
       logger.error(err);

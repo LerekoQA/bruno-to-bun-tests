@@ -16,6 +16,7 @@ declare module "bun" {
 
     // Postgres
     DA_DB_CONNECTION_STRING: string;
+    DA_TIMESCALE_DB_CONNECTION_STRING: string;
     DA_DEBUG_SQL?: string;
 
     // Redis

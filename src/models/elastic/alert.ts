@@ -1,4 +1,3 @@
-import { randomUUIDv7 } from "bun";
 import { z } from "zod";
 import { zEpochDate } from "../../util/zodHelpers";
 import { ModelIdSchema } from "../common/modelId";
@@ -39,7 +38,8 @@ const ReviewLogEntrySchema = z.object({
 export const AlertSchema = z.object({
   id: z.string(), // ElasticSearch documentId
   index: z.string(), // Exact index the document was found in
-  trackId: z.string().default(() => randomUUIDv7()),
+  // Falls back to the ES `_id` if absent on the doc — see `withAlertTrackIdFallback` in elastic/alert.ts.
+  trackId: z.string(),
   alertConfigId: ModelIdSchema.optional(),
   alertConfigName: z.string().optional(),
   alertConfigType: z.string(),

@@ -162,15 +162,21 @@ noipRouter.post(
         ddnsPassword: ddnsKey.credentials.password,
       }).catch(err => logger.warn("Failed to send DynDNS config email:", err));
 
-      indexUserActivity({
-        actionType: ActionType.DdnsProvision,
-        byUserId: userId,
-        byUsername: c.var.user.username,
-        byEntryOrgId: c.var.user.entryOrgId,
-        siteId,
-        created: new Date().toISOString(),
-        strActivityDetail: JSON.stringify({ action: "ddns_provision", fqdn }),
-      }).catch(err => logger.warn("Failed to log provisioning activity:", err));
+      {
+        const activityDetail = { action: "ddns_provision", fqdn };
+        indexUserActivity(
+          {
+            actionType: ActionType.DdnsProvision,
+            byUserId: userId,
+            byUsername: c.var.user.username,
+            byEntryOrgId: c.var.user.entryOrgId,
+            siteId,
+            created: new Date().toISOString(),
+            strActivityDetail: JSON.stringify(activityDetail),
+          },
+          activityDetail,
+        ).catch(err => logger.warn("Failed to log provisioning activity:", err));
+      }
 
       return c.json({ data: record }, 201);
     } catch (err) {

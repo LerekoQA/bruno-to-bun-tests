@@ -41,7 +41,7 @@ inferencesRouter.patch(
 
     try {
       const comment = body.flagged ? body.comment : undefined;
-      await updateInferenceImproveAccuracyFlag(inferenceId, inference.index, body.flagged, userId, username, comment);
+      await updateInferenceImproveAccuracyFlag(inference, body.flagged, userId, username, comment);
       return c.json({}, { status: 200 });
     } catch (err) {
       logger.error(err);

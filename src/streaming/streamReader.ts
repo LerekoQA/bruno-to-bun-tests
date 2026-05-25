@@ -1,3 +1,4 @@
+import { withAlertTrackIdFallback } from "../elastic/alert";
 import { VmsAlertListItemSchema, type VmsStreamAlert } from "../models/elastic/alert";
 import { getAlertImageUrl } from "../s3";
 import { buildAlertThumbnailUrl } from "../util/alertThumbnailToken";
@@ -46,7 +47,7 @@ export function startStreamReader(bus: EventBus<VmsStreamAlert>): { stop: () => 
             continue;
           }
 
-          const parsed = VmsAlertListItemSchema.safeParse(JSON.parse(dataValue));
+          const parsed = VmsAlertListItemSchema.safeParse(withAlertTrackIdFallback(JSON.parse(dataValue) as Record<string, unknown>));
           if (!parsed.success) {
             logger.warn(`Skipping invalid alert in entry ${entryId}: ${parsed.error.message}`);
             lastId = entryId;

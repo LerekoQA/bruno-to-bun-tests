@@ -1,0 +1,29 @@
+import { z } from "@hono/zod-openapi";
+import { drizzle } from "drizzle-orm/postgres-js";
+
+import packageDef from "../../package.json";
+import { createConnectionCheck } from "./connectionCheck";
+import { alert } from "./schemas/timescale/alert";
+import { eventFlags } from "./schemas/timescale/eventFlags";
+import { eventReview } from "./schemas/timescale/eventReview";
+import { userActivity } from "./schemas/timescale/userActivity";
+
+const url = new URL(process.env.DA_TIMESCALE_DB_CONNECTION_STRING);
+if (!url.searchParams.has("application_name")) {
+  url.searchParams.set("application_name", packageDef.name);
+}
+
+export const timescale = drizzle(url.toString(), {
+  casing: "snake_case",
+  logger: z.stringbool().default(false).parse(process.env.DA_DEBUG_SQL),
+  schema: {
+    alert,
+    eventFlags,
+    eventReview,
+    userActivity,
+  },
+});
+
+export const checkTimescaleConnection = createConnectionCheck(timescale, "Timescale", process.env.DA_TIMESCALE_DB_CONNECTION_STRING);
+
+export type Timescale = typeof timescale;

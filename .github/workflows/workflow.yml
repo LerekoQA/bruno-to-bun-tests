@@ -39,3 +39,5 @@ jobs:
         run: bun test
         env:
           DA_ELASTIC_URL: http://localhost:9200
+          DA_DB_CONNECTION_STRING: postgresql://postgres@localhost:5432/postgres
+          DA_TIMESCALE_DB_CONNECTION_STRING: postgresql://postgres@localhost:5432/timescale

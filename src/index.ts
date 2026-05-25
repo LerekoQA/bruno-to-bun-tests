@@ -7,6 +7,7 @@ import { logger as honoLogger } from "hono/logger";
 import { prettyJSON } from "hono/pretty-json";
 import packageDef from "../package.json";
 import { checkDbConnection } from "./db";
+import { checkTimescaleConnection } from "./db/timescale";
 import { checkElasticConnection } from "./elastic";
 import { authFailsafe } from "./middleware/authFailsafe";
 import { decodeUser } from "./middleware/decodeUser";
@@ -60,6 +61,10 @@ app.get("/public/alive", async c => {
 
   if (!(await checkDbConnection())) {
     return c.json({ ...info, message: "Database not connected" }, 500);
+  }
+
+  if (!(await checkTimescaleConnection())) {
+    return c.json({ ...info, message: "Timescale not connected" }, 500);
   }
 
   if (!(await checkElasticConnection())) {

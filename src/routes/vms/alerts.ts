@@ -183,7 +183,7 @@ alertsRouter.put(
         return c.json({ errorMessage: "Forbidden" }, 403);
       }
 
-      await updateAlertImproveAccuracyFlag(existing.id, existing.index, flagged, user.userId, user.username, reason);
+      await updateAlertImproveAccuracyFlag(existing, flagged, user.userId, user.username, reason);
       return c.json({ ...existing, improveAccuracyFlag: flagged });
     } catch (err) {
       logger.error(err);

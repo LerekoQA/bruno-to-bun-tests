@@ -2,8 +2,7 @@ import { z } from "@hono/zod-openapi";
 import { drizzle } from "drizzle-orm/postgres-js";
 
 import packageDef from "../../package.json";
-import { logger } from "../util/logger";
-import { sanitizeUrl } from "../util/password";
+import { createConnectionCheck } from "./connectionCheck";
 import { alertEndPoints, alertEndPointsRelations } from "./schemas/alertEndPoints";
 import { alertWebUserOrg, alertWebUserOrgRelations } from "./schemas/alertWebUserOrg";
 import { alertWebUserRole, alertWebUserRoleRelations } from "./schemas/alertWebUserRole";
@@ -56,32 +55,6 @@ export const db = drizzle(url.toString(), {
   },
 });
 
-let dbReady = false;
-let lastDbCheck = Date.now();
-// DB connection status is stale if it hasn't been checked in the last 5 seconds
-const DB_STALE_TIMEOUT = 5000;
-
-async function testConnection() {
-  try {
-    await db.execute("SELECT 1");
-    if (!dbReady) {
-    }
-    logger.debug("Database connection established", { url: sanitizeUrl(process.env.DA_DB_CONNECTION_STRING) });
-    dbReady = true;
-  } catch (_error) {
-    logger.warn("Database connection failed", { url: sanitizeUrl(process.env.DA_DB_CONNECTION_STRING) });
-    dbReady = false;
-  }
-  lastDbCheck = Date.now();
-}
-
-export async function checkDbConnection() {
-  if (lastDbCheck + DB_STALE_TIMEOUT < Date.now()) {
-    await testConnection();
-  }
-  return dbReady;
-}
-
-testConnection();
+export const checkDbConnection = createConnectionCheck(db, "Database", process.env.DA_DB_CONNECTION_STRING);
 
 export type DB = typeof db;
