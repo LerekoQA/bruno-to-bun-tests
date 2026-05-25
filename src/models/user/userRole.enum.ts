@@ -4,6 +4,7 @@ import { intersection } from "es-toolkit/array";
 export enum UserRole {
   BusinessIntelligence = "business_intelligence",
   Default = "default",
+  HubActivation = "hub_activation",
   MoveSite = "move_site",
   OrgAdmin = "org_admin",
   SiteAdmin = "site_admin",
