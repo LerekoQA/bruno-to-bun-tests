@@ -7,20 +7,6 @@ export async function getSensorListBySiteIds(siteIds: ModelId[]) {
   return db.select(defaultReturningSensorColumns).from(sensors).where(inArray(sensors.siteId, siteIds));
 }
 
-export async function getSensorByIdStr(sensorIdStr: string) {
-  const [sensor] = await db
-    .select({
-      id: sensors.id,
-      siteId: sensors.siteId,
-      humanName: sensors.humanName,
-      sensorIdStr: sensors.sensorIdStr,
-    })
-    .from(sensors)
-    .where(and(eq(sensors.sensorIdStr, sensorIdStr), eq(sensors.enabled, true)))
-    .limit(1);
-  return sensor ?? null;
-}
-
 export async function getSensorById(id: ModelId) {
   const [sensor] = await db
     .select({
@@ -53,4 +39,8 @@ export async function getSensorsByIds(ids: ModelId[]) {
 export async function updateSensorMuteUntil(sensorId: ModelId, muteUntil: Date | null) {
   const [updated] = await db.update(sensors).set({ muteUntil }).where(eq(sensors.id, sensorId)).returning(defaultReturningSensorColumns);
   return updated;
+}
+
+export async function updateSiteSensorsMuteUntil(siteId: ModelId, muteUntil: Date | null) {
+  return db.update(sensors).set({ muteUntil }).where(eq(sensors.siteId, siteId)).returning({ id: sensors.id });
 }

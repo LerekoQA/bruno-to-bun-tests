@@ -2,10 +2,13 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { getSensorListBySiteIds, updateSensorMuteUntil } from "../../db/queries/sensors";
+import { getSensorById, getSensorListBySiteIds, updateSensorMuteUntil } from "../../db/queries/sensors";
+import { getSiteMetaBySiteId } from "../../db/queries/sites";
+import { authorizeMute, authorizeUnmute } from "../../guards/muteRole";
 import { canVmsAccessSensor, canVmsAccessSites } from "../../guards/vmsAccess";
 import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
 import { logger as baseLogger } from "../../util/logger";
+import { extractSensorSop } from "../../util/sop";
 import { zQueryArray, zQueryId, zQueryValidator } from "../../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "VMS-SENSORS" });
@@ -31,6 +34,38 @@ sensorsRouter.get("/", zQueryValidator(z.object({ siteIds: zQueryArray(zQueryId)
   }
 });
 
+sensorsRouter.get("/:sensorId/sop", zValidator("param", z.object({ sensorId: zQueryId })), async c => {
+  const { userId } = c.get("user");
+  const { orgIds } = c.get("claims");
+  const { sensorId } = c.req.valid("param");
+
+  try {
+    const hasAccess = await canVmsAccessSensor(sensorId, userId, orgIds);
+    if (!hasAccess) {
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    const sensor = await getSensorById(sensorId);
+
+    if (!sensor) {
+      return c.json({ errorMessage: "Sensor not found" }, 404);
+    }
+
+    const siteSop = await getSiteMetaBySiteId(sensor.siteId);
+
+    if (!siteSop) {
+      return c.json({ errorMessage: "Sensor SOP not found" }, 404);
+    }
+
+    const sensorSop = extractSensorSop((siteSop.meta as Record<string, unknown>) ?? {}, sensor.sensorIdStr);
+
+    return c.json({ sop: sensorSop, updatedAt: siteSop.updatedAt });
+  } catch (err) {
+    logger.error(err);
+    return c.json({ errorMessage: "Failed to fetch sensor SOP" }, 500);
+  }
+});
+
 sensorsRouter.put(
   "/:sensorId/mute",
   zValidator("param", z.object({ sensorId: z.coerce.number().int().positive() })),
@@ -45,6 +80,12 @@ sensorsRouter.put(
       const hasAccess = await canVmsAccessSensor(sensorId, userId, orgIds);
       if (!hasAccess) {
         return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+
+      const auth = await authorizeMute(userId, duration);
+      if (!auth.allowed) {
+        const errorMessage = auth.reason === "duration_exceeds_role" ? "Mute duration exceeds your role limit" : "Forbidden";
+        return c.json({ errorMessage }, 403);
       }
 
       const muteUntil = new Date(Date.now() + duration * 1000);
@@ -68,6 +109,10 @@ sensorsRouter.put("/:sensorId/unmute", zValidator("param", z.object({ sensorId: 
   try {
     const hasAccess = await canVmsAccessSensor(sensorId, userId, orgIds);
     if (!hasAccess) {
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    if (!(await authorizeUnmute(userId))) {
       return c.json({ errorMessage: "Forbidden" }, 403);
     }
 

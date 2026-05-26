@@ -1,16 +1,29 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
-
-import { getAlertById, searchAlerts, updateAlertImproveAccuracyFlag, updateAlertStatus } from "../../elastic/alert";
+import { getAuraClient } from "../../aura";
+import {
+  bulkUpdateAlertsStatus,
+  getAlertById,
+  getAlertsByIds,
+  searchAlerts,
+  updateAlertAuraCallout,
+  updateAlertImproveAccuracyFlag,
+  updateAlertStatus,
+} from "../../elastic/alert";
+import { logBulkUpdateAlertsActivity } from "../../elastic/userActivity";
 import { getVideoByAlertId } from "../../elastic/video";
+import { canVmsAccessSites } from "../../guards/vmsAccess";
+import { hasWebRole } from "../../guards/webRole";
 import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
 import { ReviewStatus } from "../../models/elastic/event";
+import { UserRole } from "../../models/user/userRole.enum";
 import { getAlertImageUrl, getAlertVideoUrl } from "../../s3";
 import { buildAlertThumbnailUrl } from "../../util/alertThumbnailToken";
+import { pushToExportQueue } from "../../util/cache";
+import { AuraApiError } from "../../util/errors";
 import { logger as baseLogger } from "../../util/logger";
 import { buildQueryCursor, zQueryArray, zQueryCursor, zQueryId, zQueryNumber, zQueryValidator } from "../../util/zodHelpers";
-import { canVmsAccessSites } from "../../guards/vmsAccess";
 
 const logger = baseLogger.child({ label: "VMS-ALERTS" });
 
@@ -112,12 +125,16 @@ alertsRouter.put(
   zValidator("param", z.object({ alertId: z.string() })),
   zValidator("json", StatusUpdateBodySchema),
   async c => {
-    const { orgIds } = c.get("claims");
+    const { orgIds, roles } = c.get("claims");
     const user = c.get("user");
     const { alertId } = c.req.valid("param");
     const { status, note } = c.req.valid("json");
 
     try {
+      if (status === ReviewStatus.Escalated && !hasWebRole(roles, UserRole.WebAlertEscalations)) {
+        return c.json({ errorMessage: "Forbidden: web_alert_escalations role required" }, 403);
+      }
+
       const existing = await getAlertById(alertId);
       if (!existing) {
         return c.json({ errorMessage: "Alert not found" }, 404);
@@ -142,17 +159,65 @@ alertsRouter.put(
   zValidator(
     "json",
     z.object({
-      alertIds: z.array(z.string()).min(1),
-      status: z.string(),
-      note: z.string().optional(),
+      alertIds: z.array(z.string().min(1)).min(1),
+      status: z.enum(userActionableStatuses),
+      note: z.string().trim().min(1),
     }),
   ),
   async c => {
-    // TODO: We will implement this later
-    // const user = c.get("user");
-    // const { alertIds, status, note } = c.req.valid("json");
+    const user = c.get("user");
+    const { orgIds, roles } = c.get("claims");
+    const { alertIds, status, note } = c.req.valid("json");
 
-    return c.json({ errorMessage: "This functionality is not currently supported" }, 501);
+    try {
+      if (!hasWebRole(roles, UserRole.WebBulkActions)) {
+        return c.json({ errorMessage: "Forbidden: web_bulk_actions role required" }, 403);
+      }
+      if (status === ReviewStatus.Done && !hasWebRole(roles, UserRole.WebBulkDismissAction)) {
+        return c.json({ errorMessage: "Forbidden: web_bulk_dismiss_action role required" }, 403);
+      }
+      if (status === ReviewStatus.Escalated && !hasWebRole(roles, UserRole.WebAlertEscalations)) {
+        return c.json({ errorMessage: "Forbidden: web_alert_escalations role required" }, 403);
+      }
+
+      const alerts = await getAlertsByIds(alertIds);
+      if (alerts.length !== alertIds.length) {
+        const found = new Set(alerts.map(a => a.id));
+        const missingIds = alertIds.filter(id => !found.has(id));
+        return c.json({ errorMessage: "Some alerts were not found", missingIds }, 404);
+      }
+
+      const siteIds = Array.from(new Set(alerts.map(a => a.siteId)));
+      const canAccess = await canVmsAccessSites(siteIds, user.userId, orgIds);
+      if (!canAccess) {
+        return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+
+      const { succeeded, failed, failedIds } = await bulkUpdateAlertsStatus(alerts, status, user.userId, user.username, note);
+
+      if (failedIds.length > 0) {
+        logger.warn(`bulk-status: ${failedIds.length} alerts failed to update: ${failedIds.join(", ")}`);
+      }
+
+      void logBulkUpdateAlertsActivity(
+        {
+          byUserId: user.userId,
+          byUsername: user.username,
+          activityDetail: { status, note, alertCount: alerts.length, siteIds, succeeded, failed },
+        },
+        logger,
+      );
+
+      const failedSet = new Set(failedIds);
+      return c.json({
+        succeeded,
+        failed,
+        updatedAlertIds: alerts.map(a => a.id).filter(id => !failedSet.has(id)),
+      });
+    } catch (err) {
+      logger.error(err);
+      return c.json({ errorMessage: "Failed to bulk-update alert status" }, 500);
+    }
   },
 );
 
@@ -195,6 +260,88 @@ alertsRouter.put(
 alertsRouter.post("/:alertId/view", zValidator("param", z.object({ alertId: z.string() })), async c => {
   // No-op for now - could log user activity in the future
   return c.body(null, 204);
+});
+
+alertsRouter.post("/:alertId/share/email", zValidator("param", z.object({ alertId: z.string() })), async c => {
+  const { orgIds } = c.get("claims");
+  const user = c.get("user");
+  const { alertId } = c.req.valid("param");
+
+  try {
+    const existing = await getAlertById(alertId);
+    if (!existing) {
+      return c.json({ errorMessage: "Alert not found" }, 404);
+    }
+    if (!(await canVmsAccessSites([existing.siteId], user.userId, orgIds))) {
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    await pushToExportQueue(process.env.DA_REDIS_ALERT_EMAIL_EXPORT_QUEUE ?? "alert_email_export", "email", alertId);
+    return c.json({ queued: true });
+  } catch (err) {
+    logger.error(err);
+    return c.json({ errorMessage: "Failed to queue alert for email export" }, 500);
+  }
+});
+
+alertsRouter.post("/:alertId/share/telegram", zValidator("param", z.object({ alertId: z.string() })), async c => {
+  const { orgIds } = c.get("claims");
+  const user = c.get("user");
+  const { alertId } = c.req.valid("param");
+
+  try {
+    const existing = await getAlertById(alertId);
+    if (!existing) {
+      return c.json({ errorMessage: "Alert not found" }, 404);
+    }
+    if (!(await canVmsAccessSites([existing.siteId], user.userId, orgIds))) {
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    await pushToExportQueue(process.env.DA_REDIS_ALERT_TELEGRAM_EXPORT_QUEUE ?? "alert_telegram_export", "telegram", alertId);
+    return c.json({ queued: true });
+  } catch (err) {
+    logger.error(err);
+    return c.json({ errorMessage: "Failed to queue alert for telegram export" }, 500);
+  }
+});
+
+alertsRouter.post("/:alertId/escalate-to-aura", zValidator("param", z.object({ alertId: z.string() })), async c => {
+  const { orgIds, roles } = c.get("claims");
+  const user = c.get("user");
+  const { alertId } = c.req.valid("param");
+
+  try {
+    if (!hasWebRole(roles, UserRole.WebAuraAlertEscalations)) {
+      return c.json({ errorMessage: "Forbidden: web_aura_alert_escalations role required" }, 403);
+    }
+
+    const existing = await getAlertById(alertId);
+    if (!existing) {
+      return c.json({ errorMessage: "Alert not found" }, 404);
+    }
+    if (!(await canVmsAccessSites([existing.siteId], user.userId, orgIds))) {
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    const auraClient = await getAuraClient(existing.siteId);
+    const callout = await auraClient.createCallout();
+    await updateAlertAuraCallout(
+      existing.id,
+      existing.index,
+      { auraCalloutTag: String(callout.id) },
+      { username: user.username, userId: user.userId, content: `AURA callout (#${callout.id}) created, waiting for dispatch.` },
+    );
+    return c.json({ calloutTag: String(callout.id), calloutStatus: callout.status });
+  } catch (err) {
+    if (err instanceof AuraApiError) {
+      logger.error(`AURA escalation failed: ${err.message}`, { status: err.status, body: err.body });
+      return c.json({ errorMessage: err.message, auraStatus: err.status, auraBody: err.body }, 500);
+    }
+    logger.error(err);
+    const message = err instanceof Error ? err.message : "Failed to escalate to AURA";
+    return c.json({ errorMessage: message }, 500);
+  }
 });
 
 export default alertsRouter;

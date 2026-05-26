@@ -1,9 +1,10 @@
 import type { Logger } from "winston";
-
+import packageDef from "../../package.json";
 import { getUserById } from "../db/queries/user";
 import {
   ActionType,
   type AddUserActivityDetail,
+  type BulkUpdateAlertsActivityDetail,
   type DeleteUserActivityDetail,
   type EditUserActivityDetail,
   type UserActivityModel,
@@ -12,9 +13,14 @@ import {
 import { convertCase } from "../util/cases";
 import { indexUserActivity } from "./index";
 
-import packageDef from "../../package.json";
-
 const SYSTEM_NAME = packageDef.name;
+
+type BulkUpdateAlertsActivityOptions = {
+  byUserId: number;
+  byUsername: string;
+  byEntryOrgId?: number;
+  activityDetail: BulkUpdateAlertsActivityDetail;
+};
 
 // Returns [esModel, rawActivityDetail] — the ES model carries the
 // stringified detail; the raw detail is forwarded to the Timescale dual-write.
@@ -41,6 +47,28 @@ export const createEditUserActivity = (options: UserActivityOptions<EditUserActi
 
 export const createDeleteUserActivity = (options: UserActivityOptions<DeleteUserActivityDetail>) =>
   createUserActivity(ActionType.DeleteUser, options);
+
+export const createBulkUpdateAlertsActivity = (options: BulkUpdateAlertsActivityOptions): UserActivityModel => ({
+  byUserId: options.byUserId,
+  byUsername: options.byUsername,
+  byEntryOrgId: options.byEntryOrgId,
+  system: SYSTEM_NAME,
+  actionType: ActionType.BulkUpdateAlerts,
+  created: new Date().toISOString(),
+  strActivityDetail: JSON.stringify(convertCase(options.activityDetail, false)),
+});
+
+/**
+ * Fire-and-forget log of a bulk-alert update for operator-activity reports.
+ * Errors are swallowed so they never bubble back into the request path.
+ */
+export async function logBulkUpdateAlertsActivity(options: BulkUpdateAlertsActivityOptions, logger: Logger): Promise<void> {
+  try {
+    await indexUserActivity(createBulkUpdateAlertsActivity(options));
+  } catch (err) {
+    logger.warn(`Failed to log bulk-alert-update activity: ${err}`);
+  }
+}
 
 /**
  * Logs an edit user activity to Elasticsearch.

@@ -1,4 +1,4 @@
-import { and, arrayOverlaps, eq, sql } from "drizzle-orm";
+import { and, arrayOverlaps, eq } from "drizzle-orm";
 import type { ModelId } from "../../models/common/modelId";
 import type { VmsSite } from "../../models/vms/site";
 import { anyTrue } from "../../util/promises";
@@ -7,7 +7,7 @@ import { alertEndPoints } from "../schemas/alertEndPoints";
 import { alertWebUserEndPoint } from "../schemas/alertWebUserEndPoint";
 import { billingRates } from "../schemas/billingRates";
 import { orgs } from "../schemas/orgs";
-import { siteReturningColumns, sites } from "../schemas/sites";
+import { sites, vmsSiteListColumns } from "../schemas/sites";
 import { arrayRemoveNulls } from "../utils";
 import { hasEnabledWebEndPoint } from "./alertEndPoints";
 
@@ -26,7 +26,7 @@ export function siteAccessibleByDirectAssignment(userId: ModelId) {
 
 function selectFullSites() {
   return db
-    .select(siteReturningColumns)
+    .select(vmsSiteListColumns())
     .from(sites)
     .innerJoin(orgs, eq(sites.orgId, orgs.id))
     .leftJoin(billingRates, eq(sites.billingRateId, billingRates.id));
@@ -34,7 +34,7 @@ function selectFullSites() {
 
 function selectDirectSites() {
   return db
-    .select(siteReturningColumns)
+    .select(vmsSiteListColumns())
     .from(alertWebUserEndPoint)
     .innerJoin(alertEndPoints, eq(alertWebUserEndPoint.endPointId, alertEndPoints.id))
     .innerJoin(sites, eq(alertEndPoints.siteId, sites.id))
@@ -65,16 +65,20 @@ export async function getVmsSites(userId: ModelId, orgIds: ModelId[]) {
   return Array.from(merged.values());
 }
 
-export async function getSiteSopBySiteId(siteId: ModelId) {
+export async function getSiteMetaBySiteId(siteId: ModelId) {
   const [row] = await db
     .select({
-      siteId: sites.id,
-      name: sites.name,
-      sopText: sql<string | null>`${sites.meta}->>'sop'`,
-      lastUpdated: sites.lastUpdated,
+      meta: alertEndPoints.meta,
+      updatedAt: alertEndPoints.lastUpdated,
     })
-    .from(sites)
-    .where(eq(sites.id, siteId));
+    .from(alertEndPoints)
+    .where(and(eq(alertEndPoints.siteId, siteId), eq(alertEndPoints.endPointType, "web"), eq(alertEndPoints.enabled, true)))
+    .limit(1);
+
+  if (!row) {
+    return undefined;
+  }
+
   return row;
 }
 

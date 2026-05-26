@@ -2,7 +2,7 @@ import { z } from "@hono/zod-openapi";
 import { relations, sql } from "drizzle-orm";
 import { boolean, doublePrecision, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 import { createSchemaFactory } from "drizzle-zod";
-
+import { siteAuraEnabledExpr, siteEmailExportRecipientsExpr, siteMuteUntilExpr, siteTelegramEnabledExpr } from "../selects/sites";
 import { arrayRemoveNulls } from "../utils";
 import { billingRates } from "./billingRates";
 import { orgs } from "./orgs";
@@ -110,7 +110,7 @@ export const defaultReturningSiteColumns = {
   disabledDate: sites.disabledDate,
 };
 
-export const siteReturningColumns = {
+export const vmsSiteListColumns = () => ({
   siteId: sites.id,
   name: sites.name,
   enabled: sites.enabled,
@@ -120,7 +120,11 @@ export const siteReturningColumns = {
   orgTree: arrayRemoveNulls(sites.orgTree),
   productName: billingRates.product,
   meta: sites.meta,
-};
+  muteUntil: siteMuteUntilExpr(),
+  emailExportRecipients: siteEmailExportRecipientsExpr(),
+  telegramEnabled: siteTelegramEnabledExpr(),
+  auraEnabled: siteAuraEnabledExpr(),
+});
 
 export type SiteUpdateDto = z.infer<typeof siteUpdateDtoSchema>;
 export type SiteCreateDto = z.infer<typeof siteCreateDtoSchema>;

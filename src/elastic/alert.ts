@@ -5,7 +5,7 @@ import { setImproveAccuracyFlag } from "../db/queries/timescale/eventFlags";
 import { insertReview, type ReviewLogEntry as TimescaleReviewLogEntry } from "../db/queries/timescale/eventReview";
 import { FlaggableType } from "../db/schemas/timescale/eventFlags";
 import type { ModelId } from "../models/common/modelId";
-import { type AlertType, type Alert, AlertSchema, VmsAlertListItemSchema } from "../models/elastic/alert";
+import { type Alert, AlertSchema, type AlertType, VmsAlertListItemSchema } from "../models/elastic/alert";
 import { convertCase } from "../util/cases";
 import type { EventListBaseFilters } from "../util/events";
 import { logger as baseLogger } from "../util/logger";
@@ -163,6 +163,20 @@ export async function getAlertById(id: string) {
   return alerts?.[0];
 }
 
+export async function getAlertsByIds(ids: string[]): Promise<Alert[]> {
+  if (ids.length === 0) {
+    return [];
+  }
+  const res = await elasticClient.search({
+    index: process.env.DA_ALERTS_ALIAS,
+    query: { ids: { values: ids } },
+    size: ids.length,
+    _source: getSchemaKeys(AlertSchema, true),
+  });
+
+  return z.array(AlertSchema).parse(mapElasticHits(res.hits.hits));
+}
+
 export async function fetchAlertsSince(since: Date): Promise<z.infer<typeof VmsAlertListItemSchema>[]> {
   const res = await elasticClient.search({
     index: process.env.DA_ALERTS_ALIAS,
@@ -173,6 +187,48 @@ export async function fetchAlertsSince(since: Date): Promise<z.infer<typeof VmsA
   });
 
   return parseAlertHits(mapElasticHits(res.hits.hits));
+}
+
+export async function updateAlertAuraCallout(
+  docId: string,
+  index: string,
+  fields: { auraCalloutTag?: string; auraCalloutStatus?: string },
+  log?: { username: string; userId?: ModelId; content: string },
+) {
+  const doc: Record<string, unknown> = {};
+  if (fields.auraCalloutTag !== undefined) {
+    doc.auraCalloutTag = fields.auraCalloutTag;
+  }
+  if (fields.auraCalloutStatus !== undefined) {
+    doc.auraCalloutStatus = fields.auraCalloutStatus;
+  }
+  if (log) {
+    const entry = convertCase(
+      {
+        entryType: "aura",
+        content: log.content,
+        created: new Date().toISOString(),
+        logUserId: log.userId ?? null,
+        logUsername: log.username,
+      },
+      false,
+    );
+    await elasticClient.update({
+      index,
+      id: docId,
+      refresh: "wait_for",
+      script: {
+        lang: "painless",
+        source:
+          "if (ctx._source.review_logs == null) { ctx._source.review_logs = []; } " +
+          "ctx._source.review_logs.add(params.entry); " +
+          "for (entry in params.doc.entrySet()) { ctx._source[entry.getKey()] = entry.getValue(); }",
+        params: { entry, doc: convertCase(doc, false) as Record<string, unknown> },
+      },
+    });
+    return;
+  }
+  await elasticClient.update({ index, id: docId, refresh: "wait_for", doc: convertCase(doc, false) });
 }
 
 export async function updateAlertImproveAccuracyFlag(
@@ -265,6 +321,69 @@ export async function updateAlertStatus(alert: Alert, status: string, userId: Mo
   } catch (err) {
     logger.error("Timescale dual-write failed (review)", err);
   }
+}
+
+/**
+ * Update review status for many alerts in a single ES _bulk roundtrip.
+ *
+ * Uses a Painless script so `review_logs` is appended server-side — this
+ * avoids the read-modify-write race in `updateAlertStatus` where concurrent
+ * writes can lose log entries.
+ */
+export async function bulkUpdateAlertsStatus(
+  alerts: Alert[],
+  status: string,
+  userId: ModelId,
+  username: string,
+  note: string,
+): Promise<{ succeeded: number; failed: number; failedIds: string[] }> {
+  if (alerts.length === 0) {
+    return { succeeded: 0, failed: 0, failedIds: [] };
+  }
+
+  const now = new Date().toISOString();
+  const logEntry = convertCase(
+    {
+      entryType: "status_change",
+      content: note,
+      created: now,
+      logUserId: userId,
+      logUsername: username,
+      reviewStatus: status,
+    },
+    false,
+  );
+
+  const operations = alerts.flatMap(alert => [
+    { update: { _index: alert.index, _id: alert.id } },
+    {
+      script: {
+        lang: "painless",
+        source:
+          "if (ctx._source.review_logs == null) { ctx._source.review_logs = []; } " +
+          "ctx._source.review_logs.add(params.entry); " +
+          "ctx._source.review_status = params.status; " +
+          "ctx._source.review_user_id = params.userId; " +
+          "ctx._source.review_username = params.username; " +
+          "ctx._source.last_updated = params.now;",
+        params: { entry: logEntry, status, userId, username, now },
+      },
+    },
+  ]);
+
+  const res = await elasticClient.bulk({ operations, refresh: "wait_for" });
+
+  let succeeded = 0;
+  const failedIds: string[] = [];
+  for (const item of res.items) {
+    const op = item.update;
+    if (op?.error) {
+      failedIds.push(op._id ?? "");
+    } else {
+      succeeded++;
+    }
+  }
+  return { succeeded, failed: failedIds.length, failedIds };
 }
 
 export async function updateAlertSuppressFlag(

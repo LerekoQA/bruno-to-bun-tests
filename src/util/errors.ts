@@ -29,3 +29,10 @@ export class RateLimitError extends ApiError {
     this.name = "NoIpRateLimitError";
   }
 }
+
+export class AuraApiError extends ApiError {
+  constructor(message: string, status: number, body?: unknown) {
+    super(message, status, body);
+    this.name = "AuraApiError";
+  }
+}

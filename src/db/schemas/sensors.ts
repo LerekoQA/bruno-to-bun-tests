@@ -60,4 +60,7 @@ export const defaultReturningSensorColumns = {
   parentSensorId: sensors.parentSensorId,
   sensorType: sensors.sensorType,
   alertPrioritization: sensors.alertPrioritization,
+  // True iff sensor.config->>'camera_rtsp_ip' parses as a valid IPv4 — mirrors the streaming
+  // server's StreamProxyHandler precondition, so the UI can disable "Watch live" up-front.
+  isRtspStreamable: sql<boolean>`((${sensors.config}->>'camera_rtsp_ip') ~ '^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}$') IS TRUE`,
 };

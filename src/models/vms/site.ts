@@ -11,6 +11,10 @@ export const VmsSiteSchema = z.object({
   orgTree: z.array(ModelIdSchema),
   productName: z.string().nullable(),
   meta: z.record(z.string(), z.unknown()).nullable(),
+  muteUntil: z.date().nullable(),
+  emailExportRecipients: z.array(z.string()).nullable(),
+  telegramEnabled: z.boolean(),
+  auraEnabled: z.boolean(),
 });
 
 export type VmsSite = z.infer<typeof VmsSiteSchema>;

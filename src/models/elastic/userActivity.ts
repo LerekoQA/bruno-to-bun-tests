@@ -1,13 +1,13 @@
 import { z } from "@hono/zod-openapi";
-import type { UserRole } from "../user/userRole.enum";
-
 import type { WithOldFields } from "../../util/types";
+import type { UserRole } from "../user/userRole.enum";
 
 export enum ActionType {
   AddUser = "add_user",
   EditUser = "edit_user",
   DeleteUser = "delete_user",
   DdnsProvision = "ddns_provision",
+  BulkUpdateAlerts = "bulk_update_alerts",
   Unknown = "unknown",
 }
 
@@ -67,6 +67,15 @@ export type DeleteUserActivityDetail = AddUserActivityDetail & {
 export type EditUserActivityDetail = WithOldFields<
   Omit<Partial<AddUserActivityDetail>, "roles"> & { entryOrg?: { entryOrgId: number; roles: UserRole[] } }
 >;
+
+export type BulkUpdateAlertsActivityDetail = {
+  status: string;
+  note: string;
+  alertCount: number;
+  siteIds: number[];
+  succeeded: number;
+  failed: number;
+};
 
 export type UserActivityOptions<T extends Record<string, unknown>> = {
   byUserId: number;

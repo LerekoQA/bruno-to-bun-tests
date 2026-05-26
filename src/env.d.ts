@@ -67,5 +67,12 @@ declare module "bun" {
     DA_NOIP_DDNS_URL: string;
 
     DA_ENCRYPTION_KEY: string;
+
+    // Aura
+    DA_AURA_PANIC_BASE_URL?: string;
+
+    // Alert export Redis queues (legacy parity)
+    DA_REDIS_ALERT_EMAIL_EXPORT_QUEUE?: string;
+    DA_REDIS_ALERT_TELEGRAM_EXPORT_QUEUE?: string;
   }
 }
