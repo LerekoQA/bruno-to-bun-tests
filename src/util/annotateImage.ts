@@ -20,17 +20,21 @@ export async function buildAnnotatedImage(
   const strokeScale = (scaleX + scaleY) / 2;
 
   const stage = new Konva.Stage({ width, height });
-  const layer = new Konva.Layer();
-  stage.add(layer);
-  layer.add(new Konva.Image({ image, width, height }));
+  try {
+    const layer = new Konva.Layer();
+    stage.add(layer);
+    layer.add(new Konva.Image({ image, width, height }));
 
-  for (const annotation of annotations) {
-    layer.add(buildKonvaShape(annotation, scaleX, scaleY, strokeScale));
+    for (const annotation of annotations) {
+      layer.add(buildKonvaShape(annotation, scaleX, scaleY, strokeScale));
+    }
+
+    layer.draw();
+    const canvas = stage.toCanvas() as Canvas;
+    return canvas.toBuffer("image/png");
+  } finally {
+    stage.destroy();
   }
-
-  layer.draw();
-  const canvas = stage.toCanvas() as Canvas;
-  return canvas.toBuffer("image/png");
 }
 
 function buildKonvaShape(annotation: EventAnnotation, scaleX: number, scaleY: number, strokeScale: number): Konva.Shape {

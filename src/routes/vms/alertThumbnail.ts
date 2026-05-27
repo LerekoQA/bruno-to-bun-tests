@@ -50,7 +50,8 @@ alertThumbnailRouter.get("/", zQueryValidator(querySchema), async c => {
     // Start exists check in parallel with transform stream
     const existsPromise = s3File.exists();
     const transform = sharp().resize({ width, height }).jpeg({ quality });
-    Readable.fromWeb(s3File.stream()).pipe(transform);
+    const upstream = Readable.fromWeb(s3File.stream());
+    upstream.pipe(transform);
 
     const output = await new Promise<Buffer | null>(resolve => {
       transform.toBuffer().then(resolve, () => resolve(null));
@@ -71,7 +72,9 @@ alertThumbnailRouter.get("/", zQueryValidator(querySchema), async c => {
       });
     }
 
-    // Stream failed — use the exists check to differentiate 404 vs 500
+    // Stream failed — destroy both ends so the underlying S3 WebReadableStream
+    // is cancelled, then use the exists check to differentiate 404 vs 500
+    upstream.destroy();
     transform.destroy();
     if (!(await existsPromise)) {
       return c.json({ errorMessage: "Image not found" }, 404);
