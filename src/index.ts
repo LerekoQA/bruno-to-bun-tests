@@ -28,7 +28,7 @@ import { startPoller } from "./streaming/alertPoller";
 import { startStreamReader } from "./streaming/streamReader";
 import { redis } from "./util/cache";
 import { apiPrefix, checkConfig } from "./util/config";
-import { addLogContext, customHonoLogFunction } from "./util/logger";
+import { addLogContext, customHonoLogFunction, logger as baseLogger } from "./util/logger";
 import { startSnapshotJob } from "./util/scheduledJob";
 import noipRouter from "./routes/noip";
 
@@ -105,6 +105,18 @@ app.openAPIRegistry.registerComponent("securitySchemes", "Bearer", {
 startPoller();
 startStreamReader(alertEventBus);
 startSnapshotJob();
+
+const memoryLogger = baseLogger.child({ label: "MEMORY" });
+setInterval(() => {
+  const m = process.memoryUsage();
+  memoryLogger.info("usage", {
+    rssMb: Math.round(m.rss / 1024 / 1024),
+    heapUsedMb: Math.round(m.heapUsed / 1024 / 1024),
+    heapTotalMb: Math.round(m.heapTotal / 1024 / 1024),
+    externalMb: Math.round(m.external / 1024 / 1024),
+    arrayBuffersMb: Math.round(m.arrayBuffers / 1024 / 1024),
+  });
+}, 60_000);
 
 export default {
   port: +(process.env.DA_API_PORT || 3000),
