@@ -41,6 +41,11 @@ export class EventBus<T> {
     };
   }
 
+  hasSubscribers(key: ModelId): boolean {
+    const set = this.subscribers.get(key);
+    return set !== undefined && set.size > 0;
+  }
+
   publish(event: T): void {
     const key = this.getKey(event);
     logger.debug("Publishing event", { key });

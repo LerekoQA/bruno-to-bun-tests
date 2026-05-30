@@ -53,6 +53,12 @@ export function startStreamReader(bus: EventBus<VmsStreamAlert>): { stop: () => 
             lastId = entryId;
             continue;
           }
+          // Skip per-alert signing/URL-building/publish when nobody is listening
+          // for this siteId — eliminates wasted work while VMS isn't in use.
+          if (!bus.hasSubscribers(parsed.data.siteId)) {
+            lastId = entryId;
+            continue;
+          }
           const { filePath, vaFilename, s3Bucket, ...rest } = parsed.data;
           const alert = {
             ...rest,
