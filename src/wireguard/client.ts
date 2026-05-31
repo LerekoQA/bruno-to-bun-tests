@@ -54,6 +54,10 @@ export class WireguardClient {
   pushSmtp(sensorIdStr: string) {
     return this.api.post(`camera/${sensorIdStr}/push-smtp`);
   }
+
+  cameraLogin(siteId: number, payload: { ip: string; brand: string; username: string; password: string }) {
+    return this.api.post(`camera/${siteId}/login`, { json: payload });
+  }
 }
 
 export function getWireguardClient(): WireguardClient | null {

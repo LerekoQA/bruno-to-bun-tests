@@ -209,6 +209,25 @@ wireguardRouter.post(
   },
 );
 
+const cameraLoginSchema = z.object({
+  ip: z.ipv4(),
+  brand: z.string(),
+  username: z.string(),
+  password: z.string(),
+});
+
+wireguardRouter.post(
+  "/:siteId/login",
+  zValidator("param", siteIdParamSchema),
+  zValidator("json", cameraLoginSchema),
+  checkPermissions([Resource.Site, Permissions.Update]),
+  async c => {
+    const { siteId } = c.req.valid("param");
+    addLogContext(c, { siteId });
+    return withWireguard(c, siteId, client => client.cameraLogin(siteId, c.req.valid("json")));
+  },
+);
+
 wireguardRouter.post(
   "/:sensorIdStr/push-smtp",
   zValidator("param", z.object({ sensorIdStr: z.string() })),
