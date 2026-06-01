@@ -49,3 +49,21 @@ export async function getUserById(userId: ModelId, selfColumns = false, restrict
   const [user] = await db.select(cols).from(users).where(eq(users.id, userId)).limit(1);
   return user;
 }
+
+/**
+ * Returns a minimal user profile (id, username, name) for VMS clients.
+ * Deliberately omits contact details and metadata.
+ */
+export async function getVmsUserProfile(userId: ModelId) {
+  const [user] = await db
+    .select({
+      id: users.id,
+      username: users.username,
+      firstName: users.firstName,
+      lastName: users.lastName,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return user;
+}

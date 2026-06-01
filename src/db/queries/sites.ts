@@ -65,6 +65,35 @@ export async function getVmsSites(userId: ModelId, orgIds: ModelId[]) {
   return Array.from(merged.values());
 }
 
+// simplified version of getVmsSites for realtime subscriptions
+export async function getAccessibleSiteIds(userId: ModelId, orgIds: ModelId[]): Promise<ModelId[]> {
+  async function fetchByOrg() {
+    if (!orgIds.length) {
+      return [];
+    }
+    return db.select({ id: sites.id }).from(sites).where(siteAccessibleByOrg(orgIds));
+  }
+
+  async function fetchByDirect() {
+    return db
+      .select({ id: sites.id })
+      .from(alertWebUserEndPoint)
+      .innerJoin(alertEndPoints, eq(alertWebUserEndPoint.endPointId, alertEndPoints.id))
+      .innerJoin(sites, eq(alertEndPoints.siteId, sites.id))
+      .where(siteAccessibleByDirectAssignment(userId));
+  }
+
+  const [orgRows, directRows] = await Promise.all([fetchByOrg(), fetchByDirect()]);
+  const ids = new Set<ModelId>();
+  for (const row of orgRows) {
+    ids.add(row.id);
+  }
+  for (const row of directRows) {
+    ids.add(row.id);
+  }
+  return [...ids];
+}
+
 export async function getSiteMetaBySiteId(siteId: ModelId) {
   const [row] = await db
     .select({

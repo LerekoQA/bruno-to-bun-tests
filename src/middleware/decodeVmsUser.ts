@@ -1,4 +1,3 @@
-import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { JwtVariables } from "hono/jwt";
 import type { VmsUserClaimsModel, VmsUserModel } from "../models/user/vmsUser.model";
@@ -13,7 +12,6 @@ export type VmsValidatedVariables = JwtVariables & {
   claims: VmsUserClaimsModel;
   tokenType: string;
 };
-export type VmsValidatedContext = Context<{ Variables: VmsValidatedVariables }>;
 
 export const decodeVmsUser = createMiddleware<{ Variables: VmsValidatedVariables }>(async (c, next) => {
   try {

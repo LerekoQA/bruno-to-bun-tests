@@ -5,6 +5,7 @@ import { contextStorage } from "hono/context-storage";
 import { cors } from "hono/cors";
 import { logger as honoLogger } from "hono/logger";
 import { prettyJSON } from "hono/pretty-json";
+import { websocket } from "hono/bun";
 import packageDef from "../package.json";
 import { checkDbConnection } from "./db";
 import { checkTimescaleConnection } from "./db/timescale";
@@ -121,5 +122,6 @@ setInterval(() => {
 export default {
   port: +(process.env.DA_API_PORT || 3000),
   fetch: app.fetch,
-  idleTimeout: 30, // seconds — must exceed HEARTBEAT_INTERVAL_MS
+  websocket,
+  idleTimeout: 120, // seconds — Bun auto-pings WS connections, so this is a hard upper bound on truly-dead sockets
 };

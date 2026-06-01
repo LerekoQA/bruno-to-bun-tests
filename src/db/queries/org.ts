@@ -1,4 +1,4 @@
-import { and, arrayOverlaps, eq, or, type SQL } from "drizzle-orm";
+import { and, arrayOverlaps, eq, inArray, or, type SQL } from "drizzle-orm";
 
 import { ROOT_ORG_ID } from "../../guards/shared";
 import type { ModelId } from "../../models/common/modelId";
@@ -92,4 +92,57 @@ export async function isUserUnderOrg(userId: ModelId, parentOrgId: ModelId) {
   }
 
   return true;
+}
+
+/**
+ * Checks whether the target user belongs to an organization that shares a branch with any of the
+ * requester's organizations — i.e. an ancestor of, the same as, or a descendant of a requester org.
+ * Users in sibling/cousin subtrees are not accessible, which prevents one client's data from
+ * leaking to another while still allowing a user to see those who sit above them in the tree.
+ *
+ * Unlike the management API, root-org membership is NOT treated as universally accessible here, so a
+ * requester only reaches the root tier if they are themselves a member of it.
+ * @todo to be refactored via BAC-106
+ */
+export async function isUserAccessibleByOrgs(targetUserId: ModelId, requesterOrgIds: ModelId[]) {
+  if (!requesterOrgIds.length) {
+    return false;
+  }
+
+  // The requester's own orgs plus every ancestor on their path to root. An org's orgTree already
+  // contains itself and its ancestors (the root org is omitted from the tree).
+  const requesterOrgs = await db
+    .select({ orgTree: arrayRemoveNulls(orgs.orgTree) })
+    .from(orgs)
+    .where(inArray(orgs.id, requesterOrgIds));
+
+  const selfAndAncestorOrgIds = new Set<number>(requesterOrgIds);
+  for (const { orgTree } of requesterOrgs) {
+    for (const orgId of orgTree) {
+      selfAndAncestorOrgIds.add(orgId);
+    }
+  }
+
+  const [row] = await db
+    .select({ orgId: userOrgRoles.orgId })
+    .from(userOrgRoles)
+    .innerJoin(orgs, eq(orgs.id, userOrgRoles.orgId))
+    .where(
+      and(
+        eq(userOrgRoles.userId, targetUserId),
+        or(
+          // Target sits in one of the requester's orgs or an ancestor of them
+          inArray(orgs.id, [...selfAndAncestorOrgIds]),
+          // Target sits in a sub-org of one of the requester's orgs
+          arrayOverlaps(orgs.orgTree, requesterOrgIds),
+        ),
+      ),
+    )
+    .limit(1);
+
+  if (row?.orgId) {
+    logger.debug(`User ${targetUserId} is accessible via org ${row.orgId} for requester orgs [${requesterOrgIds.join(", ")}]`);
+  }
+
+  return !!row;
 }

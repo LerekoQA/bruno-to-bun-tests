@@ -20,6 +20,15 @@ export const VmsJwtDataSchema = z.object({
   type: z.string(),
 });
 
+// Minimal user profile returned to VMS clients — intentionally excludes contact details and metadata
+export const VmsUserProfileSchema = z.object({
+  id: z.string(),
+  username: z.string().nullish(),
+  firstName: z.string().nullish(),
+  lastName: z.string().nullish(),
+});
+
 export type VmsUserModel = z.infer<typeof VmsUserSchema>;
 export type VmsUserClaimsModel = z.infer<typeof VmsUserClaimsSchema>;
 export type VmsJwtDataModel = z.infer<typeof VmsJwtDataSchema>;
+export type VmsUserProfileModel = z.infer<typeof VmsUserProfileSchema>;

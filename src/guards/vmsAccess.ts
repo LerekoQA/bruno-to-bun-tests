@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../db";
+import { isUserAccessibleByOrgs } from "../db/queries/org";
 import { siteAccessibleByDirectAssignment, siteAccessibleByOrg } from "../db/queries/sites";
 import { alertEndPoints } from "../db/schemas/alertEndPoints";
 import { alertWebUserEndPoint } from "../db/schemas/alertWebUserEndPoint";
@@ -70,4 +71,13 @@ export async function canVmsAccessSensor(sensorId: ModelId, userId: ModelId, org
   }
 
   return anyTrue([viaOrg(), viaDirect()]);
+}
+
+export async function canVmsAccessUser(targetUserId: ModelId, requesterUserId: ModelId, orgIds: ModelId[]): Promise<boolean> {
+  // A user can always view their own details
+  if (targetUserId === requesterUserId) {
+    return true;
+  }
+
+  return isUserAccessibleByOrgs(targetUserId, orgIds);
 }
