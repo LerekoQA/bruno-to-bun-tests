@@ -13,7 +13,7 @@ jobs:
       tag: preprod
       registry_environment: preprod
       multiarch: true
-      runs_on_arm: 'ubuntu-latest-arm'
+      runs_on_arm: 'ubuntu-arm'
     secrets:
       gcp_provider: ${{ secrets.GCP_ID_PROVIDER_PREPROD }}
 
