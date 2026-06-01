@@ -25,8 +25,9 @@ ENV NODE_ENV=production
 
 # copy production dependencies and source code into final image
 FROM base AS release
-# curl needed for health check and general sanity checks
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+# curl: health check.
+# libexpat1: canvas's bundled libfontconfig needs libexpat.so.1 at load time, at least on arm64
+RUN apt-get update && apt-get install -y --no-install-recommends curl libexpat1 && rm -rf /var/lib/apt/lists/*
 COPY --from=install /temp/prod/node_modules node_modules
 COPY --from=prerelease /usr/src/app/src ./src
 COPY --from=prerelease /usr/src/app/bruno ./bruno
