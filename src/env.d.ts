@@ -68,8 +68,13 @@ declare module "bun" {
 
     DA_ENCRYPTION_KEY: string;
 
+    // Secret manager (shared across secrets that opt in)
+    DA_SECRET_MANAGER_SOURCE?: string; // e.g. "gcp:<project_id>"
+
     // Aura
     DA_AURA_PANIC_BASE_URL?: string;
+    DA_AURA_ENCRYPTION_KEY?: string;
+    DA_AURA_ENCRYPTION_KEY_SECRET_NAME?: string;
 
     // Alert export Redis queues (legacy parity)
     DA_REDIS_ALERT_EMAIL_EXPORT_QUEUE?: string;

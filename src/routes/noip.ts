@@ -9,7 +9,7 @@ import { ActionType } from "../models/elastic/userActivity";
 import { createDynDnsConfig, getActiveHostnameCountSnapshotsBySubOrg } from "../db/queries/dyndnsConfigQueries";
 import { insertProvisioningEvent } from "../db/queries/provisioningEventQueries";
 import { dynDnsConfig } from "../db/schemas/dyndnsConfiguration";
-import { aesEncrypt } from "../util/aes256Encrypt";
+import { encryptHex } from "../util/secretCrypto";
 import { addLogContext, logger as baseLogger } from "../util/logger";
 import { zQueryId } from "../util/zodHelpers";
 import { getUsageSnapshotBySubOrgIdDateRange } from "../db/queries/usageSnapshotQueries";
@@ -126,7 +126,11 @@ noipRouter.post(
         },
       });
 
-      const encryptedPassword = await aesEncrypt(password);
+      const encryptionKey = process.env.DA_ENCRYPTION_KEY;
+      if (!encryptionKey) {
+        throw new Error("DA_ENCRYPTION_KEY is not set");
+      }
+      const encryptedPassword = await encryptHex(password, encryptionKey);
 
       const record = await createDynDnsConfig({
         id: crypto.randomUUID(),
