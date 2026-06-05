@@ -32,6 +32,7 @@ import { apiPrefix, checkConfig } from "./util/config";
 import { addLogContext, customHonoLogFunction, logger as baseLogger } from "./util/logger";
 import { startSnapshotJob } from "./util/scheduledJob";
 import noipRouter from "./routes/noip";
+import sceneIqRouter from "./routes/sceneIq";
 
 checkConfig();
 
@@ -87,6 +88,7 @@ app.route("/vms", vmsRouter);
 app.route("/wireguard", wireguardRouter);
 app.route("/noip", noipRouter);
 app.route("/search", searchRouter);
+app.route("/scene-iq", sceneIqRouter);
 
 // OpenAPI and Swagger UI
 app.doc("/public/doc", {
