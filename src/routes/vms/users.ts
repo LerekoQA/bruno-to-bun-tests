@@ -5,7 +5,6 @@ import { z } from "zod";
 import { getVmsUserProfile } from "../../db/queries/user";
 import { canVmsAccessUser } from "../../guards/vmsAccess";
 import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
-import { VmsUserProfileSchema } from "../../models/user/vmsUser.model";
 import { logger as baseLogger } from "../../util/logger";
 import { zQueryId } from "../../util/zodHelpers";
 
