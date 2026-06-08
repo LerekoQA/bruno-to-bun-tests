@@ -37,6 +37,14 @@ export function orgTreeScope(orgTreeColumn: PgArrayColumn<number | null>, entryO
   return arrayOverlaps(orgTreeColumn, [entryOrgId]);
 }
 
+// Scopes a query to the ancestry of entryOrgId: rows whose org-id column is entryOrgId itself, one of its ancestors, or
+// the root org. This is the inverse of orgTreeScope (which scopes to the descendant subtree). An org's org_tree holds the
+// org and its ancestors but omits the root org, so root is matched explicitly; the tree is unnested into a scalar set for
+// the `= ANY (...)` membership test. Used e.g. for org-level feature-restriction inheritance.
+export function orgAncestryScope(orgIdColumn: PgTypedColumn<number | null>, entryOrgId: ModelId): SQL {
+  return sql`(${orgIdColumn} = ${ROOT_ORG_ID} OR ${orgIdColumn} = ANY ((SELECT unnest(org.org_tree) FROM org WHERE org.id = ${entryOrgId})))`;
+}
+
 export function populateDateUpdates(enabled: boolean | undefined) {
   // Set disabledDate to now if disabling, or null if enabling.
   return enabled ? null : enabled === false ? new Date() : undefined;

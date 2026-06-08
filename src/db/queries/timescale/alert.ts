@@ -27,7 +27,7 @@ export async function setAlertSuppressionAtomic(params: {
       .where(eq(alert.id, params.alertId))
       .returning({ id: alert.id });
     if (updated.length === 0) {
-      logger.warn("setAlertSuppressionAtomic: no Timescale alert row for trackId; skipping flag write", {
+      logger.warn("setAlertSuppressionAtomic: no Timescale alert row for alertId; skipping flag write", {
         alertId: params.alertId,
         suppressFlag: params.suppressFlag,
       });

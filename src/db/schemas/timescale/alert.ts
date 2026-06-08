@@ -45,6 +45,10 @@ export const alert = pgTable(
     index("ix_alert_org_id").on(table.orgId),
     index("ix_alert_site_id").on(table.siteId),
     index("ix_alert_sensor_id").on(table.sensorId),
+    index("ix_alert_alert_type").on(table.alertType),
+    index("ix_alert_alert_config_type").on(table.alertConfigType),
+    index("ix_alert_class_label").on(table.classLabel),
+    index("ix_alert_suppress_flag_partial").on(table.suppressFlag).where(sql`${table.suppressFlag} = true`),
     index("ix_alert_last_updated_not_null").on(sql`${table.lastUpdated} DESC`).where(sql`${table.lastUpdated} IS NOT NULL`),
   ],
 );

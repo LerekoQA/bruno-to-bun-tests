@@ -256,14 +256,14 @@ export async function updateAlertImproveAccuracyFlag(
   });
 
   // Dual-write to timescale; ES is authoritative during cutover.
-  if (!isUuidV7(alert.trackId)) {
-    logger.warn("Skipping Timescale dual-write: alert.trackId is not a UUIDv7", { trackId: alert.trackId, alertId: alert.id });
+  if (!isUuidV7(alert.id)) {
+    logger.warn("Skipping Timescale dual-write: alert.id is not a UUIDv7", { alertId: alert.id, trackId: alert.trackId });
     return;
   }
   try {
     await setImproveAccuracyFlag({
       flaggableType: FlaggableType.Alert,
-      flaggableId: alert.trackId,
+      flaggableId: alert.id,
       flagged: improveAccuracyFlag,
       reason: reasonForFlag,
       userId,
@@ -305,13 +305,13 @@ export async function updateAlertStatus(alert: Alert, status: string, userId: Mo
   });
 
   // Dual-write to timescale; ES is authoritative during cutover.
-  if (!isUuidV7(alert.trackId)) {
-    logger.warn("Skipping Timescale dual-write: alert.trackId is not a UUIDv7", { trackId: alert.trackId, alertId: alert.id });
+  if (!isUuidV7(alert.id)) {
+    logger.warn("Skipping Timescale dual-write: alert.id is not a UUIDv7", { alertId: alert.id, trackId: alert.trackId });
     return;
   }
   try {
     await insertReview({
-      alertId: alert.trackId,
+      alertId: alert.id,
       reviewStatus: status,
       reviewUserId: userId,
       reviewUsername: username,
@@ -416,13 +416,13 @@ export async function updateAlertSuppressFlag(
   // Silencing also raises the improve-accuracy flag (matches ES behaviour);
   // unsilencing does not clear it. Wrapped in a transaction so the suppress
   // column and the event_flags row can't diverge.
-  if (!isUuidV7(alert.trackId)) {
-    logger.warn("Skipping Timescale dual-write: alert.trackId is not a UUIDv7", { trackId: alert.trackId, alertId: alert.id });
+  if (!isUuidV7(alert.id)) {
+    logger.warn("Skipping Timescale dual-write: alert.id is not a UUIDv7", { alertId: alert.id, trackId: alert.trackId });
     return;
   }
   try {
     await setAlertSuppressionAtomic({
-      alertId: alert.trackId,
+      alertId: alert.id,
       suppressFlag,
       reason: reasonForFlag,
       userId,

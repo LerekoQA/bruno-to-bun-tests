@@ -4,8 +4,10 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import packageDef from "../../package.json";
 import { createConnectionCheck } from "./connectionCheck";
 import { alert } from "./schemas/timescale/alert";
+import { event } from "./schemas/timescale/event";
 import { eventFlags } from "./schemas/timescale/eventFlags";
 import { eventReview } from "./schemas/timescale/eventReview";
+import { inference } from "./schemas/timescale/inference";
 import { userActivity } from "./schemas/timescale/userActivity";
 
 const url = new URL(process.env.DA_TIMESCALE_DB_CONNECTION_STRING);
@@ -18,8 +20,10 @@ export const timescale = drizzle(url.toString(), {
   logger: z.stringbool().default(false).parse(process.env.DA_DEBUG_SQL),
   schema: {
     alert,
+    event,
     eventFlags,
     eventReview,
+    inference,
     userActivity,
   },
 });

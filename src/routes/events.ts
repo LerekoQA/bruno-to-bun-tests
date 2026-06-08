@@ -1,6 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
+import { orgHasFeature } from "../db/queries/feature";
 import { getUserById } from "../db/queries/user";
 import { getEventById } from "../elastic/event";
 import { crossMatchDocuments } from "../elastic/queries";
@@ -12,6 +13,7 @@ import { AlertListItemSchema, AlertSchema, AlertTypeEnum } from "../models/elast
 import { EventCursorSchema, EventTypeEnum } from "../models/elastic/event";
 import { InferenceItemSchema } from "../models/elastic/inference";
 import { shareEventDtoSchema } from "../models/events/share";
+import { DataSource, FeatureFlag } from "../models/feature";
 import { Permissions, Resource } from "../models/user/permissions";
 import { getAlertImageUrl, getAlertVideoUrl } from "../s3";
 import { buildAnnotatedImage } from "../util/annotateImage";
@@ -64,6 +66,10 @@ eventRouter.get(
     const queryTimeMs = Math.round(fetchEnd - fetchStart);
     logger.debug(`Found ${events.length} events [eventType=${eventType ?? "all"}] in ${queryTimeMs}ms`);
 
+    const useTimescale = await orgHasFeature(orgId, FeatureFlag.TimescaleQueries);
+    const dataSource = useTimescale ? DataSource.TimescaleTodo : DataSource.Elasticsearch;
+    logger.debug(`Using ${dataSource} for query`);
+
     // Populate alerts for all event types
     const alerts = await crossMatchDocuments(
       process.env.DA_ALERTS_ALIAS,
@@ -75,7 +81,7 @@ eventRouter.get(
       event.alerts = alerts.get(event.trackId);
     }
 
-    return c.json({ totalEvents, cursor: nextCursor ? buildQueryCursor(nextCursor) : undefined, events });
+    return c.json({ dataSource, totalEvents, cursor: nextCursor ? buildQueryCursor(nextCursor) : undefined, events });
   },
 );
 

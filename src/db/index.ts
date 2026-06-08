@@ -7,6 +7,8 @@ import { alertEndPoints, alertEndPointsRelations } from "./schemas/alertEndPoint
 import { alertWebUserOrg, alertWebUserOrgRelations } from "./schemas/alertWebUserOrg";
 import { alertWebUserRole, alertWebUserRoleRelations } from "./schemas/alertWebUserRole";
 import { billingRates } from "./schemas/billingRates";
+import { feature } from "./schemas/feature";
+import { featureRestriction } from "./schemas/featureRestriction";
 import { orgs, orgsRelations } from "./schemas/orgs";
 import { roles, rolesRelations } from "./schemas/roles";
 import { sensors, sensorsRelations } from "./schemas/sensors";
@@ -43,6 +45,8 @@ export const db = drizzle(url.toString(), {
     alertWebUserRole,
     alertWebUserRoleRelations,
     billingRates,
+    feature,
+    featureRestriction,
     sites,
     sitesRelations,
     sensors,
