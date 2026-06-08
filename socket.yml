@@ -1,0 +1,16 @@
+---
+# Socket Security configuration
+# https://docs.socket.dev/docs/socket-yml
+
+version: 2
+
+packageRules:
+  - name: elasticsearch@9.4.2
+    action: ignore
+    reason: >-
+      False positive: @elastic/elasticsearch ships minified client code.
+
+  - name: date-fns@4.4.0
+    action: ignore
+    reason: >-
+      False positive: date-fns ships minified ESM/CJS bundles.
