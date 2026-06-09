@@ -1,4 +1,4 @@
-import { and, arrayOverlaps, eq } from "drizzle-orm";
+import { and, arrayOverlaps, eq, inArray } from "drizzle-orm";
 import type { ModelId } from "../../models/common/modelId";
 import type { VmsSite } from "../../models/vms/site";
 import { anyTrue } from "../../util/promises";
@@ -152,4 +152,15 @@ export async function getSiteDetails(siteId: number) {
     .leftJoin(billingRates, eq(sites.billingRateId, billingRates.id))
     .where(eq(sites.id, siteId))
     .limit(1);
+}
+
+// Site display names by id. Can include disabled sites so historical events on disabled sites still resolve.
+export async function getSiteNamesByIds(ids: ModelId[], includeDisabled = false): Promise<{ id: ModelId; name: string }[]> {
+  if (!ids.length) {
+    return [];
+  }
+  return db
+    .select({ id: sites.id, name: sites.name })
+    .from(sites)
+    .where(and(inArray(sites.id, ids), includeDisabled ? undefined : eq(sites.enabled, true)));
 }

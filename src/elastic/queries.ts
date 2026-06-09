@@ -297,6 +297,10 @@ export async function searchFlaggedByTrackIdSorted(
 
 type TrackIdDocSchemaType = z.ZodObject<z.ZodRawShape> & z.ZodType<{ trackId: string }>;
 export type TrackIdDoc = { trackId: string; created: number };
+
+// Explicitly set the max number of hits to return for cross-match queries. If left unset, ES was using 10
+const CROSS_MATCH_MAX_HITS = 10_000;
+
 /**
  * Search for documents in the given index associated with the given events by trackId.
  * @param index The index or alias to search in
@@ -334,7 +338,7 @@ export async function crossMatchDocuments<TSchema extends TrackIdDocSchemaType>(
   const res = await elasticClient.search({
     index,
     query: { bool: { must: conditions } },
-    size: limit > 0 ? limit : undefined,
+    size: limit > 0 ? limit : CROSS_MATCH_MAX_HITS,
     _source: getSchemaKeys(schema, true),
   });
 

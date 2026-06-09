@@ -6,9 +6,7 @@ export enum FeatureFlag {
 }
 
 // DataSource is used to indicate the source of data for a query.
-// TODO: Remove TimescaleTodo once TimescaleQueries is implemented.
 export enum DataSource {
   Timescale = "timescale",
-  TimescaleTodo = "timescale-todo",
   Elasticsearch = "elastic",
 }

@@ -9,6 +9,7 @@ import { getVideoByTrackId } from "../elastic/video";
 import { canAccessOrg } from "../guards/orgAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
+import { TimescaleCursorSchema } from "../models/common/modelId";
 import { AlertListItemSchema, AlertSchema, AlertTypeEnum } from "../models/elastic/alert";
 import { EventCursorSchema, EventTypeEnum } from "../models/elastic/event";
 import { InferenceItemSchema } from "../models/elastic/inference";
@@ -23,7 +24,17 @@ import { fetchEvents, resolveEventImageUrl } from "../util/events";
 import { buildInferenceImageUrl } from "../util/inferenceImageToken";
 import { logger as baseLogger } from "../util/logger";
 import { ONE_HOUR_MS } from "../util/time";
-import { buildQueryCursor, zQueryArray, zQueryCursor, zQueryId, zQueryNumber, zQueryValidator, zTrackId } from "../util/zodHelpers";
+import { fetchEventsFromTimescale, isBasicTimescaleQuery } from "../util/timescaleEvents";
+import {
+  buildQueryCursor,
+  zQueryArray,
+  zQueryBool,
+  zQueryCursor,
+  zQueryId,
+  zQueryNumber,
+  zQueryValidator,
+  zTrackId,
+} from "../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "EVENT-ROUTER" });
 const eventRouter = new Hono<{ Variables: ValidatedVariables }>();
@@ -41,12 +52,16 @@ eventRouter.get(
       startTime: zQueryNumber.default(() => Date.now() - ONE_HOUR_MS),
       endTime: zQueryNumber.default(() => Date.now()),
       limit: zQueryNumber.default(100),
-      cursor: zQueryCursor(EventCursorSchema),
+      // Opaque cursor string decoded per data source (ES vs Timescale) in the handler.
+      cursor: z.string().optional(),
+      // Override the TimescaleQueries feature flag for this request (testing/cutover): true forces
+      // Timescale, false forces Elasticsearch. When omitted, the org feature flag decides.
+      useTimescale: zQueryBool.optional(),
     }),
   ),
   checkPermissions([Resource.Event, Permissions.Read]),
   async c => {
-    const { orgId, limit, cursor, eventType, alertType, ...filters } = c.req.valid("query");
+    const { orgId, limit, cursor, eventType, alertType, useTimescale: forceTimescale, ...filters } = c.req.valid("query");
 
     const orgAccess = await canAccessOrg(orgId, c);
 
@@ -54,23 +69,47 @@ eventRouter.get(
       return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
+    // The `useTimescale` query param overrides the feature flag (`false` forces ES, so `??` not `||`).
+    const useTimescale = forceTimescale ?? (await orgHasFeature(orgId, FeatureFlag.TimescaleQueries));
+
+    if (useTimescale) {
+      // Only entity + time filters are supported on Timescale so far; everything else falls to 501.
+      if (!isBasicTimescaleQuery({ eventType, alertType, alertConfigTypes: filters.alertConfigTypes })) {
+        return c.json({ errorMessage: "Filtering not yet supported on Timescale" }, 501);
+      }
+
+      const tsCursor = zQueryCursor(TimescaleCursorSchema).parse(cursor);
+
+      const fetchStart = performance.now();
+      const { events, totalEvents, totalEventsCapped, nextCursor } = await fetchEventsFromTimescale(orgId, {
+        filters,
+        eventType,
+        cursorId: tsCursor?.id,
+        limit,
+      });
+      logger.debug(`Found ${events.length} timescale events in ${Math.round(performance.now() - fetchStart)}ms`);
+
+      return c.json({
+        dataSource: DataSource.Timescale,
+        totalEvents,
+        totalEventsCapped,
+        cursor: nextCursor ? buildQueryCursor(nextCursor) : undefined,
+        events,
+      });
+    }
+
+    const esCursor = zQueryCursor(EventCursorSchema).parse(cursor);
+
     const fetchStart = performance.now();
     const { events, totalEvents, nextCursor } = await fetchEvents(orgId, {
       eventType,
       alertType,
       filters,
-      pagination: { cursor, limit },
+      pagination: { cursor: esCursor, limit },
     });
+    logger.debug(`Found ${events.length} events [eventType=${eventType ?? "all"}] in ${Math.round(performance.now() - fetchStart)}ms`);
 
-    const fetchEnd = performance.now();
-    const queryTimeMs = Math.round(fetchEnd - fetchStart);
-    logger.debug(`Found ${events.length} events [eventType=${eventType ?? "all"}] in ${queryTimeMs}ms`);
-
-    const useTimescale = await orgHasFeature(orgId, FeatureFlag.TimescaleQueries);
-    const dataSource = useTimescale ? DataSource.TimescaleTodo : DataSource.Elasticsearch;
-    logger.debug(`Using ${dataSource} for query`);
-
-    // Populate alerts for all event types
+    // Populate alerts for all event types (Elasticsearch path)
     const alerts = await crossMatchDocuments(
       process.env.DA_ALERTS_ALIAS,
       AlertListItemSchema,
@@ -81,7 +120,13 @@ eventRouter.get(
       event.alerts = alerts.get(event.trackId);
     }
 
-    return c.json({ dataSource, totalEvents, cursor: nextCursor ? buildQueryCursor(nextCursor) : undefined, events });
+    return c.json({
+      dataSource: DataSource.Elasticsearch,
+      totalEvents,
+      totalEventsCapped: false,
+      cursor: nextCursor ? buildQueryCursor(nextCursor) : undefined,
+      events,
+    });
   },
 );
 

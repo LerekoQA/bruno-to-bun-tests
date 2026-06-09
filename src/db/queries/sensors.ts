@@ -46,6 +46,20 @@ export async function getSensorsBySensorIdStrs(sensorIdStrs: string[]) {
     .where(inArray(sensors.sensorIdStr, sensorIdStrs));
 }
 
+// Sensor display fields by id. Can include disabled sensors so historical events on disabled sensors still resolve.
+export async function getSensorNamesByIds(
+  ids: ModelId[],
+  includeDisabled = false,
+): Promise<{ id: ModelId; sensorIdStr: string; humanName: string }[]> {
+  if (!ids.length) {
+    return [];
+  }
+  return db
+    .select({ id: sensors.id, sensorIdStr: sensors.sensorIdStr, humanName: sensors.humanName })
+    .from(sensors)
+    .where(and(inArray(sensors.id, ids), includeDisabled ? undefined : eq(sensors.enabled, true)));
+}
+
 export async function updateSensorMuteUntil(sensorId: ModelId, muteUntil: Date | null) {
   const [updated] = await db.update(sensors).set({ muteUntil }).where(eq(sensors.id, sensorId)).returning(defaultReturningSensorColumns);
   return updated;
