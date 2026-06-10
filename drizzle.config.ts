@@ -22,6 +22,7 @@ export default defineConfig({
     "role",
     "sensor",
     "site",
+    "site_note",
     "usage_snapshots",
     "user_org_role",
     "wireguard",

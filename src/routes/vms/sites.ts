@@ -2,8 +2,10 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { updateSiteSensorsMuteUntil } from "../../db/queries/sensors";
-import { getSiteMetaBySiteId, getVmsSites } from "../../db/queries/sites";
+import { getSensorById, updateSiteSensorsMuteUntil } from "../../db/queries/sensors";
+import { createSiteNote, getSiteNotes } from "../../db/queries/siteNotes";
+import { getSiteDetails, getSiteMetaBySiteId, getVmsSites } from "../../db/queries/sites";
+import { siteNoteCreateDtoSchema } from "../../db/schemas/siteNotes";
 import { authorizeMute, authorizeUnmute } from "../../guards/muteRole";
 import { canVmsAccessSites } from "../../guards/vmsAccess";
 import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
@@ -31,6 +33,86 @@ sitesRouter.get("/", async c => {
 sitesRouter.get("/health", async c => {
   return c.json({ siteHealth: [] });
 });
+
+sitesRouter.get("/:siteId/details", zValidator("param", z.object({ siteId: zQueryId })), async c => {
+  const { userId } = c.get("user");
+  const { orgIds } = c.get("claims");
+  const { siteId } = c.req.valid("param");
+
+  try {
+    const hasAccess = await canVmsAccessSites([siteId], userId, orgIds);
+    if (!hasAccess) {
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    const site = await getSiteDetails(siteId, logger);
+
+    if (!site) {
+      return c.json({ errorMessage: "Site not found" }, 404);
+    }
+
+    return c.json(site);
+  } catch (err) {
+    logger.error(err);
+    return c.json({ errorMessage: "Failed to fetch site details" }, 500);
+  }
+});
+
+sitesRouter.get("/:siteId/notes", zValidator("param", z.object({ siteId: zQueryId })), async c => {
+  const { userId } = c.get("user");
+  const { orgIds } = c.get("claims");
+  const { siteId } = c.req.valid("param");
+
+  try {
+    const hasAccess = await canVmsAccessSites([siteId], userId, orgIds);
+    if (!hasAccess) {
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    const notes = await getSiteNotes(siteId);
+    return c.json({ notes });
+  } catch (err) {
+    logger.error(err);
+    return c.json({ errorMessage: "Failed to fetch site notes" }, 500);
+  }
+});
+
+sitesRouter.post(
+  "/:siteId/notes",
+  zValidator("param", z.object({ siteId: zQueryId })),
+  zValidator("json", siteNoteCreateDtoSchema.strict()),
+  async c => {
+    const { userId } = c.get("user");
+    const { orgIds } = c.get("claims");
+    const { siteId } = c.req.valid("param");
+    const { text, sensorId } = c.req.valid("json");
+
+    try {
+      const hasAccess = await canVmsAccessSites([siteId], userId, orgIds);
+      if (!hasAccess) {
+        logger.warn(`Forbidden site note creation siteId=${siteId} userId=${userId}`);
+        return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+
+      if (sensorId != null) {
+        const sensor = await getSensorById(sensorId);
+        if (!sensor) {
+          return c.json({ errorMessage: "Sensor not found" }, 404);
+        }
+        if (sensor.siteId !== siteId) {
+          return c.json({ errorMessage: "Sensor does not belong to this site" }, 400);
+        }
+      }
+
+      const note = await createSiteNote({ siteId, sensorId, userId, text });
+      logger.info(`Added site note siteId=${siteId} sensorId=${sensorId} userId=${userId}`);
+      return c.json(note, 201);
+    } catch (err) {
+      logger.error(err);
+      return c.json({ errorMessage: "Failed to add site note" }, 500);
+    }
+  },
+);
 
 sitesRouter.get("/:siteId/sop", zValidator("param", z.object({ siteId: zQueryId })), async c => {
   const { userId } = c.get("user");

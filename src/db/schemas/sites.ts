@@ -91,6 +91,20 @@ export const siteCreateDtoSchema = createInsertSchema(sites).pick({
   defaultAlertConfigs: true,
 });
 
+export const siteMetaDetails = z.object({
+  phone: z.string().nullish(),
+  alternativePhone: z.string().nullish(),
+  policePhone: z.string().nullish(),
+  firePhone: z.string().nullish(),
+});
+
+export const siteDetailsUpdateDtoSchema = siteMetaDetails.extend({
+  name: z.string().min(1),
+  address: z.string().nullish(),
+  timezone: z.string().min(1),
+  notes: z.string().nullish(),
+});
+
 export const defaultReturningSiteColumns = {
   id: sites.id,
   enabled: sites.enabled,
@@ -128,3 +142,5 @@ export const vmsSiteListColumns = () => ({
 
 export type SiteUpdateDto = z.infer<typeof siteUpdateDtoSchema>;
 export type SiteCreateDto = z.infer<typeof siteCreateDtoSchema>;
+export type SiteMetaDetails = z.infer<typeof siteMetaDetails>;
+export type SiteDetailsUpdateDto = z.infer<typeof siteDetailsUpdateDtoSchema>;

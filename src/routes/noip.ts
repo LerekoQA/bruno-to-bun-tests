@@ -1,31 +1,29 @@
 import { zValidator } from "@hono/zod-validator";
 import { count, eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { z } from "zod";
-
-import { db } from "../db";
-import { indexUserActivity } from "../elastic";
-import { ActionType } from "../models/elastic/userActivity";
-import { createDynDnsConfig, getActiveHostnameCountSnapshotsBySubOrg } from "../db/queries/dyndnsConfigQueries";
-import { insertProvisioningEvent } from "../db/queries/provisioningEventQueries";
-import { dynDnsConfig } from "../db/schemas/dyndnsConfiguration";
-import { encryptHex } from "../util/secretCrypto";
-import { addLogContext, logger as baseLogger } from "../util/logger";
-import { zQueryId } from "../util/zodHelpers";
-import { getUsageSnapshotBySubOrgIdDateRange } from "../db/queries/usageSnapshotQueries";
-import { getProvisioningEvents } from "../db/queries/provisioningEventQueries";
-import { NoIpClient } from "../noip/no_ip_client";
-import type { ValidatedVariables } from "../middleware/decodeUser";
-import { deriveHostnameFromSiteName } from "../util/deriveHostName";
-import { rollback, type CompensationAction } from "../util/rollback";
-import { getSiteDetails } from "../db/queries/sites";
-import { ensureZone } from "../noip/helperFunction";
-import { canAccessSite } from "../guards/siteAccess";
 import { SchemaValidationError } from "ky";
-import { ApiError } from "../util/errors";
+import { z } from "zod";
+import { db } from "../db";
+import { createDynDnsConfig, getActiveHostnameCountSnapshotsBySubOrg } from "../db/queries/dyndnsConfigQueries";
+import { getProvisioningEvents, insertProvisioningEvent } from "../db/queries/provisioningEventQueries";
+import { getSiteProvisioningInfo } from "../db/queries/sites";
+import { getUsageSnapshotBySubOrgIdDateRange } from "../db/queries/usageSnapshotQueries";
+import { dynDnsConfig } from "../db/schemas/dyndnsConfiguration";
+import { indexUserActivity } from "../elastic";
+import { canAccessSite } from "../guards/siteAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
+import type { ValidatedVariables } from "../middleware/decodeUser";
+import { ActionType } from "../models/elastic/userActivity";
 import { Permissions, Resource } from "../models/user/permissions";
+import { ensureZone } from "../noip/helperFunction";
+import { NoIpClient } from "../noip/no_ip_client";
+import { deriveHostnameFromSiteName } from "../util/deriveHostName";
 import { sendDynDnsConfig } from "../util/email";
+import { ApiError } from "../util/errors";
+import { addLogContext, logger as baseLogger } from "../util/logger";
+import { type CompensationAction, rollback } from "../util/rollback";
+import { encryptHex } from "../util/secretCrypto";
+import { zQueryId } from "../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "NOIP-ROUTER" });
 const noipRouter = new Hono<{ Variables: ValidatedVariables }>();
@@ -59,7 +57,7 @@ noipRouter.post(
       return c.json({ message: "Forbidden" }, 403);
     }
 
-    const siteDetails = await getSiteDetails(siteId);
+    const siteDetails = await getSiteProvisioningInfo(siteId);
     const site = siteDetails[0];
     if (site == null) {
       logger.error(`Site with ID ${siteId} not found in database`);

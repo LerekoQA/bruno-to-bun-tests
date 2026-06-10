@@ -12,6 +12,7 @@ import { featureRestriction } from "./schemas/featureRestriction";
 import { orgs, orgsRelations } from "./schemas/orgs";
 import { roles, rolesRelations } from "./schemas/roles";
 import { sensors, sensorsRelations } from "./schemas/sensors";
+import { siteNotes, siteNotesRelations } from "./schemas/siteNotes";
 import { sites, sitesRelations } from "./schemas/sites";
 import { userOrgRoles, userOrgRolesRelations } from "./schemas/userOrgRoles";
 import { hubs, hubsRelations } from "./schemas/hubs";
@@ -51,6 +52,8 @@ export const db = drizzle(url.toString(), {
     sitesRelations,
     sensors,
     sensorsRelations,
+    siteNotes,
+    siteNotesRelations,
     hubs,
     hubsRelations,
     dynDnsConfig,

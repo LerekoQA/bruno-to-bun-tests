@@ -1,15 +1,17 @@
-import { and, arrayOverlaps, eq, inArray } from "drizzle-orm";
+import { and, arrayOverlaps, eq, inArray, sql } from "drizzle-orm";
 import type { ModelId } from "../../models/common/modelId";
 import type { VmsSite } from "../../models/vms/site";
 import { anyTrue } from "../../util/promises";
+import { buildSiteDetailsMeta, extractSiteDetailsMeta } from "../../util/siteDetails";
 import { db } from "../index";
 import { alertEndPoints } from "../schemas/alertEndPoints";
 import { alertWebUserEndPoint } from "../schemas/alertWebUserEndPoint";
 import { billingRates } from "../schemas/billingRates";
 import { orgs } from "../schemas/orgs";
-import { sites, vmsSiteListColumns } from "../schemas/sites";
+import { type SiteDetailsUpdateDto, sites, vmsSiteListColumns } from "../schemas/sites";
 import { arrayRemoveNulls } from "../utils";
 import { hasEnabledWebEndPoint } from "./alertEndPoints";
+import type { Logger } from "winston";
 
 export function siteAccessibleByOrg(orgIds: ModelId[]) {
   return and(eq(sites.enabled, true), arrayOverlaps(sites.orgTree, orgIds), hasEnabledWebEndPoint);
@@ -134,7 +136,57 @@ export async function userHasAnyVmsSite(userId: ModelId, orgIds: ModelId[]): Pro
   return anyTrue([hasOrgAccess(), hasDirectAccess()]);
 }
 
-export async function getSiteDetails(siteId: number) {
+export async function getSiteDetails(siteId: ModelId, logger: Logger) {
+  const [row] = await db
+    .select({
+      name: sites.name,
+      address: sites.address,
+      timezone: sites.timezoneStr,
+      notes: sites.note,
+      meta: sites.meta,
+    })
+    .from(sites)
+    .where(eq(sites.id, siteId))
+    .limit(1);
+
+  if (!row) {
+    return row;
+  }
+
+  const { meta, ...details } = row;
+  return { ...details, ...extractSiteDetailsMeta(meta, logger) };
+}
+
+export async function updateSiteDetails(siteId: ModelId, data: SiteDetailsUpdateDto, logger: Logger) {
+  const detailsMeta = buildSiteDetailsMeta(data);
+
+  const [row] = await db
+    .update(sites)
+    .set({
+      name: data.name,
+      address: data.address ?? null,
+      timezoneStr: data.timezone,
+      note: data.notes ?? null,
+      meta: sql`coalesce(${sites.meta}, '{}'::jsonb) || ${JSON.stringify(detailsMeta)}::jsonb`,
+    })
+    .where(eq(sites.id, siteId))
+    .returning({
+      name: sites.name,
+      address: sites.address,
+      timezone: sites.timezoneStr,
+      notes: sites.note,
+      meta: sites.meta,
+    });
+
+  if (!row) {
+    return row;
+  }
+
+  const { meta, ...details } = row;
+  return { ...details, ...extractSiteDetailsMeta(meta, logger) };
+}
+
+export async function getSiteProvisioningInfo(siteId: number) {
   return db
     .select({
       siteId: sites.id,
