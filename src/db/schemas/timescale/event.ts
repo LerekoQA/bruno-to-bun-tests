@@ -25,6 +25,7 @@ export const event = pgTable(
     index("ix_event_site_id").on(table.siteId),
     index("ix_event_sensor_id").on(table.sensorId),
     index("ix_event_alert").on(table.alert),
+    index("ix_event_alert_config_types").using("gin", table.alertConfigTypes),
   ],
 );
 

@@ -24,7 +24,7 @@ import { fetchEvents, resolveEventImageUrl } from "../util/events";
 import { buildInferenceImageUrl } from "../util/inferenceImageToken";
 import { logger as baseLogger } from "../util/logger";
 import { ONE_HOUR_MS } from "../util/time";
-import { fetchEventsFromTimescale, isBasicTimescaleQuery } from "../util/timescaleEvents";
+import { fetchEventsFromTimescale } from "../util/timescaleEvents";
 import {
   buildQueryCursor,
   zQueryArray,
@@ -73,17 +73,13 @@ eventRouter.get(
     const useTimescale = forceTimescale ?? (await orgHasFeature(orgId, FeatureFlag.TimescaleQueries));
 
     if (useTimescale) {
-      // Only entity + time filters are supported on Timescale so far; everything else falls to 501.
-      if (!isBasicTimescaleQuery({ eventType, alertType, alertConfigTypes: filters.alertConfigTypes })) {
-        return c.json({ errorMessage: "Filtering not yet supported on Timescale" }, 501);
-      }
-
       const tsCursor = zQueryCursor(TimescaleCursorSchema).parse(cursor);
 
       const fetchStart = performance.now();
       const { events, totalEvents, totalEventsCapped, nextCursor } = await fetchEventsFromTimescale(orgId, {
         filters,
         eventType,
+        alertType,
         cursorId: tsCursor?.id,
         limit,
       });

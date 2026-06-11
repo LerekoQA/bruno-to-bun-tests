@@ -1,7 +1,7 @@
 import { getSubOrgs } from "../db/queries/org";
 import { getSensorNamesByIds } from "../db/queries/sensors";
 import { getSiteNamesByIds } from "../db/queries/sites";
-import { type AlertListRow, getAlertsByEventIds, listBasicEvents } from "../db/queries/timescale/event";
+import { type AlertListRow, getAlertsByEventIds, listEvents } from "../db/queries/timescale/event";
 import type { EventRow } from "../db/schemas/timescale/event";
 import { ROOT_ORG_ID } from "../guards/shared";
 import type { ModelId } from "../models/common/modelId";
@@ -9,25 +9,6 @@ import type { AlertListItem, AlertType } from "../models/elastic/alert";
 import { type EventListItem, EventType } from "../models/elastic/event";
 import type { EventListBaseFilters, EventsFetchResult } from "./events";
 import { uuidv7ToMs } from "./uuidv7";
-
-const UNSUPPORTED_TIMESCALE_EVENT_TYPES = new Set<EventType>([
-  EventType.Flagged,
-  EventType.Silenced,
-  EventType.Unsilenced,
-  EventType.Escalated,
-]);
-
-// True when the query needs only entity + time filters (no alert/flag/review filtering), i.e.
-// it can be served from the Timescale `event` table alone.
-export function isBasicTimescaleQuery(query: { eventType?: EventType; alertType?: AlertType; alertConfigTypes?: string[] }): boolean {
-  if (query.alertType) {
-    return false;
-  }
-  if (query.alertConfigTypes?.length) {
-    return false;
-  }
-  return !(query.eventType && UNSUPPORTED_TIMESCALE_EVENT_TYPES.has(query.eventType));
-}
 
 // Timescale `event` row → denormalized EventListItem. `created` comes from the UUIDv7 id;
 // site/sensor display fields are resolved from pre-fetched main-DB maps with safe fallbacks.
@@ -74,21 +55,31 @@ function resolveOrgIds(orgId: ModelId, subOrgs: { id: ModelId }[]): ModelId[] {
 // Like EventsFetchResult, plus a flag telling the client the count was capped (render "N+").
 type TimescaleEventsResult = Awaited<EventsFetchResult> & { totalEventsCapped: boolean };
 
-// Basic event list served from Timescale: entity + time filters, UUIDv7-id cursor, alerts read
-// from the Timescale `alert` table. Site/sensor names are batch-enriched from the main DB.
+// Event list served from Timescale: entity/time/alert/flag/review filters, UUIDv7-id cursor, alerts
+// read from the Timescale `alert` table. Site/sensor names are batch-enriched from the main DB.
 export async function fetchEventsFromTimescale(
   orgId: ModelId,
-  params: { filters: EventListBaseFilters; eventType?: EventType; cursorId?: string; limit: number },
+  params: { filters: EventListBaseFilters; eventType?: EventType; alertType?: AlertType; cursorId?: string; limit: number },
 ): Promise<TimescaleEventsResult> {
-  const { filters, eventType, cursorId, limit } = params;
+  const { filters, eventType, alertType, cursorId, limit } = params;
   const alert = eventType === EventType.Filtered ? false : eventType === EventType.Alerted ? true : undefined;
+  const flagged = eventType === EventType.Flagged;
+  const silenced = eventType === EventType.Silenced;
+  const unsilenced = eventType === EventType.Unsilenced;
+  const escalated = eventType === EventType.Escalated;
 
   const orgIds = orgId === ROOT_ORG_ID ? undefined : resolveOrgIds(orgId, await getSubOrgs(orgId));
 
-  const { rows, totalEvents, totalEventsCapped, nextCursorId } = await listBasicEvents({
+  const { rows, totalEvents, totalEventsCapped, nextCursorId } = await listEvents({
     orgIds,
     siteIds: filters.siteIds,
     sensorIds: filters.sensorIds,
+    alertConfigTypes: filters.alertConfigTypes,
+    alertTypes: alertType ? [alertType] : undefined,
+    flagged,
+    silenced,
+    unsilenced,
+    escalated,
     alert,
     startTime: filters.startTime,
     endTime: filters.endTime,

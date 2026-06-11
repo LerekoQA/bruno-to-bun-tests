@@ -9,9 +9,9 @@ export const IMPROVE_ACCURACY_FLAG = "improve_accuracy";
 
 export type FlaggableType = "alert" | "inference";
 
-// Set or clear the improve-accuracy flag. `flaggableId` must be the
-// target's UUIDv7 track id so the `id >= flaggableId` chunk-pruning bound
-// on delete is valid.
+// Set or clear the improve-accuracy flag. `flaggableId` must be the target's UUIDv7
+// row id (alert.id / inference.id), NOT its track_id, so the `id >= flaggableId`
+// chunk-pruning bound on delete is valid.
 export async function setImproveAccuracyFlag(params: {
   flaggableType: FlaggableType;
   flaggableId: string;

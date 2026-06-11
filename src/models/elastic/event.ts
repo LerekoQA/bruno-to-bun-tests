@@ -16,6 +16,7 @@ export enum EventType {
 
 export enum ReviewStatus {
   Escalated = "escalated",
+  EscalateAll = "escalate_all",
   Unreviewed = "unreviewed",
   Resolved = "resolved",
   Done = "done",

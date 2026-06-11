@@ -58,17 +58,17 @@ export async function updateInferenceImproveAccuracyFlag(
   });
 
   // Dual-write to timescale; ES is authoritative during cutover.
-  if (!isUuidV7(inference.trackId)) {
-    logger.warn("Skipping Timescale dual-write: inference.trackId is not a UUIDv7", {
-      trackId: inference.trackId,
+  if (!isUuidV7(inference.id)) {
+    logger.warn("Skipping Timescale dual-write: inference.id is not a UUIDv7", {
       inferenceId: inference.id,
+      trackId: inference.trackId,
     });
     return;
   }
   try {
     await setImproveAccuracyFlag({
       flaggableType: FlaggableType.Inference,
-      flaggableId: inference.trackId,
+      flaggableId: inference.id,
       flagged: improveAccuracyFlag,
       reason: reasonForFlag,
       userId,

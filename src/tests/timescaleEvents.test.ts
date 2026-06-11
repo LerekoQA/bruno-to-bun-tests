@@ -2,12 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import type { AlertListRow } from "../db/queries/timescale/event";
 import type { EventRow } from "../db/schemas/timescale/event";
-import { AlertType } from "../models/elastic/alert";
-import { EventType } from "../models/elastic/event";
-import { isBasicTimescaleQuery, mapAlertRowToListItem, mapEventRowToListItem } from "../util/timescaleEvents";
+import { TimescaleCursorSchema } from "../models/common/modelId";
+import { mapAlertRowToListItem, mapEventRowToListItem } from "../util/timescaleEvents";
 import { uuidv7UpperBound } from "../util/uuidv7";
 import { buildQueryCursor, zQueryCursor } from "../util/zodHelpers";
-import { TimescaleCursorSchema } from "../models/common/modelId";
 
 const eventRow = (over: Partial<EventRow> = {}): EventRow => ({
   id: uuidv7UpperBound(1_700_000_000_000),
@@ -25,24 +23,6 @@ const eventRow = (over: Partial<EventRow> = {}): EventRow => ({
   alertConfigTypes: null,
   alertConfigTypesAlerted: null,
   ...over,
-});
-
-describe("isBasicTimescaleQuery", () => {
-  test("true for all/filtered/alerted with no alert filters", () => {
-    expect(isBasicTimescaleQuery({})).toBe(true);
-    expect(isBasicTimescaleQuery({ eventType: EventType.All })).toBe(true);
-    expect(isBasicTimescaleQuery({ eventType: EventType.Filtered })).toBe(true);
-    expect(isBasicTimescaleQuery({ eventType: EventType.Alerted })).toBe(true);
-  });
-
-  test("false for alertType, alertConfigTypes, or flag/review event types", () => {
-    expect(isBasicTimescaleQuery({ alertType: AlertType.Analytics })).toBe(false);
-    expect(isBasicTimescaleQuery({ alertConfigTypes: ["zones"] })).toBe(false);
-    expect(isBasicTimescaleQuery({ eventType: EventType.Flagged })).toBe(false);
-    expect(isBasicTimescaleQuery({ eventType: EventType.Silenced })).toBe(false);
-    expect(isBasicTimescaleQuery({ eventType: EventType.Unsilenced })).toBe(false);
-    expect(isBasicTimescaleQuery({ eventType: EventType.Escalated })).toBe(false);
-  });
 });
 
 describe("mapEventRowToListItem", () => {
