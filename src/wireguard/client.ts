@@ -43,6 +43,10 @@ export class WireguardClient {
     return this.api.delete(`peers/${siteId}`);
   }
 
+  getVxlanIp(siteId: number) {
+    return this.api.get(`peers/${siteId}/vxlan-ip`);
+  }
+
   setVxlanIp(siteId: number, vxlanIp: string) {
     return this.api.put(`peers/${siteId}/vxlan-ip`, { json: { vxlanIp } });
   }

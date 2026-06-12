@@ -207,6 +207,16 @@ wireguardRouter.delete(
   },
 );
 
+wireguardRouter.get(
+  "/:siteId/vxlan-ip",
+  zValidator("param", siteIdParamSchema),
+  checkPermissions([Resource.Site, Permissions.Read]),
+  async c => {
+    const { siteId } = c.req.valid("param");
+    return withWireguard(c, siteId, client => client.getVxlanIp(siteId));
+  },
+);
+
 wireguardRouter.put(
   "/:siteId/vxlan-ip",
   zValidator("param", siteIdParamSchema),
