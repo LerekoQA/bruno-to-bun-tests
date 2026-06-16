@@ -1,6 +1,9 @@
 import { randomUUIDv7 } from "bun";
+import { inArray, sql } from "drizzle-orm";
 
 import type { ModelId } from "../../../models/common/modelId";
+import { ReviewStatus } from "../../../models/elastic/event";
+import { escalatedAlerts } from "../../schemas/timescale/escalatedAlerts";
 import { eventReview } from "../../schemas/timescale/eventReview";
 import { timescale } from "../../timescale";
 
@@ -14,24 +17,53 @@ export interface ReviewLogEntry {
   reviewStatus?: string;
 }
 
-// Each row carries the full mirrored review_logs array so the latest row
-// for an alert is self-contained.
-export async function insertReview(params: {
-  alertId: string;
+// Inserts one event_review row per alert and maintains escalated_alerts in the same transaction:
+// the "escalated" status upserts each row, any other status removes it.
+export async function insertReviews(params: {
+  reviews: {
+    alertId: string;
+    orgId: ModelId;
+    siteId: ModelId;
+    sensorId: ModelId;
+    reviewLogs: ReviewLogEntry[];
+  }[];
   reviewStatus: string;
   reviewUserId: ModelId;
   reviewUsername: string;
   reviewTimestamp: Date;
-  reviewLogs: ReviewLogEntry[];
 }): Promise<void> {
-  await timescale.insert(eventReview).values({
-    id: randomUUIDv7(),
-    reviewableType: "alert",
-    reviewableId: params.alertId,
-    reviewStatus: params.reviewStatus,
-    reviewUserId: params.reviewUserId,
-    reviewUsername: params.reviewUsername,
-    reviewTimestamp: params.reviewTimestamp,
-    reviewLogs: params.reviewLogs,
+  if (!params.reviews.length) {
+    return;
+  }
+  const rows = params.reviews.map(r => ({ ...r, reviewId: randomUUIDv7() }));
+
+  await timescale.transaction(async tx => {
+    await tx.insert(eventReview).values(
+      rows.map(r => ({
+        id: r.reviewId,
+        reviewableType: "alert",
+        reviewableId: r.alertId,
+        reviewStatus: params.reviewStatus,
+        reviewUserId: params.reviewUserId,
+        reviewUsername: params.reviewUsername,
+        reviewTimestamp: params.reviewTimestamp,
+        reviewLogs: r.reviewLogs,
+      })),
+    );
+
+    if (params.reviewStatus === ReviewStatus.Escalated) {
+      // Re-escalation refreshes review_id to the latest insert.
+      await tx
+        .insert(escalatedAlerts)
+        .values(rows.map(r => ({ id: r.alertId, reviewId: r.reviewId, orgId: r.orgId, siteId: r.siteId, sensorId: r.sensorId })))
+        .onConflictDoUpdate({ target: escalatedAlerts.id, set: { reviewId: sql`excluded.review_id` } });
+    } else {
+      await tx.delete(escalatedAlerts).where(
+        inArray(
+          escalatedAlerts.id,
+          rows.map(r => r.alertId),
+        ),
+      );
+    }
   });
 }

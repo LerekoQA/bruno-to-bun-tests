@@ -54,3 +54,27 @@ export const alert = pgTable(
 );
 
 export type AlertRow = typeof alert.$inferSelect;
+
+// VMS alert-list display columns (mirrors vmsSiteListColumns). Selecting only these avoids
+// decompressing wide columns the client discards; filePath/vaFilename/s3Bucket feed image URLs.
+export const vmsAlertListColumns = () => ({
+  id: alert.id,
+  classLabel: alert.classLabel,
+  message: alert.message,
+  shortMessage: alert.shortMessage,
+  alertType: alert.alertType,
+  priorityLevel: alert.priorityLevel,
+  priorityReason: alert.priorityReason,
+  probability: alert.probability,
+  sensorId: alert.sensorId,
+  siteId: alert.siteId,
+  orgId: alert.orgId,
+  alertImageHeight: alert.alertImageHeight,
+  alertImageWidth: alert.alertImageWidth,
+  timezoneStr: alert.timezoneStr,
+  auraCalloutTag: alert.auraCalloutTag,
+  auraCalloutStatus: alert.auraCalloutStatus,
+  filePath: alert.filePath,
+  vaFilename: alert.vaFilename,
+  s3Bucket: alert.s3Bucket,
+});

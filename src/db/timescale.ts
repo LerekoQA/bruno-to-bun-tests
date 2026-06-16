@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import packageDef from "../../package.json";
 import { createConnectionCheck } from "./connectionCheck";
 import { alert } from "./schemas/timescale/alert";
+import { escalatedAlerts } from "./schemas/timescale/escalatedAlerts";
 import { event } from "./schemas/timescale/event";
 import { eventFlags } from "./schemas/timescale/eventFlags";
 import { eventReview } from "./schemas/timescale/eventReview";
@@ -20,6 +21,7 @@ export const timescale = drizzle(url.toString(), {
   logger: z.stringbool().default(false).parse(process.env.DA_DEBUG_SQL),
   schema: {
     alert,
+    escalatedAlerts,
     event,
     eventFlags,
     eventReview,

@@ -123,8 +123,7 @@ export async function listEvents(
     alertConditions.push(or(isNull(alert.suppressFlag), eq(alert.suppressFlag, false)));
   }
   if (params.escalated) {
-    // Alert *ever* escalated (existence by product intent). Reviews are keyed reviewable_type='alert';
-    // includes EscalateAll (bulk) — ES matches only 'escalated', so TS is broader.
+    // Alert *ever* escalated (existence by product intent). escalate_all is never persisted — see ReviewStatus.
     alertConditions.push(
       exists(
         timescale
@@ -134,7 +133,7 @@ export async function listEvents(
             and(
               eq(eventReview.reviewableType, ReviewableType.Alert),
               eq(eventReview.reviewableId, alert.id),
-              inArray(eventReview.reviewStatus, [ReviewStatus.Escalated, ReviewStatus.EscalateAll]),
+              eq(eventReview.reviewStatus, ReviewStatus.Escalated),
               gte(eventReview.id, secondaryLower),
             ),
           ),

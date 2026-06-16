@@ -2,6 +2,8 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 import { getAuraClient } from "../../aura";
+import { getAccessibleSiteIds } from "../../db/queries/sites";
+import { getEscalatedAlerts, getUnreviewedAlerts } from "../../db/queries/timescale/alert";
 import {
   bulkUpdateAlertsStatus,
   getAlertById,
@@ -16,6 +18,7 @@ import { getVideoByAlertId } from "../../elastic/video";
 import { canVmsAccessSites } from "../../guards/vmsAccess";
 import { hasWebRole } from "../../guards/webRole";
 import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
+import type { ModelId } from "../../models/common/modelId";
 import { ReviewStatus } from "../../models/elastic/event";
 import { UserRole } from "../../models/user/userRole.enum";
 import { getAlertImageUrl, getAlertVideoUrl } from "../../s3";
@@ -28,6 +31,8 @@ import { buildQueryCursor, zQueryArray, zQueryCursor, zQueryId, zQueryNumber, zQ
 const logger = baseLogger.child({ label: "VMS-ALERTS" });
 
 const userActionableStatuses = [ReviewStatus.Unreviewed, ReviewStatus.Escalated, ReviewStatus.Resolved, ReviewStatus.Done];
+// Bulk input accepts escalate_all (single-alert route uses escalated); persisted as "escalated".
+const bulkActionableStatuses = [ReviewStatus.Unreviewed, ReviewStatus.EscalateAll, ReviewStatus.Resolved, ReviewStatus.Done];
 const noteRequiredStatuses: ReadonlyArray<ReviewStatus> = [ReviewStatus.Escalated, ReviewStatus.Resolved];
 
 const StatusUpdateBodySchema = z
@@ -40,8 +45,29 @@ const StatusUpdateBodySchema = z
     path: ["note"],
   });
 
+// Resolve a request's site scope: the access-checked requested sites, or all the user's sites when
+// none given. Returns null if access is denied.
+async function resolveScopedSiteIds(siteIds: ModelId[] | undefined, userId: ModelId, orgIds: ModelId[]): Promise<ModelId[] | null> {
+  if (siteIds?.length) {
+    return (await canVmsAccessSites(siteIds, userId, orgIds)) ? siteIds : null;
+  }
+  return getAccessibleSiteIds(userId, orgIds);
+}
+
+// Attach signed thumbnail/image URLs, dropping the raw storage fields (nullable on TS rows).
+function attachAlertImageUrls<T extends { filePath: string | null; vaFilename: string | null; s3Bucket: string | null }>(rows: T[]) {
+  return Promise.all(
+    rows.map(async ({ filePath, vaFilename, s3Bucket, ...rest }) => ({
+      ...rest,
+      thumbnailUrl: filePath && vaFilename && s3Bucket ? await buildAlertThumbnailUrl(filePath, vaFilename, s3Bucket) : null,
+      imageUrl: filePath && vaFilename && s3Bucket ? getAlertImageUrl(filePath, vaFilename, s3Bucket) : null,
+    })),
+  );
+}
+
 const alertsRouter = new Hono<{ Variables: VmsValidatedVariables }>();
 
+// TODO: still served from Elastic
 alertsRouter.get(
   "/",
   zQueryValidator(
@@ -88,6 +114,71 @@ alertsRouter.get(
   },
 );
 
+alertsRouter.get(
+  "/escalated",
+  zQueryValidator(
+    z.object({
+      siteIds: zQueryArray(zQueryId).optional(),
+      limit: zQueryNumber.default(1000),
+    }),
+  ),
+  async c => {
+    const { userId } = c.get("user");
+    const { orgIds } = c.get("claims");
+    const { siteIds, limit } = c.req.valid("query");
+
+    try {
+      const scopedSiteIds = await resolveScopedSiteIds(siteIds, userId, orgIds);
+      if (scopedSiteIds === null) {
+        return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+      if (!scopedSiteIds.length) {
+        return c.json({ totalAlerts: 0, alerts: [] });
+      }
+
+      const rows = await getEscalatedAlerts(scopedSiteIds, limit);
+      const alerts = await attachAlertImageUrls(rows);
+      return c.json({ totalAlerts: alerts.length, alerts });
+    } catch (err) {
+      logger.error(err);
+      return c.json({ errorMessage: "Failed to fetch escalated alerts" }, 500);
+    }
+  },
+);
+
+alertsRouter.get(
+  "/unreviewed",
+  zQueryValidator(
+    z.object({
+      siteIds: zQueryArray(zQueryId).optional(),
+      limit: zQueryNumber.default(1000),
+    }),
+  ),
+  async c => {
+    const { userId } = c.get("user");
+    const { orgIds } = c.get("claims");
+    const { siteIds, limit } = c.req.valid("query");
+
+    try {
+      const scopedSiteIds = await resolveScopedSiteIds(siteIds, userId, orgIds);
+      if (scopedSiteIds === null) {
+        return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+      if (!scopedSiteIds.length) {
+        return c.json({ totalAlerts: 0, alerts: [] });
+      }
+
+      const rows = await getUnreviewedAlerts(scopedSiteIds, limit);
+      const alerts = await attachAlertImageUrls(rows);
+      return c.json({ totalAlerts: alerts.length, alerts });
+    } catch (err) {
+      logger.error(err);
+      return c.json({ errorMessage: "Failed to fetch unreviewed alerts" }, 500);
+    }
+  },
+);
+
+// TODO: still served from Elastic
 alertsRouter.get("/:alertId", zValidator("param", z.object({ alertId: z.string() })), async c => {
   const { userId } = c.get("user");
   const { orgIds } = c.get("claims");
@@ -160,7 +251,7 @@ alertsRouter.put(
     "json",
     z.object({
       alertIds: z.array(z.string().min(1)).min(1),
-      status: z.enum(userActionableStatuses),
+      status: z.enum(bulkActionableStatuses),
       note: z.string().trim().min(1),
     }),
   ),
@@ -176,7 +267,7 @@ alertsRouter.put(
       if (status === ReviewStatus.Done && !hasWebRole(roles, UserRole.WebBulkDismissAction)) {
         return c.json({ errorMessage: "Forbidden: web_bulk_dismiss_action role required" }, 403);
       }
-      if (status === ReviewStatus.Escalated && !hasWebRole(roles, UserRole.WebAlertEscalations)) {
+      if (status === ReviewStatus.EscalateAll && !hasWebRole(roles, UserRole.WebAlertEscalations)) {
         return c.json({ errorMessage: "Forbidden: web_alert_escalations role required" }, 403);
       }
 

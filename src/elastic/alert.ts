@@ -2,10 +2,11 @@ import type { estypes } from "@elastic/elasticsearch";
 import { z } from "zod";
 import { setAlertSuppressionAtomic } from "../db/queries/timescale/alert";
 import { setImproveAccuracyFlag } from "../db/queries/timescale/eventFlags";
-import { insertReview, type ReviewLogEntry as TimescaleReviewLogEntry } from "../db/queries/timescale/eventReview";
+import { insertReviews, type ReviewLogEntry as TimescaleReviewLogEntry } from "../db/queries/timescale/eventReview";
 import { FlaggableType } from "../db/schemas/timescale/eventFlags";
 import type { ModelId } from "../models/common/modelId";
 import { type Alert, AlertSchema, type AlertType, VmsAlertListItemSchema } from "../models/elastic/alert";
+import { ReviewStatus } from "../models/elastic/event";
 import { convertCase } from "../util/cases";
 import type { EventListBaseFilters } from "../util/events";
 import { logger as baseLogger } from "../util/logger";
@@ -310,13 +311,12 @@ export async function updateAlertStatus(alert: Alert, status: string, userId: Mo
     return;
   }
   try {
-    await insertReview({
-      alertId: alert.id,
+    await insertReviews({
+      reviews: [{ alertId: alert.id, orgId: alert.orgId, siteId: alert.siteId, sensorId: alert.sensorId, reviewLogs }],
       reviewStatus: status,
       reviewUserId: userId,
       reviewUsername: username,
       reviewTimestamp,
-      reviewLogs,
     });
   } catch (err) {
     logger.error("Timescale dual-write failed (review)", err);
@@ -341,7 +341,10 @@ export async function bulkUpdateAlertsStatus(
     return { succeeded: 0, failed: 0, failedIds: [] };
   }
 
-  const now = new Date().toISOString();
+  const reviewTimestamp = new Date();
+  const now = reviewTimestamp.toISOString();
+  // Persist escalate_all as "escalated" (see ReviewStatus); the raw action is kept only in the log.
+  const persistedStatus = status === ReviewStatus.EscalateAll ? ReviewStatus.Escalated : status;
   const logEntry = convertCase(
     {
       entryType: "status_change",
@@ -366,7 +369,7 @@ export async function bulkUpdateAlertsStatus(
           "ctx._source.review_user_id = params.userId; " +
           "ctx._source.review_username = params.username; " +
           "ctx._source.last_updated = params.now;",
-        params: { entry: logEntry, status, userId, username, now },
+        params: { entry: logEntry, status: persistedStatus, userId, username, now },
       },
     },
   ]);
@@ -383,6 +386,32 @@ export async function bulkUpdateAlertsStatus(
       succeeded++;
     }
   }
+
+  // Dual-write ES-succeeded alerts with UUIDv7 ids to Timescale; best-effort, ES is authoritative.
+  const failedSet = new Set(failedIds);
+  const tsLogEntry: TimescaleReviewLogEntry = {
+    entryType: "status_change",
+    content: note,
+    created: now,
+    logUserId: userId,
+    logUsername: username,
+    reviewStatus: status,
+  };
+  const reviews = alerts
+    .filter(alert => isUuidV7(alert.id) && !failedSet.has(alert.id))
+    .map(alert => ({
+      alertId: alert.id,
+      orgId: alert.orgId,
+      siteId: alert.siteId,
+      sensorId: alert.sensorId,
+      reviewLogs: [...(alert.reviewLogs ?? []), tsLogEntry],
+    }));
+  try {
+    await insertReviews({ reviews, reviewStatus: persistedStatus, reviewUserId: userId, reviewUsername: username, reviewTimestamp });
+  } catch (err) {
+    logger.error("Timescale dual-write failed (bulk review)", err);
+  }
+
   return { succeeded, failed: failedIds.length, failedIds };
 }
 

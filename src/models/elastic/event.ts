@@ -15,9 +15,10 @@ export enum EventType {
 }
 
 export enum ReviewStatus {
-  Escalated = "escalated",
-  EscalateAll = "escalate_all",
   Unreviewed = "unreviewed",
+  Escalated = "escalated",
+  // Transient bulk-escalation action, never persisted (stored as "escalated"; mirrors python_monorepo).
+  EscalateAll = "escalate_all",
   Resolved = "resolved",
   Done = "done",
   BulkDone = "bulk_done",

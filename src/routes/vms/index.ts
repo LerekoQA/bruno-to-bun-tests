@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { except } from "hono/combine";
 import { requireWebAlertsRole } from "../../guards/webRole";
+import { checkWsTicket } from "../../middleware/checkWsTicket";
 import { decodeVmsUser } from "../../middleware/decodeVmsUser";
 import { apiPrefix } from "../../util/config";
 import alertStreamRouter from "./alertStream";
@@ -14,7 +15,6 @@ import sensorsRouter from "./sensors";
 import sitesRouter from "./sites";
 import streamsRouter from "./streams";
 import usersRouter from "./users";
-import { checkWsTicket } from "../../middleware/checkWsTicket";
 
 const vmsRouter = new Hono();
 

@@ -18,6 +18,8 @@ declare module "bun" {
     DA_DB_CONNECTION_STRING: string;
     DA_TIMESCALE_DB_CONNECTION_STRING: string;
     DA_TIMESCALE_EVENT_COUNT_CAP?: string;
+    DA_ESCALATED_LOOKBACK_DAYS?: string;
+    DA_UNREVIEWED_LOOKBACK_HOURS?: string;
     DA_DEBUG_SQL?: string;
 
     // Redis
