@@ -11,6 +11,7 @@ import { getIndexName } from "./util";
 const clientOptions: ClientOptions = {
   node: process.env.DA_ELASTIC_URL,
   maxRetries: 5,
+  compression: true,
   Connection: HttpConnection, // Needed for Bun compatibility
 };
 
