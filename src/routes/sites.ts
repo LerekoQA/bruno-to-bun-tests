@@ -2,7 +2,20 @@ import { z } from "@hono/zod-openapi";
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 
+import {
+  createAccountKeyholder,
+  deleteAccountKeyholder,
+  getAccountKeyholderById,
+  getAccountKeyholders,
+  reorderAccountKeyholder,
+  updateAccountKeyholder,
+} from "../db/queries/accountKeyholders";
 import { getSiteDetails, updateSiteDetails } from "../db/queries/sites";
+import {
+  accountKeyholderCreateDtoSchema,
+  accountKeyholderReorderDtoSchema,
+  accountKeyholderUpdateDtoSchema,
+} from "../db/schemas/accountKeyholders";
 import { siteDetailsUpdateDtoSchema } from "../db/schemas/sites";
 import { canAccessSite } from "../guards/siteAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
@@ -72,6 +85,163 @@ sitesRouter.put(
     } catch (err) {
       logger.error(`Failed to update site details siteId=${siteId}:`, err);
       return c.json({ errorMessage: "Failed to update site details" }, 500);
+    }
+  },
+);
+
+sitesRouter.get(
+  "/:siteId/account-keyholders",
+  zValidator("param", z.object({ siteId: zQueryId })),
+  checkPermissions([Resource.Site, Permissions.Read]),
+  async c => {
+    const { siteId } = c.req.valid("param");
+    addLogContext(c, { siteId });
+
+    try {
+      const siteAccess = await canAccessSite(siteId, c);
+      if (!siteAccess) {
+        logger.warn(`Forbidden access to key account holders siteId=${siteId}`);
+        return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+
+      const accountKeyholders = await getAccountKeyholders(siteId);
+      return c.json({ accountKeyholders });
+    } catch (err) {
+      logger.error(`Failed to fetch key account holders siteId=${siteId}:`, err);
+      return c.json({ errorMessage: "Failed to fetch key account holders" }, 500);
+    }
+  },
+);
+
+sitesRouter.post(
+  "/:siteId/account-keyholders",
+  zValidator("param", z.object({ siteId: zQueryId })),
+  zValidator("json", accountKeyholderCreateDtoSchema.strict()),
+  checkPermissions([Resource.Site, Permissions.Update]),
+  async c => {
+    const { siteId } = c.req.valid("param");
+    const data = c.req.valid("json");
+    addLogContext(c, { siteId });
+
+    try {
+      const siteAccess = await canAccessSite(siteId, c);
+      if (!siteAccess) {
+        logger.warn(`Forbidden key account holder creation siteId=${siteId}`);
+        return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+
+      const accountKeyholder = await createAccountKeyholder({ ...data, siteId });
+      logger.info(`Created key account holder id=${accountKeyholder?.id} siteId=${siteId}`);
+      return c.json(accountKeyholder, 201);
+    } catch (err) {
+      logger.error(`Failed to create key account holder siteId=${siteId}:`, err);
+      return c.json({ errorMessage: "Failed to create key account holder" }, 500);
+    }
+  },
+);
+
+sitesRouter.put(
+  "/:siteId/account-keyholders/reorder",
+  zValidator("param", z.object({ siteId: zQueryId })),
+  zValidator("json", accountKeyholderReorderDtoSchema.strict()),
+  checkPermissions([Resource.Site, Permissions.Update]),
+  async c => {
+    const { siteId } = c.req.valid("param");
+    const { sourceId, targetId } = c.req.valid("json");
+    addLogContext(c, { siteId });
+
+    try {
+      const siteAccess = await canAccessSite(siteId, c);
+      if (!siteAccess) {
+        logger.warn(`Forbidden key account holder reorder siteId=${siteId}`);
+        return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+
+      const [source, target] = await Promise.all([getAccountKeyholderById(sourceId), getAccountKeyholderById(targetId)]);
+      if (!source || !target) {
+        return c.json({ errorMessage: "Key account holder not found" }, 404);
+      }
+      if (source.siteId !== siteId || target.siteId !== siteId) {
+        logger.warn(`Key account holder does not belong to this site siteId=${siteId} sourceId=${sourceId} targetId=${targetId}`);
+        return c.json({ errorMessage: "Key account holder does not belong to this site" }, 400);
+      }
+
+      const accountKeyholders = await reorderAccountKeyholder(siteId, sourceId, targetId);
+      logger.info(`Reordered key account holders siteId=${siteId} sourceId=${sourceId} targetId=${targetId}`);
+      return c.json({ accountKeyholders });
+    } catch (err) {
+      logger.error(`Failed to reorder key account holders siteId=${siteId}:`, err);
+      return c.json({ errorMessage: "Failed to reorder key account holders" }, 500);
+    }
+  },
+);
+
+sitesRouter.put(
+  "/:siteId/account-keyholders/:accountKeyholderId",
+  zValidator("param", z.object({ siteId: zQueryId, accountKeyholderId: zQueryId })),
+  zValidator("json", accountKeyholderUpdateDtoSchema.strict()),
+  checkPermissions([Resource.Site, Permissions.Update]),
+  async c => {
+    const { siteId, accountKeyholderId } = c.req.valid("param");
+    const data = c.req.valid("json");
+    addLogContext(c, { siteId, accountKeyholderId });
+
+    try {
+      const siteAccess = await canAccessSite(siteId, c);
+      if (!siteAccess) {
+        logger.warn(`Forbidden key account holder update siteId=${siteId} accountKeyholderId=${accountKeyholderId}`);
+        return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+
+      const existing = await getAccountKeyholderById(accountKeyholderId);
+      if (!existing) {
+        return c.json({ errorMessage: "Key account holder not found" }, 404);
+      }
+      if (existing.siteId !== siteId) {
+        logger.warn(`Key account holder does not belong to this site siteId=${siteId} accountKeyholderId=${accountKeyholderId}`);
+        return c.json({ errorMessage: "Key account holder does not belong to this site" }, 400);
+      }
+
+      const accountKeyholder = await updateAccountKeyholder(accountKeyholderId, data);
+      logger.info(`Updated key account holder id=${accountKeyholderId} siteId=${siteId}`);
+      return c.json(accountKeyholder);
+    } catch (err) {
+      logger.error(`Failed to update key account holder siteId=${siteId} accountKeyholderId=${accountKeyholderId}:`, err);
+      return c.json({ errorMessage: "Failed to update key account holder" }, 500);
+    }
+  },
+);
+
+sitesRouter.delete(
+  "/:siteId/account-keyholders/:accountKeyholderId",
+  zValidator("param", z.object({ siteId: zQueryId, accountKeyholderId: zQueryId })),
+  checkPermissions([Resource.Site, Permissions.Update]),
+  async c => {
+    const { siteId, accountKeyholderId } = c.req.valid("param");
+    addLogContext(c, { siteId, accountKeyholderId });
+
+    try {
+      const siteAccess = await canAccessSite(siteId, c);
+      if (!siteAccess) {
+        logger.warn(`Forbidden key account holder deletion siteId=${siteId} accountKeyholderId=${accountKeyholderId}`);
+        return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+
+      const existing = await getAccountKeyholderById(accountKeyholderId);
+      if (!existing) {
+        return c.json({ errorMessage: "Key account holder not found" }, 404);
+      }
+      if (existing.siteId !== siteId) {
+        logger.warn(`Key account holder does not belong to this site siteId=${siteId} accountKeyholderId=${accountKeyholderId}`);
+        return c.json({ errorMessage: "Key account holder does not belong to this site" }, 400);
+      }
+
+      await deleteAccountKeyholder(accountKeyholderId);
+      logger.info(`Deleted key account holder id=${accountKeyholderId} siteId=${siteId}`);
+      return c.body(null, 204);
+    } catch (err) {
+      logger.error(`Failed to delete key account holder siteId=${siteId} accountKeyholderId=${accountKeyholderId}:`, err);
+      return c.json({ errorMessage: "Failed to delete key account holder" }, 500);
     }
   },
 );

@@ -2,6 +2,7 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { getAccountKeyholders } from "../../db/queries/accountKeyholders";
 import { getSensorById, updateSiteSensorsMuteUntil } from "../../db/queries/sensors";
 import { createSiteNote, getSiteNotes } from "../../db/queries/siteNotes";
 import { getSiteDetails, getSiteMetaBySiteId, getVmsSites } from "../../db/queries/sites";
@@ -113,6 +114,25 @@ sitesRouter.post(
     }
   },
 );
+
+sitesRouter.get("/:siteId/account-keyholders", zValidator("param", z.object({ siteId: zQueryId })), async c => {
+  const { userId } = c.get("user");
+  const { orgIds } = c.get("claims");
+  const { siteId } = c.req.valid("param");
+
+  try {
+    const hasAccess = await canVmsAccessSites([siteId], userId, orgIds);
+    if (!hasAccess) {
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    const accountKeyholders = await getAccountKeyholders(siteId);
+    return c.json({ accountKeyholders });
+  } catch (err) {
+    logger.error(err);
+    return c.json({ errorMessage: "Failed to fetch key account holders" }, 500);
+  }
+});
 
 sitesRouter.get("/:siteId/sop", zValidator("param", z.object({ siteId: zQueryId })), async c => {
   const { userId } = c.get("user");

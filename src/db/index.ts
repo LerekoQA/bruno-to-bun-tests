@@ -9,6 +9,7 @@ import { alertWebUserRole, alertWebUserRoleRelations } from "./schemas/alertWebU
 import { billingRates } from "./schemas/billingRates";
 import { feature } from "./schemas/feature";
 import { featureRestriction } from "./schemas/featureRestriction";
+import { accountKeyholders, accountKeyholdersRelations } from "./schemas/accountKeyholders";
 import { orgs, orgsRelations } from "./schemas/orgs";
 import { roles, rolesRelations } from "./schemas/roles";
 import { sensors, sensorsRelations } from "./schemas/sensors";
@@ -54,6 +55,8 @@ export const db = drizzle(url.toString(), {
     sensorsRelations,
     siteNotes,
     siteNotesRelations,
+    accountKeyholders,
+    accountKeyholdersRelations,
     hubs,
     hubsRelations,
     dynDnsConfig,

@@ -1,0 +1,81 @@
+import { z } from "@hono/zod-openapi";
+import { relations } from "drizzle-orm";
+import { index, integer, jsonb, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { safeHtmlString } from "../../models/common/html";
+import { type Schedule, scheduleSchema } from "../../models/schedule";
+import { sites } from "./sites";
+
+export enum AccountKeyholderPermission {
+  CancelArms = "cancel_arms",
+  ChangeSchedules = "change_schedules",
+  AcceptAlarmClosure = "accept_alarm_closure",
+}
+
+export const accountKeyholderPermissionSchema = z.enum(AccountKeyholderPermission);
+
+// null = always available
+export const availabilityScheduleSchema = z.array(scheduleSchema).nonempty().nullable();
+
+export const accountKeyholders = pgTable(
+  "account_keyholder",
+  {
+    id: serial().primaryKey(),
+    siteId: integer()
+      .notNull()
+      .references(() => sites.id),
+    name: text().notNull(),
+    phone: text().notNull(),
+    email: text(),
+    address: text(),
+    notes: text(),
+    priority: integer().notNull(),
+    availabilitySchedule: jsonb().$type<Schedule[]>(),
+    permissions: text().array().$type<AccountKeyholderPermission[]>(),
+    created: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    lastUpdated: timestamp({ withTimezone: true }).$onUpdateFn(() => new Date()),
+  },
+  table => [index("idx_account_keyholder_site_id").on(table.siteId)],
+);
+
+export const accountKeyholdersRelations = relations(accountKeyholders, ({ one }) => ({
+  site: one(sites, { fields: [accountKeyholders.siteId], references: [sites.id] }),
+}));
+
+export const accountKeyholderCreateDtoSchema = z.object({
+  name: safeHtmlString(256),
+  phone: z.e164(),
+  email: z.email().nullish(),
+  address: safeHtmlString(500).nullish(),
+  notes: safeHtmlString(500).nullish(),
+  availabilitySchedule: availabilityScheduleSchema.nullish(),
+  permissions: z.array(accountKeyholderPermissionSchema).default([]),
+});
+
+export const accountKeyholderUpdateDtoSchema = accountKeyholderCreateDtoSchema.partial().extend({
+  priority: z.number().int().positive().optional(),
+  permissions: z.array(accountKeyholderPermissionSchema).optional(),
+});
+
+export const accountKeyholderReorderDtoSchema = z.object({
+  sourceId: z.number().int().positive(),
+  targetId: z.number().int().positive(),
+});
+
+export const accountKeyholderReturnColumns = {
+  id: accountKeyholders.id,
+  siteId: accountKeyholders.siteId,
+  name: accountKeyholders.name,
+  phone: accountKeyholders.phone,
+  email: accountKeyholders.email,
+  address: accountKeyholders.address,
+  notes: accountKeyholders.notes,
+  priority: accountKeyholders.priority,
+  availabilitySchedule: accountKeyholders.availabilitySchedule,
+  permissions: accountKeyholders.permissions,
+  created: accountKeyholders.created,
+  lastUpdated: accountKeyholders.lastUpdated,
+};
+
+export type AccountKeyholderCreateDto = z.infer<typeof accountKeyholderCreateDtoSchema>;
+export type AccountKeyholderUpdateDto = z.infer<typeof accountKeyholderUpdateDtoSchema>;
+export type AccountKeyholderReorderDto = z.infer<typeof accountKeyholderReorderDtoSchema>;
