@@ -7,7 +7,7 @@
     "dev": "bun run --hot src/index.ts",
     "check:format": "bunx biome format",
     "check:lint": "bunx biome lint",
-    "check:types": "bunx -p @typescript/native-preview tsgo --noEmit",
+    "check:types": "tsc --noEmit",
     "check:all": "bun run check:format && bun run check:lint && bun run check:types",
     "reformat": "bunx biome format --write",
     "lint": "bunx biome lint --fix",
