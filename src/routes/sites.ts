@@ -44,8 +44,8 @@ sitesRouter.get(
 
       const site = await getSiteDetails(siteId, logger);
       if (!site) {
-        logger.warn(`Site could not be updated siteId=${siteId}`);
-        c.json({ errorMessage: "Site could not be updated" }, 404);
+        logger.warn(`Site not found siteId=${siteId}`);
+        return c.json({ errorMessage: "Site not found" }, 404);
       }
 
       return c.json(site);
@@ -76,7 +76,7 @@ sitesRouter.put(
       const updated = await updateSiteDetails(siteId, data, logger);
       if (!updated) {
         logger.warn(`Site could not be updated siteId=${siteId}`);
-        c.json({ errorMessage: "Site could not be updated" }, 404);
+        return c.json({ errorMessage: "Site could not be updated" }, 404);
       }
 
       logger.info(`Updated site details siteId=${siteId}`);
