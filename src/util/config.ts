@@ -7,6 +7,9 @@ export function checkConfig() {
   if (!process.env.DA_JWT_SECRET_KEY) {
     throw new Error("JWT secret key is not set");
   }
+  if (!process.env.DA_INFERENCE_IMAGE_JWT_SECRET) {
+    throw new Error("Inference image JWT secret is not set");
+  }
   if (!process.env.DA_ELASTIC_URL) {
     throw new Error("Elastic URL is not set");
   }
