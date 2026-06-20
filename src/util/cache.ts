@@ -44,14 +44,8 @@ export async function checkCacheOrQuery<T>(cacheKey: string, factory: () => Prom
   const result = await factory();
 
   try {
-    if (binary) {
-      // bun's redis.send takes string args only, so binary payloads keep the
-      // two-step set + expire path (auto-pipelined by bun).
-      await redis.set(cacheKey, result as Uint8Array);
-      await redis.expire(cacheKey, ttl);
-    } else {
-      await redis.send("SET", [cacheKey, JSON.stringify(result), "EX", String(ttl)]);
-    }
+    const value = binary ? (result as Uint8Array) : JSON.stringify(result);
+    await redis.set(cacheKey, value, "EX", ttl);
   } catch (error) {
     logger.error("Redis cache set error:", error);
   }
