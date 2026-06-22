@@ -10,7 +10,6 @@ export const VmsSiteSchema = z.object({
   orgName: z.string(),
   orgTree: z.array(ModelIdSchema),
   productName: z.string().nullable(),
-  meta: z.record(z.string(), z.unknown()).nullable(),
   muteUntil: z.date().nullable(),
   emailExportRecipients: z.array(z.string()).nullable(),
   telegramEnabled: z.boolean(),

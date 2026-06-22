@@ -133,7 +133,6 @@ export const vmsSiteListColumns = () => ({
   orgName: orgs.name,
   orgTree: arrayRemoveNulls(sites.orgTree),
   productName: billingRates.product,
-  meta: sites.meta,
   muteUntil: siteMuteUntilExpr(),
   emailExportRecipients: siteEmailExportRecipientsExpr(),
   telegramEnabled: siteTelegramEnabledExpr(),
