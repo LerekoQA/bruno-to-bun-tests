@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import ky, { isHTTPError, type KyInstance } from "ky";
 import {
   type AuraAuthResponse,
@@ -16,7 +17,8 @@ const logger = baseLogger.child({ label: "AURA-CLIENT" });
 
 const MAX_TOKEN_TTL_SECONDS = 6 * 60 * 60;
 
-const credentialsHash = (clientId: string, clientSecret: string) => `${clientId}::${clientSecret}`;
+const credentialsHash = (clientId: string, clientSecret: string) =>
+  createHash("sha256").update(`${clientId}::${clientSecret}`).digest("hex");
 
 export interface AuraClientOptions {
   siteId: ModelId;
