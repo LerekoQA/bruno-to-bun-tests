@@ -56,6 +56,7 @@ describe("mapAlertRowToListItem", () => {
     alertType: "analytics",
     priorityLevel: 2,
     priorityReason: "reason",
+    reasonForFlag: "QA Testing",
     ...over,
   });
 
@@ -66,13 +67,15 @@ describe("mapAlertRowToListItem", () => {
     expect(item.alertType).toBe("analytics");
     expect(item.classLabel).toBe("person");
     expect(item.priorityLevel).toBe(2);
+    expect(item.reasonForFlag).toBe("QA Testing");
   });
 
   test("defaults alertType to empty string and drops null optionals", () => {
-    const item = mapAlertRowToListItem(alertRow({ alertType: null, classLabel: null, priorityLevel: null }), "t");
+    const item = mapAlertRowToListItem(alertRow({ alertType: null, classLabel: null, priorityLevel: null, reasonForFlag: null }), "t");
     expect(item.alertType).toBe("");
     expect(item.classLabel).toBeUndefined();
     expect(item.priorityLevel).toBeUndefined();
+    expect(item.reasonForFlag).toBeUndefined();
   });
 });
 

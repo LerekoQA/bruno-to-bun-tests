@@ -44,6 +44,7 @@ export function mapAlertRowToListItem(row: AlertListRow, trackId: string): Alert
     shortMessage: row.shortMessage ?? undefined,
     priorityLevel: row.priorityLevel ?? undefined,
     priorityReason: row.priorityReason ?? undefined,
+    reasonForFlag: row.reasonForFlag ?? undefined,
   };
 }
 

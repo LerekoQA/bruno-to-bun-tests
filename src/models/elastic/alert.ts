@@ -102,6 +102,7 @@ export const AlertListItemSchema = AlertSchema.pick({
   alertType: true,
   priorityLevel: true,
   priorityReason: true,
+  reasonForFlag: true,
 });
 
 export type AlertListItem = z.infer<typeof AlertListItemSchema>;

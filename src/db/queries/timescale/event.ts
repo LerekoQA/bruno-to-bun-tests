@@ -50,6 +50,7 @@ export type AlertListRow = {
   alertType: string | null;
   priorityLevel: number | null;
   priorityReason: string | null;
+  reasonForFlag: string | null;
 };
 
 // Filters the event list (entity, time, and alert/flag/review predicates). Time window and cursor
@@ -233,6 +234,24 @@ export async function getAlertsByEventIds(
   const lower = uuidv7LowerBound(uuidv7ToMs(bounds.minId) - ALERT_MATCH_LEEWAY_MS);
   const upper = uuidv7UpperBound(uuidv7ToMs(bounds.maxId) + ALERT_MATCH_LEEWAY_MS);
 
+  // reason_for_flag = the reason on the alert's improve-accuracy flag (in event_flags, same DB).
+  // Correlated subquery so it doesn't multiply alert rows; takes the most-recent flag row
+  // (duplicates can occur — see eventFlags schema). Flag rows always have id >= alert.id, so that
+  // bound prunes the event_flags hypertable's chunks.
+  const reasonForFlag = timescale
+    .select({ reason: eventFlags.flagReason })
+    .from(eventFlags)
+    .where(
+      and(
+        eq(eventFlags.flaggableType, FlaggableType.Alert),
+        eq(eventFlags.flaggableId, alert.id),
+        eq(eventFlags.flagType, IMPROVE_ACCURACY_FLAG),
+        gte(eventFlags.id, alert.id),
+      ),
+    )
+    .orderBy(desc(eventFlags.id))
+    .limit(1);
+
   const rows = await timescale
     .select({
       eventId: alert.eventId,
@@ -243,6 +262,7 @@ export async function getAlertsByEventIds(
       alertType: alert.alertType,
       priorityLevel: alert.priorityLevel,
       priorityReason: alert.priorityReason,
+      reasonForFlag: sql<string | null>`(${reasonForFlag})`,
     })
     .from(alert)
     .where(and(between(alert.id, lower, upper), inArray(alert.eventId, eventIds)));
