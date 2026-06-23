@@ -1,24 +1,49 @@
 import type { z } from "@hono/zod-openapi";
 import { verify } from "hono/jwt";
+import { getAccessibleSiteIds } from "../db/queries/sites";
+import type { ModelId } from "../models/common/modelId";
 import {
   ClientEventSchema,
   ClientEventType,
+  type ClientPresenceLeaveEventSchema,
+  type ClientPresenceUpdateEventSchema,
   type ServerEventModel,
   ServerEventType,
   type UserContextState,
-  type ClientPresenceUpdateEventSchema,
-  type ClientPresenceLeaveEventSchema,
 } from "../models/realtime/event.model";
 import { VmsJwtDataSchema } from "../models/user/vmsUser.model";
-import { getAccessibleSiteIds } from "../db/queries/sites";
 import { convertCase } from "../util/cases";
 import { logger as baseLogger } from "../util/logger";
+import { FIVE_MINUTES } from "../util/time";
 import { canAccessTopic, siteTopic } from "./topics";
-import type { DeepAlertWSContext } from "./types";
-import { getBunSocket, getPresenceEventData, populateBunSocketDataWithUserContext, syncSiteSubscriptions } from "./utils";
-import type { ModelId } from "../models/common/modelId";
+import type { DeepAlertServerWebSocket, DeepAlertWSContext } from "./types";
+import {
+  armAuthExpiry,
+  authExpiryDelayMs,
+  clearAuthExpiry,
+  getBunSocket,
+  getPresenceEventData,
+  populateBunSocketDataWithUserContext,
+  syncSiteSubscriptions,
+} from "./utils";
 
 const logger = baseLogger.child({ label: "REALTIME-DISPATCH" });
+
+// Re-auth watchdog: a socket may keep its access for at most one access-token lifetime (+grace) without
+// a fresh `auth` message — bounding the access-revocation window for a client that stops refreshing.
+const AUTH_EXPIRY_GRACE_MS = 30_000;
+const DEFAULT_ACCESS_TOKEN_TTL_MS = +(process.env.DA_VMS_ACCESS_TOKEN_EXPIRY_SECS || FIVE_MINUTES) * 1000;
+const WS_REAUTH_CLOSE_CODE = 4001;
+
+// (Re)arm the watchdog from a token's `exp` (or the default TTL at connect time, before any auth). On
+// expiry the socket is closed so the client must reconnect through the ticket flow, re-validating access.
+export function scheduleReauth(bunSocket: DeepAlertServerWebSocket, tokenExpSeconds: number | undefined): void {
+  const delayMs = authExpiryDelayMs(tokenExpSeconds, Date.now(), DEFAULT_ACCESS_TOKEN_TTL_MS, AUTH_EXPIRY_GRACE_MS);
+  armAuthExpiry(bunSocket, delayMs, () => {
+    logger.info(`[user=${bunSocket.data.userId} tab=${bunSocket.data.tabId}] access token expired without refresh — closing for re-auth`);
+    bunSocket.close(WS_REAUTH_CLOSE_CODE, "reauth_required");
+  });
+}
 
 export async function handleMessage(ws: DeepAlertWSContext, message: string): Promise<void> {
   let parsedJson: unknown;
@@ -109,10 +134,12 @@ async function handlePresenceLeave(
 
 async function handleAuth(ws: DeepAlertWSContext, state: UserContextState, token: string): Promise<void> {
   const orgIds: ModelId[] = [];
+  let tokenExpSeconds: number | undefined;
 
   try {
     const secret = process.env.DA_JWT_SECRET_KEY;
     const decoded = await verify(token, secret, "HS256");
+    tokenExpSeconds = typeof decoded.exp === "number" ? decoded.exp : undefined;
     const parsed = VmsJwtDataSchema.parse(convertCase(decoded));
 
     // The refresh token must belong to the connected user — never let one socket adopt another user's claims.
@@ -137,6 +164,8 @@ async function handleAuth(ws: DeepAlertWSContext, state: UserContextState, token
   // Revisit subscriptions according to the new access token: add newly granted sites, drop revoked ones.
   const siteIds = await getAccessibleSiteIds(state.userId, orgIds);
   syncSiteSubscriptions(bunSocket, siteIds);
+  // Re-arm the watchdog off this token's exp so the socket lives only as long as the token is valid.
+  scheduleReauth(bunSocket, tokenExpSeconds);
   logger.info(`[user=${state.userId} tab=${state.tabId}] re-synced to ${siteIds.length} site(s) after auth refresh`);
 }
 
@@ -146,6 +175,8 @@ export async function handleDisconnect(ws: DeepAlertWSContext) {
   if (!bunSocket) {
     return;
   }
+
+  clearAuthExpiry(bunSocket);
 
   const { latestSiteId: siteId, userId, tabId } = bunSocket.data;
 

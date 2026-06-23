@@ -1,15 +1,15 @@
 import { type Context, Hono } from "hono";
 import { upgradeWebSocket } from "hono/bun";
 import type { WSEvents } from "hono/ws";
+import { getAccessibleSiteIds } from "../../db/queries/sites";
 import type { WsContextVariables } from "../../middleware/checkWsTicket";
 import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
 import { ServerEventType } from "../../models/realtime/event.model";
-import { getAccessibleSiteIds } from "../../db/queries/sites";
-import { handleDisconnect, handleMessage } from "../../realtime/dispatch";
+import { handleDisconnect, handleMessage, scheduleReauth } from "../../realtime/dispatch";
 import { issueTicket, type TicketPayload } from "../../realtime/tickets";
-import { logger as baseLogger } from "../../util/logger";
-import { getBunSocket, populateBunSocketDataWithUserContext, syncSiteSubscriptions } from "../../realtime/utils";
 import type { DeepAlertServerWebSocket } from "../../realtime/types";
+import { getBunSocket, populateBunSocketDataWithUserContext, syncSiteSubscriptions } from "../../realtime/utils";
+import { logger as baseLogger } from "../../util/logger";
 
 const logger = baseLogger.child({ label: "REALTIME-ROUTES" });
 
@@ -18,12 +18,16 @@ const realtimeRouter = new Hono<{ Variables: VmsValidatedVariables }>();
 realtimeRouter.get("/ticket", c => {
   const user = c.get("user");
   const claims = c.get("claims");
+  // Carry the access token's exp so the WS seeds its re-auth watchdog with the real deadline at connect.
+  const jwtPayload = c.get("jwtPayload");
+  const tokenExp = typeof jwtPayload?.exp === "number" ? jwtPayload.exp : undefined;
 
   const ticket = issueTicket({
     userId: user.userId,
     firstName: user.firstName,
     lastName: user.lastName,
     orgIds: claims.orgIds,
+    tokenExp,
   });
 
   return c.json({ ticket });
@@ -48,6 +52,9 @@ const createWsEvents = (c: Context<{ Variables: WsContextVariables }>): WSEvents
         } catch (err) {
           logger.error(`[user=${payload.userId} tab=${tabId}] failed to subscribe to sites`, err);
         }
+        // Seed the re-auth watchdog with the access token's exp captured at /ticket (falls back to the
+        // default TTL if absent); the first `auth` message re-arms it off the next token's exp.
+        scheduleReauth(bunSocket, payload.tokenExp);
       }
 
       ws.send(JSON.stringify({ type: ServerEventType.Connected, userId: payload.userId, serverTime: Date.now(), siteCount }));

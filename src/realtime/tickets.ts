@@ -8,6 +8,8 @@ export interface TicketPayload {
   orgIds: ModelId[];
   firstName: string;
   lastName: string;
+  // Access token's exp (unix seconds) at /ticket time — seeds the WS re-auth watchdog at connect.
+  tokenExp?: number;
 }
 
 const tickets = new TTLMap<string, TicketPayload>(TICKET_TTL_MS);

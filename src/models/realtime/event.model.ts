@@ -1,6 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import { ModelIdSchema } from "../common/modelId";
 import { TopicSchema } from "./topic.model";
+import { VmsAlertSchema } from "../vms/alert.model";
 
 export enum ClientEventType {
   PresenceUpdate = "presence:update",
@@ -12,6 +13,7 @@ export enum ServerEventType {
   Connected = "connected",
   PresenceUpdate = "presence:update",
   PresenceLeave = "presence:leave",
+  Alert = "alert",
 }
 
 const UserContextStateSchema = z.object({
@@ -19,6 +21,8 @@ const UserContextStateSchema = z.object({
   tabId: z.string().min(1),
   latestSiteId: ModelIdSchema.optional(),
   orgIds: z.array(ModelIdSchema),
+  // Runtime-only handle for the access-token-expiry watchdog (see realtime/utils armAuthExpiry); never serialized.
+  authExpiryTimer: z.custom<ReturnType<typeof setTimeout>>().optional(),
 });
 
 export type UserContextState = z.infer<typeof UserContextStateSchema>;
@@ -68,6 +72,16 @@ export const PresenceUpdateEventSchema = BasePresenceEventSchema.extend({
   type: z.literal(ServerEventType.PresenceUpdate),
 });
 
-export const ServerEventSchema = z.discriminatedUnion("type", [ConnectedEventSchema, PresenceUpdateEventSchema, PresenceLeaveEventSchema]);
+export const AlertEventSchema = z.object({
+  type: z.literal(ServerEventType.Alert),
+  alerts: z.array(VmsAlertSchema),
+});
+
+export const ServerEventSchema = z.discriminatedUnion("type", [
+  ConnectedEventSchema,
+  PresenceUpdateEventSchema,
+  PresenceLeaveEventSchema,
+  AlertEventSchema,
+]);
 
 export type ServerEventModel = z.infer<typeof ServerEventSchema>;

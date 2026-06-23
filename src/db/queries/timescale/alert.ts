@@ -1,5 +1,5 @@
 import { randomUUIDv7 } from "bun";
-import { and, desc, eq, gte, inArray, ne, notExists, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, ne, notExists, sql } from "drizzle-orm";
 
 import type { ModelId } from "../../../models/common/modelId";
 import { ReviewStatus } from "../../../models/elastic/event";
@@ -79,7 +79,7 @@ export async function setAlertSuppressionAtomic(params: {
 }
 
 // Sensor names live in the config DB, not Timescale — look up only the ones a page references.
-async function buildSensorNameMap(rows: { sensorId: ModelId }[]) {
+export async function buildSensorNameMap(rows: { sensorId: ModelId }[]): Promise<Map<ModelId, string>> {
   const sensorIds = [...new Set(rows.map(r => r.sensorId))];
   const sensorRows = await getSensorNamesByIds(sensorIds, true);
   return new Map(sensorRows.map((s): [ModelId, string] => [s.id, s.humanName]));
@@ -88,13 +88,14 @@ async function buildSensorNameMap(rows: { sensorId: ModelId }[]) {
 // Currently-escalated alerts for a set of sites, newest first. Drives off the small escalated_alerts
 // table and laterals into the alert hypertable by PK one row at a time; a batched `id IN (...)` would
 // decompress every in-window chunk instead. `id >= boundary` (ESCALATED_LOOKBACK_DAYS) bounds the probe.
-export async function getEscalatedAlerts(siteIds: ModelId[], limit: number): Promise<EscalatedAlert[]> {
+export async function getEscalatedAlerts(siteIds: ModelId[], limit: number, startTime?: number): Promise<EscalatedAlert[]> {
   if (!siteIds.length) {
     return [];
   }
 
   const cappedLimit = clamp(Math.floor(limit), 1, MAX_ESCALATED_LIMIT);
-  const boundaryId = uuidv7LowerBound(Date.now() - ESCALATED_LOOKBACK_DAYS * ONE_DAY_MS);
+  const sinceMs = startTime ?? Date.now() - ESCALATED_LOOKBACK_DAYS * ONE_DAY_MS;
+  const boundaryId = uuidv7LowerBound(sinceMs);
 
   // Driver: currently-escalated rows for these sites, newest first.
   const ea = timescale
@@ -149,13 +150,13 @@ export async function getEscalatedAlerts(siteIds: ModelId[], limit: number): Pro
 // exists for the unreviewed set, so this drives off the alert hypertable via a NOT EXISTS anti-join
 // (no actioned event_review row). The literal id lower bound (UNREVIEWED_LOOKBACK_HOURS) lets the
 // planner prune chunks.
-export async function getUnreviewedAlerts(siteIds: ModelId[], limit: number): Promise<UnreviewedAlert[]> {
+export async function getUnreviewedAlerts(siteIds: ModelId[], limit: number, startTime?: number): Promise<UnreviewedAlert[]> {
   if (!siteIds.length) {
     return [];
   }
 
   const cappedLimit = clamp(Math.floor(limit), 1, MAX_UNREVIEWED_LIMIT);
-  const sinceMs = Date.now() - UNREVIEWED_LOOKBACK_HOURS * ONE_HOUR_MS;
+  const sinceMs = startTime ?? Date.now() - UNREVIEWED_LOOKBACK_HOURS * ONE_HOUR_MS;
   const boundaryId = uuidv7LowerBound(sinceMs);
   const reviewBoundaryId = uuidv7LowerBound(sinceMs - REVIEW_ID_SKEW_MS);
 
@@ -194,4 +195,182 @@ export async function getUnreviewedAlerts(siteIds: ModelId[], limit: number): Pr
     reviewStatus: "unreviewed" as const,
     sensorHumanName: sensorNames.get(alertRow.sensorId) ?? null,
   }));
+}
+
+// The stream-payload columns plus the dedup-only fields. Column types are derived from the alert schema.
+// lastUpdatedBy is the user behind the change when one is recorded (reviewer/flagger); null otherwise.
+export type AlertChangeRow = Pick<AlertRow, keyof ReturnType<typeof vmsAlertListColumns> | "lastUpdated"> & {
+  reviewId: string | null;
+  reviewStatus: string | null;
+  flagId: string | null;
+  lastUpdatedBy: number | null;
+};
+
+// Which kind of change a row represents, derived from its fields (not stored). For the poll-log breakdown.
+export enum ChangeFeed {
+  Created = "created",
+  Reviewed = "reviewed",
+  Flagged = "flagged",
+  Updated = "updated",
+}
+
+// A never-updated alert has last_updated NULL (partial-index invariant), so no review/flag/lastUpdated
+// means freshly created. Flag and review ids take precedence over a bare last_updated bump.
+export function classifyFeed(row: AlertChangeRow): ChangeFeed {
+  if (row.flagId) {
+    return ChangeFeed.Flagged;
+  }
+  if (row.reviewId) {
+    return ChangeFeed.Reviewed;
+  }
+  if (row.lastUpdated) {
+    return ChangeFeed.Updated;
+  }
+  return ChangeFeed.Created;
+}
+
+// Created feed: alerts created since `since` (id >= sinceBound prunes chunks). New alerts are
+// unreviewed/unflagged, so we skip the event_review/event_flags laterals
+async function fetchCreatedSince(sinceBound: string): Promise<AlertChangeRow[]> {
+  const rows = await timescale
+    .select({ ...vmsAlertListColumns(), lastUpdated: alert.lastUpdated })
+    .from(alert)
+    .where(gte(alert.id, sinceBound));
+
+  return rows.map(row => ({ ...row, reviewId: null, reviewStatus: null, flagId: null, lastUpdatedBy: null }));
+}
+
+// Reviewed feed: alerts reviewed since `since`. Drives off the recent event_review slice, probing the
+// alert by PK (bounded to the last 24h via backBound), and carries the triggering review's id/status.
+async function fetchReviewedSince(sinceBound: string, backBound: string): Promise<AlertChangeRow[]> {
+  const a = timescale
+    .select({ ...vmsAlertListColumns(), lastUpdated: alert.lastUpdated })
+    .from(alert)
+    .where(and(eq(alert.id, eventReview.reviewableId), gte(alert.id, backBound)))
+    .as("a");
+
+  const rows = await timescale
+    .select({
+      ...a._.selectedFields,
+      reviewId: eventReview.id,
+      reviewStatus: eventReview.reviewStatus,
+      reviewUserId: eventReview.reviewUserId,
+    })
+    .from(eventReview)
+    .crossJoinLateral(a)
+    .where(and(eq(eventReview.reviewableType, ReviewableType.Alert), gte(eventReview.id, sinceBound)));
+
+  return rows.map(({ reviewUserId, ...row }) => ({ ...row, flagId: null, lastUpdatedBy: reviewUserId }));
+}
+
+// Flagged feed: alerts flagged since `since`. Drives off the recent event_flags slice, probing the
+// alert by PK (bounded to the last 24h via backBound)
+async function fetchFlaggedSince(sinceBound: string, backBound: string): Promise<AlertChangeRow[]> {
+  const a = timescale
+    .select({ ...vmsAlertListColumns(), lastUpdated: alert.lastUpdated })
+    .from(alert)
+    .where(and(eq(alert.id, eventFlags.flaggableId), gte(alert.id, backBound)))
+    .as("a");
+
+  const r = timescale
+    .select({ id: eventReview.id, reviewStatus: eventReview.reviewStatus })
+    .from(eventReview)
+    .where(
+      and(
+        eq(eventReview.reviewableType, ReviewableType.Alert),
+        eq(eventReview.reviewableId, eventFlags.flaggableId),
+        // Reviews land well after their alert, so bound the search at the alert's own id — keeps chunk
+        // pruning tight per probe.
+        gte(eventReview.id, eventFlags.flaggableId),
+      ),
+    )
+    .orderBy(desc(eventReview.id))
+    .limit(1)
+    .as("r");
+
+  const rows = await timescale
+    .select({
+      ...a._.selectedFields,
+      reviewId: r.id,
+      reviewStatus: r.reviewStatus,
+      flagId: eventFlags.id,
+      flaggedByUserId: eventFlags.flaggedByUserId,
+    })
+    .from(eventFlags)
+    .crossJoinLateral(a)
+    .leftJoinLateral(r, sql`true`)
+    .where(and(eq(eventFlags.flaggableType, FlaggableType.Alert), gte(eventFlags.id, sinceBound)));
+
+  return rows.map(({ flaggedByUserId, ...row }) => ({ ...row, lastUpdatedBy: flaggedByUserId }));
+}
+
+// Updated feed: alerts whose row changed since `since` found via the last_updated partial index.
+// Bounded to the last 24h (id >= backBound) so chunk pruning still applies
+// the last_updated filter alone wouldn't prune (it's not the partition column).
+async function fetchUpdatedSince(since: Date, backBound: string): Promise<AlertChangeRow[]> {
+  const r = timescale
+    .select({ id: eventReview.id, reviewStatus: eventReview.reviewStatus, reviewUserId: eventReview.reviewUserId })
+    .from(eventReview)
+    .where(
+      and(eq(eventReview.reviewableType, ReviewableType.Alert), eq(eventReview.reviewableId, alert.id), gte(eventReview.id, backBound)),
+    )
+    .orderBy(desc(eventReview.id))
+    .limit(1)
+    .as("r");
+
+  const rows = await timescale
+    .select({
+      ...vmsAlertListColumns(),
+      lastUpdated: alert.lastUpdated,
+      reviewId: r.id,
+      reviewStatus: r.reviewStatus,
+      reviewUserId: r.reviewUserId,
+    })
+    .from(alert)
+    .leftJoinLateral(r, sql`true`)
+    .where(and(gt(alert.lastUpdated, since), gte(alert.id, backBound)));
+
+  // The alert row carries no actor for a column bump; attribute to its latest review instead (e.g. an
+  // aura update logs a review carrying the acting user). Null when the alert has no review yet.
+  return rows.map(({ reviewUserId, ...row }) => ({ ...row, flagId: null, lastUpdatedBy: reviewUserId }));
+}
+
+// Every alert created, reviewed, flagged, or updated since `since`: four id-bounded feeds (each per-feed
+// comment covers its own source/bounds) merged by alert id.
+export async function fetchAlertChangesSince(since: Date): Promise<AlertChangeRow[]> {
+  const sinceMs = since.getTime();
+  const sinceBound = uuidv7LowerBound(sinceMs);
+  const backBound = uuidv7LowerBound(Date.now() - ONE_DAY_MS);
+  // All feeds share the poll-window lower bound; `since` is already widened by OVERLAP_WINDOW_MS in the
+  // poller.
+  const [created, reviewed, flagged, updated] = await Promise.all([
+    fetchCreatedSince(sinceBound),
+    fetchReviewedSince(sinceBound, backBound),
+    fetchFlaggedSince(sinceBound, backBound),
+    fetchUpdatedSince(since, backBound),
+  ]);
+  return mergeFeeds(created, reviewed, flagged, updated);
+}
+
+// A row's "activity" timestamp (epoch ms): the newest of its review id, flag id, and last_updated.
+// review/flag ids are UUIDv7s, so their embedded ms is directly comparable to last_updated's getTime() —
+// avoids comparing two different id spaces as strings. A bare created-feed row carries none (0), so any
+// reviewed/flagged/updated row for the same alert outranks it.
+function activityKey(row: AlertChangeRow): number {
+  return Math.max(row.reviewId ? uuidv7ToMs(row.reviewId) : 0, row.flagId ? uuidv7ToMs(row.flagId) : 0, row.lastUpdated?.getTime() ?? 0);
+}
+
+// Merge the feeds by alert id, keeping the row with the greatest activityKey — so an alert created and
+// reviewed/flagged in the same window streams with its real status, not "unreviewed".
+export function mergeFeeds(...sources: AlertChangeRow[][]): AlertChangeRow[] {
+  const byId = new Map<string, AlertChangeRow>();
+  for (const source of sources) {
+    for (const row of source) {
+      const existing = byId.get(row.id);
+      if (!existing || activityKey(row) > activityKey(existing)) {
+        byId.set(row.id, row);
+      }
+    }
+  }
+  return [...byId.values()];
 }

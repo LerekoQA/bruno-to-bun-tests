@@ -26,9 +26,7 @@ import usersRouter from "./routes/users";
 import vmsRouter from "./routes/vms";
 import webRolesRouter from "./routes/webRoles";
 import wireguardRouter from "./routes/wireguard";
-import { startPoller } from "./streaming/alertPoller";
-import { alertEventBus } from "./streaming/eventBus";
-import { startStreamReader } from "./streaming/streamReader";
+import { startAlertStream } from "./realtime/alertStream";
 import { redis } from "./util/cache";
 import { apiPrefix, checkConfig } from "./util/config";
 import { addLogContext, logger as baseLogger, customHonoLogFunction } from "./util/logger";
@@ -107,8 +105,6 @@ app.openAPIRegistry.registerComponent("securitySchemes", "Bearer", {
   scheme: "bearer",
 });
 
-startPoller();
-startStreamReader(alertEventBus);
 startSnapshotJob();
 
 const memoryLogger = baseLogger.child({ label: "MEMORY" });
@@ -123,9 +119,28 @@ setInterval(() => {
   });
 }, 60_000);
 
-export default {
+const server = Bun.serve({
   port: +(process.env.DA_API_PORT || 3000),
   fetch: app.fetch,
   websocket,
   idleTimeout: 120, // seconds — Bun auto-pings WS connections, so this is a hard upper bound on truly-dead sockets
-};
+});
+
+// Live-alert pipeline needs the server handle for server.publish / server.subscriberCount.
+const alertStream = startAlertStream(server);
+
+const serverLogger = baseLogger.child({ label: "SERVER" });
+
+// Graceful shutdown: stop the poll/read loops and close the reader's long-lived Redis connection, then
+// force-close active connections (open WS sockets would otherwise keep the server up). Without this the
+// default signal action kills the process mid-poll and drops the reader's blocking XREAD socket.
+function shutdown(signal: string): void {
+  serverLogger.info(`${signal} received, shutting down`);
+  alertStream.stop();
+  server.stop(true);
+  process.exit(0);
+}
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+
+serverLogger.info(`listening on :${server.port}`);

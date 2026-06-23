@@ -74,6 +74,7 @@ export const vmsAlertListColumns = () => ({
   timezoneStr: alert.timezoneStr,
   auraCalloutTag: alert.auraCalloutTag,
   auraCalloutStatus: alert.auraCalloutStatus,
+  suppressFlag: alert.suppressFlag,
   filePath: alert.filePath,
   vaFilename: alert.vaFilename,
   s3Bucket: alert.s3Bucket,

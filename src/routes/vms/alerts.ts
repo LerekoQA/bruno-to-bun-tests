@@ -20,8 +20,10 @@ import { hasWebRole } from "../../guards/webRole";
 import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
 import type { ModelId } from "../../models/common/modelId";
 import { ReviewStatus } from "../../models/elastic/event";
+import type { VmsAlert } from "../../models/vms/alert.model";
 import { UserRole } from "../../models/user/userRole.enum";
 import { getAlertImageUrl, getAlertVideoUrl } from "../../s3";
+import { attachAlertImageUrls } from "../../util/alertImageUrls";
 import { buildAlertThumbnailUrl } from "../../util/alertThumbnailToken";
 import { pushToExportQueue } from "../../util/cache";
 import { AuraApiError } from "../../util/errors";
@@ -52,17 +54,6 @@ async function resolveScopedSiteIds(siteIds: ModelId[] | undefined, userId: Mode
     return (await canVmsAccessSites(siteIds, userId, orgIds)) ? siteIds : null;
   }
   return getAccessibleSiteIds(userId, orgIds);
-}
-
-// Attach signed thumbnail/image URLs, dropping the raw storage fields (nullable on TS rows).
-function attachAlertImageUrls<T extends { filePath: string | null; vaFilename: string | null; s3Bucket: string | null }>(rows: T[]) {
-  return Promise.all(
-    rows.map(async ({ filePath, vaFilename, s3Bucket, ...rest }) => ({
-      ...rest,
-      thumbnailUrl: filePath && vaFilename && s3Bucket ? await buildAlertThumbnailUrl(filePath, vaFilename, s3Bucket) : null,
-      imageUrl: filePath && vaFilename && s3Bucket ? getAlertImageUrl(filePath, vaFilename, s3Bucket) : null,
-    })),
-  );
 }
 
 const alertsRouter = new Hono<{ Variables: VmsValidatedVariables }>();
@@ -120,12 +111,13 @@ alertsRouter.get(
     z.object({
       siteIds: zQueryArray(zQueryId).optional(),
       limit: zQueryNumber.default(1000),
+      startTime: zQueryNumber.optional(),
     }),
   ),
   async c => {
     const { userId } = c.get("user");
     const { orgIds } = c.get("claims");
-    const { siteIds, limit } = c.req.valid("query");
+    const { siteIds, limit, startTime } = c.req.valid("query");
 
     try {
       const scopedSiteIds = await resolveScopedSiteIds(siteIds, userId, orgIds);
@@ -136,8 +128,8 @@ alertsRouter.get(
         return c.json({ totalAlerts: 0, alerts: [] });
       }
 
-      const rows = await getEscalatedAlerts(scopedSiteIds, limit);
-      const alerts = await attachAlertImageUrls(rows);
+      const rows = await getEscalatedAlerts(scopedSiteIds, limit, startTime);
+      const alerts: VmsAlert[] = await attachAlertImageUrls(rows);
       return c.json({ totalAlerts: alerts.length, alerts });
     } catch (err) {
       logger.error(err);
@@ -152,12 +144,13 @@ alertsRouter.get(
     z.object({
       siteIds: zQueryArray(zQueryId).optional(),
       limit: zQueryNumber.default(1000),
+      startTime: zQueryNumber.optional(),
     }),
   ),
   async c => {
     const { userId } = c.get("user");
     const { orgIds } = c.get("claims");
-    const { siteIds, limit } = c.req.valid("query");
+    const { siteIds, limit, startTime } = c.req.valid("query");
 
     try {
       const scopedSiteIds = await resolveScopedSiteIds(siteIds, userId, orgIds);
@@ -168,8 +161,8 @@ alertsRouter.get(
         return c.json({ totalAlerts: 0, alerts: [] });
       }
 
-      const rows = await getUnreviewedAlerts(scopedSiteIds, limit);
-      const alerts = await attachAlertImageUrls(rows);
+      const rows = await getUnreviewedAlerts(scopedSiteIds, limit, startTime);
+      const alerts: VmsAlert[] = await attachAlertImageUrls(rows);
       return c.json({ totalAlerts: alerts.length, alerts });
     } catch (err) {
       logger.error(err);

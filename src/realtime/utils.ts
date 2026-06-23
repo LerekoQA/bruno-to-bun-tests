@@ -44,3 +44,24 @@ export const getPresenceEventData = (siteId: ModelId, userId: ModelId, tabId: st
   tabId,
   alertId,
 });
+
+// Access-token-expiry watchdog. The WS only re-checks access when the client sends an `auth` message,
+// so without this a socket keeps its last-synced subscriptions forever if the client stops refreshing.
+
+// ms until a socket armed with this token should be force-closed: the token `exp` (unix seconds) plus a
+// grace margin, or a default TTL when no exp is known (connect time, before the first auth). Never negative.
+export function authExpiryDelayMs(expSeconds: number | undefined, now: number, defaultTtlMs: number, graceMs: number): number {
+  const deadlineMs = (typeof expSeconds === "number" ? expSeconds * 1000 : now + defaultTtlMs) + graceMs;
+  return Math.max(0, deadlineMs - now);
+}
+
+export function clearAuthExpiry(bunSocket: DeepAlertServerWebSocket): void {
+  if (bunSocket.data.authExpiryTimer) {
+    clearTimeout(bunSocket.data.authExpiryTimer);
+  }
+}
+
+export function armAuthExpiry(bunSocket: DeepAlertServerWebSocket, delayMs: number, onExpire: () => void): void {
+  clearAuthExpiry(bunSocket);
+  bunSocket.data = { ...bunSocket.data, authExpiryTimer: setTimeout(onExpire, delayMs) };
+}
