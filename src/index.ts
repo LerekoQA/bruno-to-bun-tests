@@ -47,12 +47,9 @@ app.use("/*", async (c, next) => {
 app.use(honoLogger(customHonoLogFunction), prettyJSON());
 
 // exclude a few public routes from the auth check (vms has its own middleware)
-// noip/usage/* routes are excluded; noip/provision uses the global middleware
-app.use(
-  "/*",
-  except([`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`, `${apiPrefix}/vms/*`, `${apiPrefix}/noip/usage/*`], authFailsafe),
-);
-app.use("/*", except([`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`, `${apiPrefix}/vms/*`, `${apiPrefix}/noip/usage/*`], decodeUser));
+// all /noip/* routes (including usage/*) use the global middleware
+app.use("/*", except([`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`, `${apiPrefix}/vms/*`], authFailsafe));
+app.use("/*", except([`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`, `${apiPrefix}/vms/*`], decodeUser));
 
 app.get("/public/alive", async c => {
   const info = { name: packageDef.name, version: packageDef.version };

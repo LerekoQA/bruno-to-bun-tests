@@ -10,11 +10,14 @@ import { getSiteProvisioningInfo } from "../db/queries/sites";
 import { getUsageSnapshotBySubOrgIdDateRange } from "../db/queries/usageSnapshotQueries";
 import { dynDnsConfig } from "../db/schemas/dyndnsConfiguration";
 import { indexUserActivity } from "../elastic";
+import { canAccessOrg } from "../guards/orgAccess";
+import { ROOT_ORG_ID, updateResourceCheckFlag } from "../guards/shared";
 import { canAccessSite } from "../guards/siteAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { ActionType } from "../models/elastic/userActivity";
 import { Permissions, Resource } from "../models/user/permissions";
+import { UserRole } from "../models/user/userRole.enum";
 import { ensureZone } from "../noip/helperFunction";
 import { NoIpClient } from "../noip/no_ip_client";
 import { deriveHostnameFromSiteName } from "../util/deriveHostName";
@@ -208,16 +211,36 @@ noipRouter.post(
 
 const zOptionalDate = z.coerce.date().optional();
 
-noipRouter.get("/usage/current", zValidator("query", z.object({ clientSubOrgId: zQueryId.optional() })), async c => {
-  const { clientSubOrgId } = c.req.valid("query");
+noipRouter.get(
+  "/usage/current",
+  checkPermissions([Resource.DynDns, Permissions.Read]),
+  zValidator("query", z.object({ clientSubOrgId: zQueryId.optional() })),
+  async c => {
+    const { clientSubOrgId } = c.req.valid("query");
 
-  const data = await getActiveHostnameCountSnapshotsBySubOrg(clientSubOrgId);
+    if (clientSubOrgId !== undefined) {
+      const orgAccess = await canAccessOrg(clientSubOrgId, c);
+      if (!orgAccess) {
+        return c.json({ message: "Forbidden" }, 403);
+      }
+    } else {
+      // all-orgs overview — restricted to root-org / sys_admin callers
+      const isRootOrSys = c.var.user.entryOrgId === ROOT_ORG_ID || c.var.claims.roles.includes(UserRole.SysAdmin);
+      if (!isRootOrSys) {
+        return c.json({ message: "Forbidden" }, 403);
+      }
+      updateResourceCheckFlag(c, true);
+    }
 
-  return c.json({ data });
-});
+    const data = await getActiveHostnameCountSnapshotsBySubOrg(clientSubOrgId);
+
+    return c.json({ data });
+  },
+);
 
 noipRouter.get(
   "/usage/snapshots",
+  checkPermissions([Resource.DynDns, Permissions.Read]),
   zValidator(
     "query",
     z.object({
@@ -229,6 +252,11 @@ noipRouter.get(
   async c => {
     const { clientSubOrgId, from, to } = c.req.valid("query");
 
+    const orgAccess = await canAccessOrg(clientSubOrgId, c);
+    if (!orgAccess) {
+      return c.json({ message: "Forbidden" }, 403);
+    }
+
     const data = await getUsageSnapshotBySubOrgIdDateRange(clientSubOrgId, from ?? new Date(0), to ?? new Date());
 
     return c.json({ data });
@@ -237,6 +265,7 @@ noipRouter.get(
 
 noipRouter.get(
   "/usage/events",
+  checkPermissions([Resource.DynDns, Permissions.Read]),
   zValidator(
     "query",
     z.object({
@@ -249,13 +278,24 @@ noipRouter.get(
   async c => {
     const { clientSubOrgId, siteId, from, to } = c.req.valid("query");
 
+    const orgAccess = await canAccessOrg(clientSubOrgId, c);
+    if (!orgAccess) {
+      return c.json({ message: "Forbidden" }, 403);
+    }
+
     const data = await getProvisioningEvents(clientSubOrgId, siteId, from, to);
 
     return c.json({ data });
   },
 );
 
-noipRouter.get("/usage/account-summary", async c => {
+noipRouter.get("/usage/account-summary", checkPermissions([Resource.DynDns, Permissions.Read]), async c => {
+  // Global plan metric (not org-scoped) — restricted to sys_admin
+  if (!c.var.claims.roles.includes(UserRole.SysAdmin)) {
+    return c.json({ message: "Forbidden" }, 403);
+  }
+  updateResourceCheckFlag(c, true);
+
   const planLimit = Number.parseInt(process.env.NOIP_PLAN_HOSTNAME_LIMIT ?? "250", 10);
 
   const [result] = await db.select({ total: count() }).from(dynDnsConfig).where(eq(dynDnsConfig.status, "active"));
