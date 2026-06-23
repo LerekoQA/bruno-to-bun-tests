@@ -16,6 +16,9 @@ const logger = baseLogger.child({ label: "ALERT-THUMBNAIL" });
 
 const alertThumbnailRouter = new Hono();
 
+// Cap requested dimensions. 2048 covers the GUI's largest ask (1024px grid step × HiDPI device pixel ratio).
+const MAX_DIMENSION = 2048;
+
 const querySchema = z.object({
   token: z.string(),
   width: z.coerce.number().int().positive().optional(),
@@ -24,8 +27,13 @@ const querySchema = z.object({
 });
 
 alertThumbnailRouter.get("/", zQueryValidator(querySchema), async c => {
-  const { token, height, quality } = c.req.valid("query");
-  const width = c.req.valid("query").width ?? (height ? undefined : 64);
+  const { token, quality } = c.req.valid("query");
+  const rawHeight = c.req.valid("query").height;
+  const rawWidth = c.req.valid("query").width ?? (rawHeight ? undefined : 64);
+
+  // Clamp (not reject) so oversized requests degrade to a soft image, not a 400.
+  const width = rawWidth === undefined ? undefined : Math.min(rawWidth, MAX_DIMENSION);
+  const height = rawHeight === undefined ? undefined : Math.min(rawHeight, MAX_DIMENSION);
 
   let payload: { file_path: string; va_filename: string; s3_bucket: string };
   try {
@@ -49,7 +57,7 @@ alertThumbnailRouter.get("/", zQueryValidator(querySchema), async c => {
 
     // Start exists check in parallel with transform stream
     const existsPromise = s3File.exists();
-    const transform = sharp().resize({ width, height }).jpeg({ quality });
+    const transform = sharp().resize({ width, height, withoutEnlargement: true }).jpeg({ quality });
     const upstream = Readable.fromWeb(s3File.stream());
     upstream.pipe(transform);
 
