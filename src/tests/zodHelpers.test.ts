@@ -5,6 +5,7 @@ import {
   buildQueryCursor,
   normalizeArrayQueryParams,
   toSafeArray,
+  zEventIdParam,
   zQueryArray,
   zQueryBool,
   zQueryCursor,
@@ -674,6 +675,22 @@ describe("zodHelpers utility", () => {
 
       expect(Number.isInteger(result.trackNum)).toBe(true);
       expect(result.trackNum).toBeGreaterThanOrEqual(0);
+    });
+  });
+
+  describe("zEventIdParam", () => {
+    test("parses a UUIDv7 as an id", () => {
+      const uuid = "0190b8c2-7000-7000-8000-000000000000";
+      expect(zEventIdParam.parse(uuid)).toEqual({ value: uuid, isUuid: true });
+    });
+
+    test("parses a trackId as a non-id", () => {
+      const trackId = "cam1_20231114_220000.000000_x_track_1";
+      expect(zEventIdParam.parse(trackId)).toEqual({ value: trackId, isUuid: false });
+    });
+
+    test("rejects anything that is neither", () => {
+      expect(zEventIdParam.safeParse("not-an-id").success).toBe(false);
     });
   });
 });

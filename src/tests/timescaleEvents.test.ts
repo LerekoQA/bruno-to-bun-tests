@@ -44,6 +44,12 @@ describe("mapEventRowToListItem", () => {
     expect(item.sensorIdStr).toBe("99");
     expect(item.sensorHumanName).toBe("");
   });
+
+  test("emits the UUIDv7 id from the row", () => {
+    const row = eventRow();
+    const item = mapEventRowToListItem(row, new Map(), new Map());
+    expect(item.id).toBe(row.id);
+  });
 });
 
 describe("mapAlertRowToListItem", () => {

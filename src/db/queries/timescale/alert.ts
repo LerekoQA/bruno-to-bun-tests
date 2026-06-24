@@ -5,7 +5,7 @@ import type { ModelId } from "../../../models/common/modelId";
 import { ReviewStatus } from "../../../models/elastic/event";
 import { logger } from "../../../util/logger";
 import { clamp } from "../../../util/math";
-import { FIVE_MINUTES_MS, ONE_DAY_MS, ONE_HOUR_MS } from "../../../util/time";
+import { ONE_DAY_MS, ONE_HOUR_MS } from "../../../util/time";
 import { uuidv7LowerBound, uuidv7ToMs } from "../../../util/uuidv7";
 import { type AlertRow, alert, vmsAlertListColumns } from "../../schemas/timescale/alert";
 import { escalatedAlerts } from "../../schemas/timescale/escalatedAlerts";
@@ -14,16 +14,13 @@ import { eventReview, ReviewableType } from "../../schemas/timescale/eventReview
 import { timescale } from "../../timescale";
 import { getSensorNamesByIds } from "../sensors";
 import { IMPROVE_ACCURACY_FLAG } from "./eventFlags";
+import { SECONDARY_ID_SKEW_MS } from "./idBounds";
 
 const ESCALATED_LOOKBACK_DAYS = +(process.env.DA_ESCALATED_LOOKBACK_DAYS || 63);
 const MAX_ESCALATED_LIMIT = 1000;
 
 const UNREVIEWED_LOOKBACK_HOURS = +(process.env.DA_UNREVIEWED_LOOKBACK_HOURS || 48);
 const MAX_UNREVIEWED_LIMIT = 1000;
-
-// Reviews can land slightly after their alert; widen the review-id lower bound by this margin so
-// chunk pruning never drops a genuine review of an in-window alert.
-const REVIEW_ID_SKEW_MS = FIVE_MINUTES_MS;
 
 export type EscalatedAlert = Pick<AlertRow, keyof ReturnType<typeof vmsAlertListColumns>> & {
   created: number;
@@ -158,7 +155,7 @@ export async function getUnreviewedAlerts(siteIds: ModelId[], limit: number, sta
   const cappedLimit = clamp(Math.floor(limit), 1, MAX_UNREVIEWED_LIMIT);
   const sinceMs = startTime ?? Date.now() - UNREVIEWED_LOOKBACK_HOURS * ONE_HOUR_MS;
   const boundaryId = uuidv7LowerBound(sinceMs);
-  const reviewBoundaryId = uuidv7LowerBound(sinceMs - REVIEW_ID_SKEW_MS);
+  const reviewBoundaryId = uuidv7LowerBound(sinceMs - SECONDARY_ID_SKEW_MS);
 
   const alertColumns = vmsAlertListColumns();
   const rows = await timescale

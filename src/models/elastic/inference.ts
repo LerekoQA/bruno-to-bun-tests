@@ -2,7 +2,7 @@ import { z } from "zod";
 import { zEpochDate } from "../../util/zodHelpers";
 import { ModelIdSchema } from "../common/modelId";
 
-const ObjectDetectionSchema = z.object({
+export const ObjectDetectionSchema = z.object({
   inferenceClass: z.string(),
   inferenceProbability: z.number(),
   x0: z.number().int(),

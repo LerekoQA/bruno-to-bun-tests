@@ -61,6 +61,10 @@ export const EventListItemSchema = DeepAlertEventSchema.pick({
   sensorHumanName: true,
   sensorEvent: true,
   created: true,
+}).extend({
+  // UUIDv7 id, present only when the list is served from Timescale; the frontend
+  // uses its presence to route the detail view by id instead of trackId.
+  id: z.string().optional(),
 });
 
 export type EventListItem = z.infer<typeof EventListItemSchema>;

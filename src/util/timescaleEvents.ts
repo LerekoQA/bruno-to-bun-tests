@@ -19,6 +19,7 @@ export function mapEventRowToListItem(
 ): EventListItem {
   const sensor = sensorInfo.get(row.sensorId);
   return {
+    id: row.id,
     trackId: row.trackId,
     alert: row.alert,
     siteId: row.siteId,

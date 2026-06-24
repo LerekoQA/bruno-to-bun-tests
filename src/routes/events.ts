@@ -26,14 +26,20 @@ import { logger as baseLogger } from "../util/logger";
 import { ONE_HOUR_MS } from "../util/time";
 import { fetchEventsFromTimescale } from "../util/timescaleEvents";
 import {
+  buildEventDetailFromTimescale,
+  fetchEventDetailCoreFromTimescale,
+  resolveSharedEventFromTimescale,
+  resolveSharedImageUrlFromTimescale,
+} from "../util/timescaleEventDetail";
+import {
   buildQueryCursor,
+  zEventIdParam,
   zQueryArray,
   zQueryBool,
   zQueryCursor,
   zQueryId,
   zQueryNumber,
   zQueryValidator,
-  zTrackId,
 } from "../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "EVENT-ROUTER" });
@@ -127,21 +133,30 @@ eventRouter.get(
 );
 
 eventRouter.get(
-  "/:trackId",
-  zValidator("param", z.object({ trackId: zTrackId })),
+  "/:id",
+  zValidator("param", z.object({ id: zEventIdParam })),
   checkPermissions([Resource.Event, Permissions.Read]),
   async c => {
-    const { trackId } = c.req.valid("param");
+    const { id } = c.req.valid("param");
 
     try {
-      const event = await getEventById(trackId.trackIdString);
+      if (id.isUuid) {
+        const core = await fetchEventDetailCoreFromTimescale(id.value);
+        if (!core) {
+          return c.json({ errorMessage: "Event not found" }, 404);
+        }
+        // Authorize before the expensive enrichment (names/reviews/flags/video + presigning).
+        if (!(await canAccessOrg(core.event.orgId, c))) {
+          return c.json({ errorMessage: "Forbidden" }, 403);
+        }
+        return c.json(await buildEventDetailFromTimescale(core));
+      }
+
+      const event = await getEventById(id.value);
       if (!event) {
         return c.json({ errorMessage: "Event not found" }, 404);
       }
-
-      const orgAccess = await canAccessOrg(event.orgId, c);
-
-      if (!orgAccess) {
+      if (!(await canAccessOrg(event.orgId, c))) {
         return c.json({ errorMessage: "Forbidden" }, 403);
       }
 
@@ -181,28 +196,30 @@ eventRouter.get(
 );
 
 eventRouter.post(
-  "/:trackId/share",
-  zValidator("param", z.object({ trackId: zTrackId })),
+  "/:id/share",
+  zValidator("param", z.object({ id: zEventIdParam })),
   zValidator("json", shareEventDtoSchema),
   checkPermissions([Resource.Event, Permissions.Read]),
   async c => {
-    const { trackId } = c.req.valid("param");
+    const { id } = c.req.valid("param");
     const { annotations, stageWidth, stageHeight, note, recipients, eventLink, ...imageSource } = c.req.valid("json");
 
     try {
-      const event = await getEventById(trackId.trackIdString);
+      const event = id.isUuid ? await resolveSharedEventFromTimescale(id.value) : await getEventById(id.value);
 
       if (!event) {
         return c.json({ errorMessage: "Event not found" }, 404);
       }
 
-      const orgAccess = await canAccessOrg(event.orgId, c);
-
-      if (!orgAccess) {
+      if (!(await canAccessOrg(event.orgId, c))) {
         return c.json({ errorMessage: "Forbidden" }, 403);
       }
 
-      const imageUrl = await resolveEventImageUrl(event.trackId, imageSource);
+      // Resolve the chosen image from the same store as the event: Timescale for UUIDv7 ids
+      // (no ES dependency), Elasticsearch for legacy trackIds.
+      const imageUrl = id.isUuid
+        ? await resolveSharedImageUrlFromTimescale(id.value, event.trackId, imageSource)
+        : await resolveEventImageUrl(event.trackId, imageSource);
       const annotatedImageBuffer = await buildAnnotatedImage(imageUrl, annotations, stageWidth, stageHeight);
       const user = await getUserById(c.var.user.userId);
 
@@ -211,16 +228,8 @@ eventRouter.post(
         note,
         recipients,
         eventLink,
-        user: {
-          firstName: c.var.user.firstName,
-          lastName: c.var.user.lastName,
-          email: user?.email,
-        },
-        event: {
-          siteName: event.siteName,
-          sensorHumanName: event.sensorHumanName,
-          sensorIdStr: event.sensorIdStr,
-        },
+        user: { firstName: c.var.user.firstName, lastName: c.var.user.lastName, email: user?.email },
+        event: { siteName: event.siteName, sensorHumanName: event.sensorHumanName, sensorIdStr: event.sensorIdStr },
       });
 
       return c.json({ success: true }, 200);
@@ -228,11 +237,9 @@ eventRouter.post(
       if (err instanceof NotFoundError) {
         return c.json({ errorMessage: err.message }, 404);
       }
-
       if (err instanceof ForbiddenError) {
         return c.json({ errorMessage: err.message }, 403);
       }
-
       logger.error(err);
       return c.json({ errorMessage: "Failed to share event" }, 500);
     }

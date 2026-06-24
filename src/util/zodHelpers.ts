@@ -4,6 +4,7 @@ import { type ZodType, z } from "zod";
 
 import { ModelIdSchema } from "../models/common/modelId";
 import { toSnakeCase } from "./cases";
+import { isUuidV7 } from "./uuidv7";
 
 // String boolean type validator for query params
 // An empty string is considered true, so a query param without a value is considered true
@@ -67,6 +68,20 @@ export const zTrackId = z.preprocess(
     trackNum: z.number().int().nonnegative(),
   }),
 );
+
+// Detail/share routes accept either a UUIDv7 event id (Timescale) or a legacy
+// trackId (Elasticsearch). The boolean tells the handler which store to use.
+// Once we deprecate Elasticsearch, this can be simplified to just a UUIDv7.
+export const zEventIdParam = z.string().transform((val, ctx): { value: string; isUuid: boolean } => {
+  if (isUuidV7(val)) {
+    return { value: val, isUuid: true };
+  }
+  if (trackIdRegex.test(val)) {
+    return { value: val, isUuid: false };
+  }
+  ctx.addIssue({ code: "custom", message: "Expected a UUIDv7 event id or a track id" });
+  return z.NEVER;
+});
 
 // Normalizes query parameters with [] suffix (e.g., siteIds[] -> siteIds)
 // Used to support both array-style params (?key[]=val1&key[]=val2) and comma-separated (?key=val1,val2)

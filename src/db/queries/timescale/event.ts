@@ -10,6 +10,7 @@ import { eventReview, ReviewableType } from "../../schemas/timescale/eventReview
 import { inference } from "../../schemas/timescale/inference";
 import { timescale } from "../../timescale";
 import { IMPROVE_ACCURACY_FLAG } from "./eventFlags";
+import { CHILD_ID_LEEWAY_MS, SECONDARY_ID_SKEW_MS } from "./idBounds";
 
 export type ListEventsParams = {
   orgIds?: ModelId[];
@@ -27,15 +28,6 @@ export type ListEventsParams = {
   cursorId?: string;
   limit: number;
 };
-
-// Alerts are written shortly after their event; this leeway widens the id-range chunk
-// bound on the alert hypertable so a late-written alert in the next chunk is still found.
-const ALERT_MATCH_LEEWAY_MS = 60_000;
-
-// Flags/reviews are written on a manual action that can land long after the event, so their
-// hypertable is bounded only on the lower edge. A 5-min margin
-// absorbs clock skew.
-const SECONDARY_ID_SKEW_MS = 5 * 60_000;
 
 // Upper bound on the event count. An exact count(*) over a wide window must visit every
 // matching row (and decompress compressed chunks); capping lets the planner stop early.
@@ -77,8 +69,8 @@ export async function listEvents(
   }
   // Bounds for the joins: alert/inferences are created roughly at the same time as events, but
   // flags/reviews can land later (lower bound only).
-  const childLower = uuidv7LowerBound(params.startTime - ALERT_MATCH_LEEWAY_MS);
-  const childUpper = uuidv7UpperBound(params.endTime + ALERT_MATCH_LEEWAY_MS);
+  const childLower = uuidv7LowerBound(params.startTime - CHILD_ID_LEEWAY_MS);
+  const childUpper = uuidv7UpperBound(params.endTime + CHILD_ID_LEEWAY_MS);
   const secondaryLower = uuidv7LowerBound(params.startTime - SECONDARY_ID_SKEW_MS);
 
   // Empty filter arrays mean "no filter"; collapse them to undefined once so a single truthiness
@@ -231,8 +223,8 @@ export async function getAlertsByEventIds(
     return new Map<string, AlertListRow[]>();
   }
 
-  const lower = uuidv7LowerBound(uuidv7ToMs(bounds.minId) - ALERT_MATCH_LEEWAY_MS);
-  const upper = uuidv7UpperBound(uuidv7ToMs(bounds.maxId) + ALERT_MATCH_LEEWAY_MS);
+  const lower = uuidv7LowerBound(uuidv7ToMs(bounds.minId) - CHILD_ID_LEEWAY_MS);
+  const upper = uuidv7UpperBound(uuidv7ToMs(bounds.maxId) + CHILD_ID_LEEWAY_MS);
 
   // reason_for_flag = the reason on the alert's improve-accuracy flag (in event_flags, same DB).
   // Correlated subquery so it doesn't multiply alert rows; takes the most-recent flag row

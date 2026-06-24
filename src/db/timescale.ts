@@ -10,6 +10,7 @@ import { eventFlags } from "./schemas/timescale/eventFlags";
 import { eventReview } from "./schemas/timescale/eventReview";
 import { inference } from "./schemas/timescale/inference";
 import { userActivity } from "./schemas/timescale/userActivity";
+import { video } from "./schemas/timescale/video";
 
 const url = new URL(process.env.DA_TIMESCALE_DB_CONNECTION_STRING);
 if (!url.searchParams.has("application_name")) {
@@ -27,6 +28,7 @@ export const timescale = drizzle(url.toString(), {
     eventReview,
     inference,
     userActivity,
+    video,
   },
 });
 
