@@ -40,8 +40,6 @@ export type AlertListRow = {
   message: string | null;
   shortMessage: string | null;
   alertType: string | null;
-  priorityLevel: number | null;
-  priorityReason: string | null;
   reasonForFlag: string | null;
 };
 
@@ -252,8 +250,6 @@ export async function getAlertsByEventIds(
       message: alert.message,
       shortMessage: alert.shortMessage,
       alertType: alert.alertType,
-      priorityLevel: alert.priorityLevel,
-      priorityReason: alert.priorityReason,
       reasonForFlag: sql<string | null>`(${reasonForFlag})`,
     })
     .from(alert)

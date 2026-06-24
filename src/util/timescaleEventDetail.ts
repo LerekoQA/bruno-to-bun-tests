@@ -79,8 +79,6 @@ export function mapAlertRowToDetail(
     message: row.message ?? "",
     shortMessage: row.shortMessage ?? "",
     probability: row.probability ?? 0,
-    priorityLevel: row.priorityLevel ?? undefined,
-    priorityReason: row.priorityReason ?? undefined,
     suppressFlag: row.suppressFlag ?? undefined,
     timezoneStr: row.timezoneStr ?? "",
     triggeredRuleEvals: row.triggeredRuleEvals ?? [],

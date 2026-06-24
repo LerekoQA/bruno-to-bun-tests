@@ -46,6 +46,7 @@ export const AlertSchema = z.object({
   alertGui: z.boolean(),
   alertImageHeight: z.int(),
   alertImageWidth: z.int(),
+  alertIqConfidence: z.number().optional(), // AlertIQ confidence/priority score
   alertType: z.string(), // TODO: Enum
   auraCalloutStatus: z.string().optional(),
   auraCalloutTag: z.string().optional(),
@@ -62,12 +63,13 @@ export const AlertSchema = z.object({
   improveAccuracyUsername: z.string().optional(),
   lastUpdated: zEpochDate,
   message: z.string().optional(),
+  observations: z.array(z.string()).optional(), // AlertIQ observations
   orgId: ModelIdSchema,
   priority: z.string().optional(),
-  priorityLevel: z.int().optional(),
   priorityReason: z.string().optional(),
   probability: z.number().optional(),
   reasonForFlag: z.string().nullish(),
+  recommendedAction: z.string().optional(), // AlertIQ recommended action e.g. "dismiss", "monitor", "escalate"
   reviewLogs: z.array(ReviewLogEntrySchema).optional(),
   reviewStatus: z.string(),
   reviewUserId: ModelIdSchema.optional(),
@@ -100,8 +102,6 @@ export const AlertListItemSchema = AlertSchema.pick({
   message: true,
   shortMessage: true,
   alertType: true,
-  priorityLevel: true,
-  priorityReason: true,
   reasonForFlag: true,
 });
 
@@ -119,9 +119,12 @@ export const VmsAlertListItemSchema = AlertSchema.pick({
   message: true,
   shortMessage: true,
   alertType: true,
-  priorityLevel: true,
+  priority: true,
   priorityReason: true,
   probability: true,
+  recommendedAction: true,
+  alertIqConfidence: true,
+  observations: true,
   reviewStatus: true,
   siteId: true,
   orgId: true,
