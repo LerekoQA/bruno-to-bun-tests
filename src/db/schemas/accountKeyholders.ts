@@ -1,7 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import { relations } from "drizzle-orm";
 import { index, integer, jsonb, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
-import { safeHtmlString } from "../../models/common/html";
+import { boundedString } from "../../models/common/string";
 import { type Schedule, scheduleSchema } from "../../models/schedule";
 import { sites } from "./sites";
 
@@ -42,11 +42,11 @@ export const accountKeyholdersRelations = relations(accountKeyholders, ({ one })
 }));
 
 export const accountKeyholderCreateDtoSchema = z.object({
-  name: safeHtmlString(256),
+  name: boundedString(256),
   phone: z.e164(),
   email: z.email().nullish(),
-  address: safeHtmlString(500).nullish(),
-  notes: safeHtmlString(500).nullish(),
+  address: boundedString(500).nullish(),
+  notes: boundedString(500).nullish(),
   availabilitySchedule: availabilityScheduleSchema.nullish(),
   permissions: z.array(accountKeyholderPermissionSchema).default([]),
 });

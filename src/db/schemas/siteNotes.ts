@@ -1,12 +1,11 @@
 import { z } from "@hono/zod-openapi";
 import { relations } from "drizzle-orm";
 import { index, integer, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
-
+import { ModelIdSchema } from "../../models/common/modelId";
+import { boundedString } from "../../models/common/string";
 import { sensors } from "./sensors";
 import { sites } from "./sites";
 import { users } from "./users";
-import { ModelIdSchema } from "../../models/common/modelId";
-import { safeHtmlString } from "../../models/common/html";
 
 export const SITE_NOTE_MAX_LENGTH = 500;
 
@@ -34,7 +33,7 @@ export const siteNotesRelations = relations(siteNotes, ({ one }) => ({
 }));
 
 export const siteNoteCreateDtoSchema = z.object({
-  text: safeHtmlString(SITE_NOTE_MAX_LENGTH),
+  text: boundedString(SITE_NOTE_MAX_LENGTH),
   sensorId: ModelIdSchema.nullish(),
 });
 
