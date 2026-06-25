@@ -9,6 +9,7 @@ import { event } from "./schemas/timescale/event";
 import { eventFlags } from "./schemas/timescale/eventFlags";
 import { eventReview } from "./schemas/timescale/eventReview";
 import { inference } from "./schemas/timescale/inference";
+import { siteHealth } from "./schemas/timescale/siteHealth";
 import { userActivity } from "./schemas/timescale/userActivity";
 import { video } from "./schemas/timescale/video";
 
@@ -27,6 +28,7 @@ export const timescale = drizzle(url.toString(), {
     eventFlags,
     eventReview,
     inference,
+    siteHealth,
     userActivity,
     video,
   },

@@ -9,16 +9,16 @@ import { canVmsAccessSensor, canVmsAccessSites } from "../../guards/vmsAccess";
 import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
 import { logger as baseLogger } from "../../util/logger";
 import { extractSensorSop } from "../../util/sop";
-import { zQueryArray, zQueryId, zQueryValidator } from "../../util/zodHelpers";
+import { zQueryArray, zQueryBool, zQueryId, zQueryValidator } from "../../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "VMS-SENSORS" });
 
 const sensorsRouter = new Hono<{ Variables: VmsValidatedVariables }>();
 
-sensorsRouter.get("/", zQueryValidator(z.object({ siteIds: zQueryArray(zQueryId) })), async c => {
+sensorsRouter.get("/", zQueryValidator(z.object({ siteIds: zQueryArray(zQueryId), includeHealth: zQueryBool.optional() })), async c => {
   const { userId } = c.get("user");
   const { orgIds } = c.get("claims");
-  const { siteIds } = c.req.valid("query");
+  const { siteIds, includeHealth } = c.req.valid("query");
 
   try {
     const hasAccess = await canVmsAccessSites(siteIds, userId, orgIds);
@@ -26,7 +26,7 @@ sensorsRouter.get("/", zQueryValidator(z.object({ siteIds: zQueryArray(zQueryId)
       return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
-    const sensors = await getSensorListBySiteIds(siteIds);
+    const sensors = await getSensorListBySiteIds(siteIds, includeHealth ?? false);
     return c.json({ sensors });
   } catch (err) {
     logger.error(err);

@@ -1,10 +1,42 @@
 import { and, eq, inArray } from "drizzle-orm";
 import type { ModelId } from "../../models/common/modelId";
+import { SensorHealthStatus } from "../../models/sensorHealth";
+import { logger } from "../../util/logger";
 import { db } from "../index";
 import { defaultReturningSensorColumns, sensors } from "../schemas/sensors";
+import { getSensorHealthBySiteIds } from "./timescale/siteHealth";
 
-export async function getSensorListBySiteIds(siteIds: ModelId[]) {
+function querySensorsBySiteIds(siteIds: ModelId[]) {
   return db.select(defaultReturningSensorColumns).from(sensors).where(inArray(sensors.siteId, siteIds));
+}
+
+export type SensorListItem = Awaited<ReturnType<typeof querySensorsBySiteIds>>[number];
+export type SensorWithHealth = SensorListItem & { health: SensorHealthStatus };
+
+// Sensor list for the given sites. With `includeHealth`, each sensor's live-stream `health` is merged
+// in from Timescale (site_health) — a separate DB, so it's merged in code rather than selected as a
+// column. A Timescale read failure degrades to `unknown` for every sensor rather than failing the list.
+export function getSensorListBySiteIds(siteIds: ModelId[]): Promise<SensorListItem[]>;
+export function getSensorListBySiteIds(siteIds: ModelId[], includeHealth: true): Promise<SensorWithHealth[]>;
+export function getSensorListBySiteIds(siteIds: ModelId[], includeHealth: boolean): Promise<SensorListItem[] | SensorWithHealth[]>;
+export async function getSensorListBySiteIds(siteIds: ModelId[], includeHealth = false): Promise<SensorListItem[] | SensorWithHealth[]> {
+  const sensorList = await querySensorsBySiteIds(siteIds);
+  if (!includeHealth) {
+    return sensorList;
+  }
+
+  let healthBySensor: Awaited<ReturnType<typeof getSensorHealthBySiteIds>>;
+  try {
+    healthBySensor = await getSensorHealthBySiteIds(siteIds);
+  } catch (error) {
+    logger.error("Failed to fetch sensor health; defaulting all sensors to unknown", error);
+    healthBySensor = new Map();
+  }
+
+  return sensorList.map(sensor => ({
+    ...sensor,
+    health: healthBySensor.get(sensor.id) ?? SensorHealthStatus.Unknown,
+  }));
 }
 
 export async function getSensorById(id: ModelId) {
