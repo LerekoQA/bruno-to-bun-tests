@@ -14,6 +14,7 @@ export const VmsSiteSchema = z.object({
   emailExportRecipients: z.array(z.string()).nullable(),
   telegramEnabled: z.boolean(),
   auraEnabled: z.boolean(),
+  alertIqEnabled: z.boolean(),
 });
 
 export type VmsSite = z.infer<typeof VmsSiteSchema>;

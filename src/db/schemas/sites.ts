@@ -44,6 +44,7 @@ export const sites = pgTable(
     timezoneStr: text().notNull(),
     animatedClips: boolean().notNull().default(true),
     armMode: text().default("scheduled"),
+    alertIqEnabled: boolean().notNull().default(false),
   },
   table => [
     uniqueIndex("_site_org_tree_name_uc").on(table.orgTree, table.name),
@@ -137,6 +138,7 @@ export const vmsSiteListColumns = () => ({
   emailExportRecipients: siteEmailExportRecipientsExpr(),
   telegramEnabled: siteTelegramEnabledExpr(),
   auraEnabled: siteAuraEnabledExpr(),
+  alertIqEnabled: sites.alertIqEnabled,
 });
 
 export type SiteUpdateDto = z.infer<typeof siteUpdateDtoSchema>;
