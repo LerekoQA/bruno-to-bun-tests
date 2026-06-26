@@ -27,8 +27,8 @@ export class WireguardClient {
     return this.api.get(`peers/${siteId}`);
   }
 
-  checkRouter(siteId: number) {
-    return this.api.get(`peers/${siteId}/check-router`);
+  checkRouter(siteId: number, password: string) {
+    return this.api.post(`peers/${siteId}/check-router`, { json: { password } });
   }
 
   createPeer(siteId: number, deviceType: string) {

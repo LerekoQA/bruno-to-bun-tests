@@ -69,7 +69,6 @@ const wireguardDeviceSchema = z.object({
   device_type: z.enum(["mikrotik", "teltonika"]),
   ip: z.string(),
   username: z.string(),
-  password: z.string(),
   port: z.number().optional(),
   use_https: z.boolean().default(false),
 });
@@ -79,13 +78,15 @@ wireguardRouter.get("/:siteId", zValidator("param", siteIdParamSchema), checkPer
   return withWireguard(c, siteId, client => client.getPeer(siteId));
 });
 
-wireguardRouter.get(
+wireguardRouter.post(
   "/:siteId/check-router",
   zValidator("param", siteIdParamSchema),
+  zValidator("json", z.object({ password: z.string() })),
   checkPermissions([Resource.Site, Permissions.Read]),
   async c => {
     const { siteId } = c.req.valid("param");
-    return withWireguard(c, siteId, client => client.checkRouter(siteId));
+    const { password } = c.req.valid("json");
+    return withWireguard(c, siteId, client => client.checkRouter(siteId, password));
   },
 );
 
