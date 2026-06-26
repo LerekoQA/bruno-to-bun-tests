@@ -103,6 +103,9 @@ export const AlertListItemSchema = AlertSchema.pick({
   shortMessage: true,
   alertType: true,
   reasonForFlag: true,
+  improveAccuracyFlag: true,
+  improveAccuracyUsername: true,
+  improveAccuracyTimestamp: true,
 });
 
 export type AlertListItem = z.infer<typeof AlertListItemSchema>;

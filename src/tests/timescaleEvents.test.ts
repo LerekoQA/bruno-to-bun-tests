@@ -61,6 +61,9 @@ describe("mapAlertRowToListItem", () => {
     shortMessage: "short",
     alertType: "analytics",
     reasonForFlag: "QA Testing",
+    improveAccuracyFlag: true,
+    improveAccuracyUsername: "tester",
+    improveAccuracyTimestamp: new Date("2026-06-23T08:00:00.000Z"),
     ...over,
   });
 
@@ -71,13 +74,38 @@ describe("mapAlertRowToListItem", () => {
     expect(item.alertType).toBe("analytics");
     expect(item.classLabel).toBe("person");
     expect(item.reasonForFlag).toBe("QA Testing");
+    expect(item.improveAccuracyFlag).toBe(true);
+    expect(item.improveAccuracyUsername).toBe("tester");
+    expect(item.improveAccuracyTimestamp).toBe(new Date("2026-06-23T08:00:00.000Z").getTime());
   });
 
   test("defaults alertType to empty string and drops null optionals", () => {
-    const item = mapAlertRowToListItem(alertRow({ alertType: null, classLabel: null, reasonForFlag: null }), "t");
+    const item = mapAlertRowToListItem(
+      alertRow({
+        alertType: null,
+        classLabel: null,
+        reasonForFlag: null,
+        improveAccuracyUsername: null,
+        improveAccuracyTimestamp: null,
+      }),
+      "t",
+    );
     expect(item.alertType).toBe("");
     expect(item.classLabel).toBeUndefined();
     expect(item.reasonForFlag).toBeUndefined();
+    expect(item.improveAccuracyUsername).toBeUndefined();
+    expect(item.improveAccuracyTimestamp).toBeUndefined();
+  });
+
+  test("passes through the improve-accuracy flag as a boolean", () => {
+    expect(mapAlertRowToListItem(alertRow({ improveAccuracyFlag: false }), "t").improveAccuracyFlag).toBe(false);
+    expect(mapAlertRowToListItem(alertRow({ improveAccuracyFlag: true }), "t").improveAccuracyFlag).toBe(true);
+  });
+
+  test("converts the improve-accuracy timestamp to epoch millis", () => {
+    const flaggedAt = new Date("2026-01-15T12:34:56.000Z");
+    const item = mapAlertRowToListItem(alertRow({ improveAccuracyTimestamp: flaggedAt }), "t");
+    expect(item.improveAccuracyTimestamp).toBe(flaggedAt.getTime());
   });
 });
 

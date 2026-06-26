@@ -41,6 +41,9 @@ export type AlertListRow = {
   shortMessage: string | null;
   alertType: string | null;
   reasonForFlag: string | null;
+  improveAccuracyFlag: boolean;
+  improveAccuracyUsername: string | null;
+  improveAccuracyTimestamp: Date | null;
 };
 
 // Filters the event list (entity, time, and alert/flag/review predicates). Time window and cursor
@@ -224,12 +227,19 @@ export async function getAlertsByEventIds(
   const lower = uuidv7LowerBound(uuidv7ToMs(bounds.minId) - CHILD_ID_LEEWAY_MS);
   const upper = uuidv7UpperBound(uuidv7ToMs(bounds.maxId) + CHILD_ID_LEEWAY_MS);
 
-  // reason_for_flag = the reason on the alert's improve-accuracy flag (in event_flags, same DB).
-  // Correlated subquery so it doesn't multiply alert rows; takes the most-recent flag row
-  // (duplicates can occur — see eventFlags schema). Flag rows always have id >= alert.id, so that
-  // bound prunes the event_flags hypertable's chunks.
-  const reasonForFlag = timescale
-    .select({ reason: eventFlags.flagReason })
+  // The alert's most-recent improve-accuracy flag row (in event_flags, same DB; insert=flag,
+  // delete=unflag). LIMIT 1 so duplicate flag rows don't multiply alerts (duplicates can occur —
+  // see eventFlags schema). Flag rows always have id >= alert.id, so that bound prunes the
+  // event_flags hypertable's chunks. Joined LATERAL so a single scan yields the boolean (row
+  // present?), its reason, and the who/when attribution; the reason is independently nullable, so
+  // it can't stand in for the boolean.
+  const latestFlag = timescale
+    .select({
+      id: eventFlags.id,
+      reason: eventFlags.flagReason,
+      username: eventFlags.flaggedByUsername,
+      flaggedAt: eventFlags.flaggedAt,
+    })
     .from(eventFlags)
     .where(
       and(
@@ -240,7 +250,8 @@ export async function getAlertsByEventIds(
       ),
     )
     .orderBy(desc(eventFlags.id))
-    .limit(1);
+    .limit(1)
+    .as("latest_flag");
 
   const rows = await timescale
     .select({
@@ -250,9 +261,13 @@ export async function getAlertsByEventIds(
       message: alert.message,
       shortMessage: alert.shortMessage,
       alertType: alert.alertType,
-      reasonForFlag: sql<string | null>`(${reasonForFlag})`,
+      reasonForFlag: latestFlag.reason,
+      improveAccuracyFlag: sql<boolean>`${latestFlag.id} IS NOT NULL`,
+      improveAccuracyUsername: latestFlag.username,
+      improveAccuracyTimestamp: latestFlag.flaggedAt,
     })
     .from(alert)
+    .leftJoinLateral(latestFlag, sql`true`)
     .where(and(between(alert.id, lower, upper), inArray(alert.eventId, eventIds)));
 
   return Map.groupBy(rows, row => row.eventId);

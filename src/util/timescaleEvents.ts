@@ -44,6 +44,9 @@ export function mapAlertRowToListItem(row: AlertListRow, trackId: string): Alert
     message: row.message ?? undefined,
     shortMessage: row.shortMessage ?? undefined,
     reasonForFlag: row.reasonForFlag ?? undefined,
+    improveAccuracyFlag: row.improveAccuracyFlag,
+    improveAccuracyUsername: row.improveAccuracyUsername ?? undefined,
+    improveAccuracyTimestamp: row.improveAccuracyTimestamp?.getTime() ?? undefined,
   };
 }
 
