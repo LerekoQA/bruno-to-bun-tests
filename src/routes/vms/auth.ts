@@ -13,11 +13,11 @@ import { alertWebUserRole } from "../../db/schemas/alertWebUserRole";
 import { orgs } from "../../db/schemas/orgs";
 import { roles } from "../../db/schemas/roles";
 import { users } from "../../db/schemas/users";
-import { redis } from "../../util/cache";
 import { apiPrefix } from "../../util/config";
 import { logger as baseLogger } from "../../util/logger";
 import { FIVE_MINUTES, ONE_DAY } from "../../util/time";
 import { verifyPassword } from "../../util/verifyPassword";
+import { lookupRefreshToken, revokeAllRefreshTokens, revokeRefreshToken, storeRefreshToken } from "../../util/cache/refreshTokenStore";
 
 const logger = baseLogger.child({ label: "VMS-AUTH" });
 
@@ -26,8 +26,6 @@ const authRouter = new Hono();
 const ACCESS_TOKEN_EXPIRY = +(process.env.DA_VMS_ACCESS_TOKEN_EXPIRY_SECS || FIVE_MINUTES);
 const REFRESH_TOKEN_EXPIRY = +(process.env.DA_VMS_REFRESH_TOKEN_EXPIRY_SECS || ONE_DAY);
 const REFRESH_TOKEN_COOKIE = "da_vms_refresh_token";
-const REFRESH_TOKEN_PREFIX = "vms_refresh_tokens";
-const REFRESH_TOKEN_USER_PREFIX = "vms_refresh_tokens:user";
 const HAS_SESSION_COOKIE = "da_vms_has_session";
 const REFRESH_TOKEN_COOKIE_PATH = `${apiPrefix}/vms/auth`;
 
@@ -126,47 +124,6 @@ function generateRefreshToken(): { raw: string; hash: string } {
 
 function hashRefreshToken(raw: string): string {
   return createHash("sha256").update(raw).digest("hex");
-}
-
-async function storeRefreshToken(userId: number, hash: string, ttlSeconds: number) {
-  const tokenKey = `${REFRESH_TOKEN_PREFIX}:${hash}`;
-  const userSetKey = `${REFRESH_TOKEN_USER_PREFIX}:${userId}`;
-
-  // Lazy cleanup: remove stale hashes from the user set
-  const existingHashes = await redis.smembers(userSetKey);
-  if (existingHashes.length > 0) {
-    const existChecks = await Promise.all(existingHashes.map(h => redis.exists(`${REFRESH_TOKEN_PREFIX}:${h}`)));
-    const staleHashes = existingHashes.filter((_, i) => !existChecks[i]);
-    if (staleHashes.length > 0) {
-      await redis.srem(userSetKey, ...staleHashes);
-    }
-  }
-
-  // Store the new token and add to user set
-  await Promise.all([redis.set(tokenKey, JSON.stringify({ userId })), redis.sadd(userSetKey, hash)]);
-  // Set TTLs
-  await Promise.all([redis.expire(tokenKey, ttlSeconds), redis.expire(userSetKey, ttlSeconds)]);
-}
-
-async function lookupRefreshToken(hash: string): Promise<{ userId: number } | null> {
-  const data = await redis.get(`${REFRESH_TOKEN_PREFIX}:${hash}`);
-  if (!data) {
-    return null;
-  }
-  return JSON.parse(data) as { userId: number };
-}
-
-async function revokeRefreshToken(hash: string, userId: number) {
-  await Promise.all([redis.del(`${REFRESH_TOKEN_PREFIX}:${hash}`), redis.srem(`${REFRESH_TOKEN_USER_PREFIX}:${userId}`, hash)]);
-}
-
-async function revokeAllRefreshTokens(userId: number) {
-  const userSetKey = `${REFRESH_TOKEN_USER_PREFIX}:${userId}`;
-  const hashes = await redis.smembers(userSetKey);
-  if (hashes.length > 0) {
-    await Promise.all(hashes.map(h => redis.del(`${REFRESH_TOKEN_PREFIX}:${h}`)));
-  }
-  await redis.del(userSetKey);
 }
 
 authRouter.post(
