@@ -26,12 +26,12 @@ import usersRouter from "./routes/users";
 import vmsRouter from "./routes/vms";
 import webRolesRouter from "./routes/webRoles";
 import wireguardRouter from "./routes/wireguard";
+import sceneIqRouter from "./sceneiq";
 import { startAlertStream } from "./realtime/alertStream";
 import { redis } from "./util/cache";
 import { apiPrefix, checkConfig } from "./util/config";
 import { addLogContext, logger as baseLogger, customHonoLogFunction } from "./util/logger";
 import { startSnapshotJob } from "./util/scheduledJob";
-import sceneIqRouter from "./routes/sceneIq";
 
 checkConfig();
 
@@ -85,7 +85,7 @@ app.route("/vms", vmsRouter);
 app.route("/wireguard", wireguardRouter);
 app.route("/noip", noipRouter);
 app.route("/search", searchRouter);
-app.route("/scene-iq", sceneIqRouter);
+app.route("/sceneiq", sceneIqRouter);
 
 // OpenAPI and Swagger UI
 app.doc("/public/doc", {

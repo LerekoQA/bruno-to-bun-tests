@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 
 import { sites } from "./sites";
 
@@ -31,6 +31,8 @@ export const sensors = pgTable(
     parentSensorId: integer(),
     sensorType: text().default("camera"),
     alertPrioritization: boolean().notNull().default(false),
+    // UUID identity in the TIDEO registry (tideo_entity); links job_card/tideo_* hypertables back to this sensor.
+    entityId: uuid(),
   },
   table => [
     index("idx_sensor_hub_id").on(table.hubId),

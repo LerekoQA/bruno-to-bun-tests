@@ -22,6 +22,9 @@ declare module "bun" {
     DA_UNREVIEWED_LOOKBACK_HOURS?: string;
     DA_DEBUG_SQL?: string;
 
+    // SceneIQ: "true" serves a static mock job-card list from /sceneiq/job-cards instead of the DB.
+    DA_SCENEIQ_MOCK_DATA?: string;
+
     // Redis
     DA_REDIS_CONNECTION_STRING?: string;
     DA_REDIS_HOST?: string;
