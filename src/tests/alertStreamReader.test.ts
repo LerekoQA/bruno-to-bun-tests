@@ -5,6 +5,7 @@ import { deliverBatch, deliverIsolating } from "../realtime/alertStream/reader";
 
 const streamRow = (siteId: number): StreamAlertRow => ({
   id: `0190aaaa-0000-7000-8000-00000000000${siteId}`,
+  eventId: "",
   created: 1,
   reviewStatus: "unreviewed",
   classLabel: null,

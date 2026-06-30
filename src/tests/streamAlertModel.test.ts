@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { StreamAlertRowSchema } from "../models/realtime/alert.model";
-import { VmsAlertSchema } from "../models/vms/alert.model";
 import { AlertEventSchema } from "../models/realtime/event.model";
+import { VmsAlertSchema } from "../models/vms/alert.model";
 
 const streamRow = {
   id: "0190aaaa-0000-7000-8000-000000000000",
+  eventId: "0190aaaa-0000-7000-8000-0000000000ff",
   created: 1_700_000_000_000,
   reviewStatus: "unreviewed",
   classLabel: "person",

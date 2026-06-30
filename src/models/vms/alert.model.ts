@@ -6,6 +6,7 @@ import { ModelIdSchema } from "../common/modelId";
 // lets clients react to silence/suppression.
 export const VmsAlertSchema = z.object({
   id: z.string(),
+  eventId: z.string(),
   created: z.number(),
   reviewStatus: z.string(),
   classLabel: z.string().nullable(),

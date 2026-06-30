@@ -61,6 +61,7 @@ export type AlertRow = typeof alert.$inferSelect;
 // decompressing wide columns the client discards; filePath/vaFilename/s3Bucket feed image URLs.
 export const vmsAlertListColumns = () => ({
   id: alert.id,
+  eventId: alert.eventId,
   classLabel: alert.classLabel,
   message: alert.message,
   shortMessage: alert.shortMessage,

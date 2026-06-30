@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getAuraClient } from "../../aura";
 import { getAccessibleSiteIds } from "../../db/queries/sites";
 import { getEscalatedAlerts, getUnreviewedAlerts } from "../../db/queries/timescale/alert";
+import { getAlertByIdTs } from "../../db/queries/timescale/eventDetail";
 import {
   bulkUpdateAlertsStatus,
   getAlertById,
@@ -20,14 +21,16 @@ import { hasWebRole } from "../../guards/webRole";
 import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
 import type { ModelId } from "../../models/common/modelId";
 import { ReviewStatus } from "../../models/elastic/event";
-import type { VmsAlert } from "../../models/vms/alert.model";
 import { UserRole } from "../../models/user/userRole.enum";
+import type { VmsAlert } from "../../models/vms/alert.model";
 import { getAlertImageUrl, getAlertVideoUrl } from "../../s3";
+import { fetchAlertHistory } from "../../util/alertHistory";
 import { attachAlertImageUrls } from "../../util/alertImageUrls";
 import { buildAlertThumbnailUrl } from "../../util/alertThumbnailToken";
 import { pushToExportQueue } from "../../util/cache";
 import { AuraApiError } from "../../util/errors";
 import { logger as baseLogger } from "../../util/logger";
+import { isUuidV7, uuidv7ToMs } from "../../util/uuidv7";
 import { buildQueryCursor, zQueryArray, zQueryCursor, zQueryId, zQueryNumber, zQueryValidator } from "../../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "VMS-ALERTS" });
@@ -203,6 +206,34 @@ alertsRouter.get("/:alertId", zValidator("param", z.object({ alertId: z.string()
     return c.json({ errorMessage: "Failed to get alert" }, 500);
   }
 });
+
+alertsRouter.get(
+  "/:alertId/history",
+  zValidator("param", z.object({ alertId: z.string().refine(isUuidV7, "Expected a UUIDv7 alert id") })),
+  async c => {
+    const { userId } = c.get("user");
+    const { orgIds } = c.get("claims");
+    const { alertId } = c.req.valid("param");
+
+    try {
+      const alert = await getAlertByIdTs(alertId);
+
+      if (!alert) {
+        return c.json({ errorMessage: "Alert not found" }, 404);
+      }
+
+      if (!(await canVmsAccessSites([alert.siteId], userId, orgIds))) {
+        return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+
+      const records = await fetchAlertHistory({ siteId: alert.siteId, targetEventId: alert.eventId, center: uuidv7ToMs(alertId) });
+      return c.json({ records });
+    } catch (err) {
+      logger.error(err);
+      return c.json({ errorMessage: "Failed to load alert history" }, 500);
+    }
+  },
+);
 
 alertsRouter.put(
   "/:alertId/status",

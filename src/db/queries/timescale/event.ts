@@ -1,16 +1,17 @@
-import { and, arrayOverlaps, between, count, desc, eq, exists, gte, inArray, isNull, lt, or, type SQL, sql } from "drizzle-orm";
+import { and, arrayOverlaps, asc, between, count, desc, eq, exists, gte, inArray, isNull, lt, or, type SQL, sql } from "drizzle-orm";
 
 import type { ModelId } from "../../../models/common/modelId";
 import { ReviewStatus } from "../../../models/elastic/event";
 import { uuidv7LowerBound, uuidv7ToMs, uuidv7UpperBound } from "../../../util/uuidv7";
 import { alert } from "../../schemas/timescale/alert";
-import { type EventRow, event } from "../../schemas/timescale/event";
+import { event, type EventRow } from "../../schemas/timescale/event";
 import { eventFlags, FlaggableType } from "../../schemas/timescale/eventFlags";
 import { eventReview, ReviewableType } from "../../schemas/timescale/eventReview";
 import { inference } from "../../schemas/timescale/inference";
 import { timescale } from "../../timescale";
 import { IMPROVE_ACCURACY_FLAG } from "./eventFlags";
 import { CHILD_ID_LEEWAY_MS, SECONDARY_ID_SKEW_MS } from "./idBounds";
+import { SortOrder } from "../../../models/common/sort";
 
 export type ListEventsParams = {
   orgIds?: ModelId[];
@@ -27,6 +28,7 @@ export type ListEventsParams = {
   endTime: number;
   cursorId?: string;
   limit: number;
+  order?: SortOrder;
 };
 
 // Upper bound on the event count. An exact count(*) over a wide window must visit every
@@ -195,7 +197,7 @@ export async function listEvents(
       .select()
       .from(event)
       .where(and(...pageConditions))
-      .orderBy(desc(event.id))
+      .orderBy(params.order === SortOrder.Asc ? asc(event.id) : desc(event.id))
       .limit(params.limit + 1),
     timescale.select({ value: count() }).from(cappedCount),
   ]);

@@ -7,6 +7,7 @@ const ID = "0190aaaa-0000-7000-8000-000000000000";
 
 const changeRow = (over: Partial<AlertChangeRow> = {}): AlertChangeRow => ({
   id: ID,
+  eventId: "",
   lastUpdated: null,
   reviewId: null,
   reviewStatus: null,
