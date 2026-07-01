@@ -37,6 +37,10 @@ export function getAlertImageUrl(filePath: string, vaFilename: string, s3Bucket:
   });
 }
 
+export function getAlertImageUrlByKey(s3Key: string, s3Bucket: string): string {
+  return alertsS3Client.presign(s3Key, { bucket: s3Bucket, expiresIn: ONE_WEEK });
+}
+
 export function getAlertVideoUrl(filePath: string, s3Bucket: string, vfFilename?: string): string | undefined {
   if (!vfFilename) {
     return undefined;

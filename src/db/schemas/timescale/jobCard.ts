@@ -1,4 +1,4 @@
-import { doublePrecision, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { doublePrecision, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
 
 // TimescaleDB hypertable partitioned by `id` (UUIDv7) on a 1-week chunk interval.
 // SceneIQ work item written by the RSG async writer. status: created | active | replaced.
@@ -10,4 +10,9 @@ export const jobCard = pgTable("job_card", {
   type: text().notNull(),
   severity: doublePrecision().notNull(),
   confidence: doublePrecision().notNull(),
+  orgId: integer().notNull(),
+  s3Bucket: text(),
+  s3Key: text(),
+  imageWidth: integer(),
+  imageHeight: integer(),
 });
