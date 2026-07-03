@@ -18,7 +18,7 @@ import { ForbiddenError, NotFoundError } from "../util/errors";
 import { addLogContext, logger as baseLogger } from "../util/logger";
 import { zQueryId } from "../util/zodHelpers";
 import { type WireguardClient, getWireguardClient } from "../wireguard/client";
-import { cameraScanSchema } from "../models/wireguard/schema";
+import { cameraScanSchema, TunnelRoleSchema, TunnelRole } from "../models/wireguard/schema";
 
 const logger = baseLogger.child({ label: "WIREGUARD-ROUTER" });
 const wireguardRouter = new Hono<{ Variables: ValidatedVariables }>();
@@ -170,10 +170,10 @@ wireguardRouter.put(
 
 wireguardRouter.post(
   "/",
-  zValidator("json", z.object({ siteId: ModelIdSchema, deviceType: z.string() })),
+  zValidator("json", z.object({ siteId: ModelIdSchema, deviceType: z.string(), tunnelRole: TunnelRoleSchema.default(TunnelRole.Primary) })),
   checkPermissions([Resource.Site, Permissions.Update]),
   async c => {
-    const { siteId, deviceType } = c.req.valid("json");
+    const { siteId, deviceType, tunnelRole } = c.req.valid("json");
     addLogContext(c, { siteId });
 
     const validBilling = await checkBillingRate(siteId);
@@ -182,18 +182,18 @@ wireguardRouter.post(
       return c.json({ errorMessage: "Invalid billing rate data origin" }, 400);
     }
 
-    return withWireguard(c, siteId, client => client.createPeer(siteId, deviceType));
+    return withWireguard(c, siteId, client => client.createPeer(siteId, deviceType, tunnelRole));
   },
 );
 
 wireguardRouter.patch(
   "/",
-  zValidator("json", z.object({ siteId: ModelIdSchema, deviceType: z.string() })),
+  zValidator("json", z.object({ siteId: ModelIdSchema, deviceType: z.string(), tunnelRole: TunnelRoleSchema.default(TunnelRole.Primary) })),
   checkPermissions([Resource.Site, Permissions.Update]),
   async c => {
-    const { siteId, deviceType } = c.req.valid("json");
+    const { siteId, deviceType, tunnelRole } = c.req.valid("json");
     addLogContext(c, { siteId });
-    return withWireguard(c, siteId, client => client.patchPeer(siteId, deviceType));
+    return withWireguard(c, siteId, client => client.patchPeer(siteId, deviceType, tunnelRole));
   },
 );
 

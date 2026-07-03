@@ -11,3 +11,11 @@ export const cameraScanSchema = z.object({
 });
 
 export type CameraScanParams = z.infer<typeof cameraScanSchema>;
+
+export enum TunnelRole {
+  Primary = "primary",
+  Secondary = "secondary",
+  Emergency = "emergency",
+}
+
+export const TunnelRoleSchema = z.enum(TunnelRole);

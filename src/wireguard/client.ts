@@ -3,7 +3,7 @@ import ky, { type KyInstance } from "ky";
 import { afterResponse, beforeRequest } from "../util/hook";
 import { logger as baseLogger } from "../util/logger";
 
-import type { CameraScanParams } from "../models/wireguard/schema";
+import type { CameraScanParams, TunnelRole } from "../models/wireguard/schema";
 
 const logger = baseLogger.child({ label: "WIREGUARD-CLIENT" });
 
@@ -31,12 +31,12 @@ export class WireguardClient {
     return this.api.post(`peers/${siteId}/check-router`, { json: { password } });
   }
 
-  createPeer(siteId: number, deviceType: string) {
-    return this.api.post("peers", { json: { siteId, deviceType } });
+  createPeer(siteId: number, deviceType: string, tunnelRole: TunnelRole) {
+    return this.api.post("peers", { json: { siteId, deviceType, tunnelRole } });
   }
 
-  patchPeer(siteId: number, deviceType: string) {
-    return this.api.patch("peers", { json: { siteId, deviceType } });
+  patchPeer(siteId: number, deviceType: string, tunnelRole: TunnelRole) {
+    return this.api.patch("peers", { json: { siteId, deviceType, tunnelRole } });
   }
 
   deletePeer(siteId: number) {
