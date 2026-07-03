@@ -126,7 +126,6 @@ const alertRow = (over: Partial<AlertRow> = {}): AlertRow => ({
   priority: null,
   priorityReason: null,
   recommendedAction: null,
-  alertIqConfidence: null,
   observations: null,
   auraCalloutTag: null,
   auraCalloutStatus: null,
@@ -178,6 +177,26 @@ describe("mapAlertRowToDetail", () => {
     expect(out.classLabel).toBe("");
     expect(out.sensorEvent).toBe(1_700_000_005_000);
     expect(out.improveAccuracyFlag).toBeUndefined();
+  });
+
+  test("passes AlertIQ fields through, omitting null columns", () => {
+    const out = mapAlertRowToDetail(
+      alertRow({
+        priority: "high",
+        priorityReason: "person detected after hours",
+        recommendedAction: "escalate",
+        observations: ["person at gate", "vehicle idling"],
+      }),
+      { event: eventRow(), names },
+    );
+    expect(out.priority).toBe("high");
+    expect(out.priorityReason).toBe("person detected after hours");
+    expect(out.recommendedAction).toBe("escalate");
+    expect(out.observations).toEqual(["person at gate", "vehicle idling"]);
+
+    const defaulted = mapAlertRowToDetail(alertRow(), { event: eventRow(), names });
+    expect(defaulted.priority).toBeUndefined();
+    expect(defaulted.observations).toBeUndefined();
   });
 
   test("reads review status and improve flag from joined rows", () => {

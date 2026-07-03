@@ -16,7 +16,6 @@ export const VmsAlertSchema = z.object({
   priority: z.string().nullable(),
   priorityReason: z.string().nullable(),
   recommendedAction: z.string().nullable(),
-  alertIqConfidence: z.number().nullable(),
   observations: z.array(z.string()).nullable(),
   probability: z.number().nullable(),
   sensorId: ModelIdSchema,

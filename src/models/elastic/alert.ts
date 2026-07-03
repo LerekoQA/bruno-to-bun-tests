@@ -46,7 +46,6 @@ export const AlertSchema = z.object({
   alertGui: z.boolean(),
   alertImageHeight: z.int(),
   alertImageWidth: z.int(),
-  alertIqConfidence: z.number().optional(), // AlertIQ confidence/priority score
   alertType: z.string(), // TODO: Enum
   auraCalloutStatus: z.string().optional(),
   auraCalloutTag: z.string().optional(),
@@ -126,7 +125,6 @@ export const VmsAlertListItemSchema = AlertSchema.pick({
   priorityReason: true,
   probability: true,
   recommendedAction: true,
-  alertIqConfidence: true,
   observations: true,
   reviewStatus: true,
   siteId: true,

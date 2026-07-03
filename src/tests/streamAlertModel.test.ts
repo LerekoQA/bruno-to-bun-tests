@@ -15,7 +15,6 @@ const streamRow = {
   priority: null,
   priorityReason: null,
   recommendedAction: null,
-  alertIqConfidence: null,
   observations: null,
   probability: 0.9,
   sensorId: 7,

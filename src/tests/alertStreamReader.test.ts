@@ -15,7 +15,6 @@ const streamRow = (siteId: number): StreamAlertRow => ({
   priority: null,
   priorityReason: null,
   recommendedAction: null,
-  alertIqConfidence: null,
   observations: null,
   probability: null,
   sensorId: 7,

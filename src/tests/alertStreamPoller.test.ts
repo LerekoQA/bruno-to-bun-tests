@@ -21,7 +21,6 @@ const changeRow = (id: string, over: Partial<AlertChangeRow> = {}): AlertChangeR
     priority: null,
     priorityReason: null,
     recommendedAction: null,
-    alertIqConfidence: null,
     observations: null,
     probability: null,
     sensorId: 7,

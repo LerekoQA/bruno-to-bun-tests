@@ -17,7 +17,6 @@ const row = (id: string, reviewId: string | null = null): AlertChangeRow =>
     priority: null,
     priorityReason: null,
     recommendedAction: null,
-    alertIqConfidence: null,
     observations: null,
     probability: null,
     sensorId: 7,
