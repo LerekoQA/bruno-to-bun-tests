@@ -1,8 +1,8 @@
 import type { estypes } from "@elastic/elasticsearch";
 import { z } from "zod";
-import { setAlertSuppressionAtomic } from "../db/queries/timescale/alert";
+import { setAlertAuraCallout, setAlertSuppressionAtomic } from "../db/queries/timescale/alert";
 import { setImproveAccuracyFlag } from "../db/queries/timescale/eventFlags";
-import { insertReviews, type ReviewLogEntry as TimescaleReviewLogEntry } from "../db/queries/timescale/eventReview";
+import { appendAlertReviewLog, insertReviews, type ReviewLogEntry as TimescaleReviewLogEntry } from "../db/queries/timescale/eventReview";
 import { FlaggableType } from "../db/schemas/timescale/eventFlags";
 import type { ModelId } from "../models/common/modelId";
 import { type Alert, AlertSchema, type AlertType, VmsAlertListItemSchema } from "../models/elastic/alert";
@@ -178,6 +178,20 @@ export async function getAlertsByIds(ids: string[]): Promise<Alert[]> {
   return z.array(AlertSchema).parse(mapElasticHits(res.hits.hits));
 }
 
+// Backing ES index per alert id, from hit metadata only — no _source fetch.
+export async function getAlertIndexesByIds(ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) {
+    return new Map();
+  }
+  const res = await elasticClient.search({
+    index: process.env.DA_ALERTS_ALIAS,
+    query: { ids: { values: ids } },
+    size: ids.length,
+    _source: false,
+  });
+  return new Map(res.hits.hits.map(h => [h._id as string, h._index]));
+}
+
 export async function fetchAlertsSince(since: Date): Promise<z.infer<typeof VmsAlertListItemSchema>[]> {
   const res = await elasticClient.search({
     index: process.env.DA_ALERTS_ALIAS,
@@ -195,6 +209,8 @@ export async function updateAlertAuraCallout(
   index: string,
   fields: { auraCalloutTag?: string; auraCalloutStatus?: string },
   log?: { username: string; userId?: ModelId; content: string },
+  // The route's read-after-write needs the default wait_for; the poller passes false (no reader waits).
+  opts?: { refresh?: boolean },
 ) {
   const doc: Record<string, unknown> = {};
   if (fields.auraCalloutTag !== undefined) {
@@ -203,33 +219,47 @@ export async function updateAlertAuraCallout(
   if (fields.auraCalloutStatus !== undefined) {
     doc.auraCalloutStatus = fields.auraCalloutStatus;
   }
-  if (log) {
-    const entry = convertCase(
-      {
+  const refresh = opts?.refresh ?? "wait_for";
+  // One entry object shared by the ES and Timescale writes so the dual-write stays identical.
+  const entry = log
+    ? {
         entryType: "aura",
         content: log.content,
         created: new Date().toISOString(),
         logUserId: log.userId ?? null,
         logUsername: log.username,
-      },
-      false,
-    );
+      }
+    : undefined;
+
+  // Timescale first, and let a failure throw: the poller detects changes against the Timescale status,
+  // so writing the non-idempotent ES log append first would re-append the same entry on every retry
+  // cycle while Timescale is down. An ES failure after the TS write is the smaller loss (no retry loop).
+  if (isUuidV7(docId)) {
+    await Promise.all([
+      setAlertAuraCallout({ alertId: docId, ...fields }),
+      ...(entry ? [appendAlertReviewLog({ alertId: docId, entry })] : []),
+    ]);
+  } else {
+    logger.warn("Skipping Timescale dual-write: alert id is not a UUIDv7", { alertId: docId });
+  }
+
+  if (entry) {
     await elasticClient.update({
       index,
       id: docId,
-      refresh: "wait_for",
+      refresh,
       script: {
         lang: "painless",
         source:
           "if (ctx._source.review_logs == null) { ctx._source.review_logs = []; } " +
           "ctx._source.review_logs.add(params.entry); " +
           "for (entry in params.doc.entrySet()) { ctx._source[entry.getKey()] = entry.getValue(); }",
-        params: { entry, doc: convertCase(doc, false) as Record<string, unknown> },
+        params: { entry: convertCase(entry, false), doc: convertCase(doc, false) as Record<string, unknown> },
       },
     });
-    return;
+  } else {
+    await elasticClient.update({ index, id: docId, refresh, doc: convertCase(doc, false) });
   }
-  await elasticClient.update({ index, id: docId, refresh: "wait_for", doc: convertCase(doc, false) });
 }
 
 export async function updateAlertImproveAccuracyFlag(

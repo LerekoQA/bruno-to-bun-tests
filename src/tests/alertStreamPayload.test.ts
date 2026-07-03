@@ -59,6 +59,14 @@ describe("toStreamAlertRow", () => {
   test("omits lastUpdatedBy when no user is recorded", () => {
     expect("lastUpdatedBy" in toStreamAlertRow(changeRow({ lastUpdatedBy: null }))).toBe(false);
   });
+
+  test("carries lastUpdatedAt as epoch ms when the row was updated", () => {
+    expect(toStreamAlertRow(changeRow({ lastUpdated: new Date(1500) })).lastUpdatedAt).toBe(1500);
+  });
+
+  test("omits lastUpdatedAt for a never-updated alert (lastUpdated null)", () => {
+    expect("lastUpdatedAt" in toStreamAlertRow(changeRow({ lastUpdated: null }))).toBe(false);
+  });
 });
 
 describe("dedupKey", () => {

@@ -1,6 +1,7 @@
 import { randomUUIDv7 } from "bun";
-import { and, desc, eq, gt, gte, inArray, ne, notExists, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, notExists, notInArray, or, sql } from "drizzle-orm";
 
+import { TERMINAL_AURA_STATUSES } from "../../../aura/calloutStatus";
 import type { ModelId } from "../../../models/common/modelId";
 import { ReviewStatus } from "../../../models/elastic/event";
 import { logger } from "../../../util/logger";
@@ -73,6 +74,52 @@ export async function setAlertSuppressionAtomic(params: {
       });
     }
   });
+}
+
+// Mirror the ES aura-callout update into Timescale; the last_updated bump is the only signal the
+// updated-feed (fetchUpdatedSince) has. No alert row yet (cutover gap) is a logged no-op.
+export async function setAlertAuraCallout(params: { alertId: string; auraCalloutTag?: string; auraCalloutStatus?: string }): Promise<void> {
+  const set: Partial<typeof alert.$inferInsert> = { lastUpdated: new Date() };
+  if (params.auraCalloutTag !== undefined) {
+    set.auraCalloutTag = params.auraCalloutTag;
+  }
+  if (params.auraCalloutStatus !== undefined) {
+    set.auraCalloutStatus = params.auraCalloutStatus;
+  }
+  const updated = await timescale.update(alert).set(set).where(eq(alert.id, params.alertId)).returning({ id: alert.id });
+  if (updated.length === 0) {
+    logger.warn("setAlertAuraCallout: no Timescale alert row for alertId; skipping", { alertId: params.alertId });
+  }
+}
+
+export type OpenAuraCallout = {
+  id: string;
+  auraCalloutTag: string;
+  auraCalloutStatus: string | null;
+  siteId: ModelId;
+};
+
+// Alerts with a live Aura callout (tag set, status not yet terminal). The tag filter rides the partial
+// index ix_alert_aura_callout_tag_partial; the id bound keeps the scan in uncompressed chunks (7 days).
+export async function getOpenAuraCallouts(lookbackMs: number): Promise<OpenAuraCallout[]> {
+  const boundaryId = uuidv7LowerBound(Date.now() - lookbackMs);
+  const rows = await timescale
+    .select({
+      id: alert.id,
+      auraCalloutTag: alert.auraCalloutTag,
+      auraCalloutStatus: alert.auraCalloutStatus,
+      siteId: alert.siteId,
+    })
+    .from(alert)
+    .where(
+      and(
+        isNotNull(alert.auraCalloutTag),
+        gte(alert.id, boundaryId),
+        or(isNull(alert.auraCalloutStatus), notInArray(alert.auraCalloutStatus, TERMINAL_AURA_STATUSES)),
+      ),
+    );
+  // auraCalloutTag is non-null by the WHERE clause; narrow the type for callers.
+  return rows as OpenAuraCallout[];
 }
 
 // Sensor names live in the config DB, not Timescale — look up only the ones a page references.
@@ -194,6 +241,14 @@ export async function getUnreviewedAlerts(siteIds: ModelId[], limit: number, sta
   }));
 }
 
+// Actor behind an event_review row: the last review_logs entry's user, not review_user_id. Appended
+// rows (e.g. Aura status logs) carry the previous reviewer's id forward for the detail read, which
+// would misattribute system changes to that reviewer. Falls back to review_user_id for log-less rows.
+const reviewActorUserId = () =>
+  sql<number | null>`case when jsonb_array_length(${eventReview.reviewLogs}) > 0
+    then (${eventReview.reviewLogs} -> -1 ->> 'logUserId')::int
+    else ${eventReview.reviewUserId} end`;
+
 // The stream-payload columns plus the dedup-only fields. Column types are derived from the alert schema.
 // lastUpdatedBy is the user behind the change when one is recorded (reviewer/flagger); null otherwise.
 export type AlertChangeRow = Pick<AlertRow, keyof ReturnType<typeof vmsAlertListColumns> | "lastUpdated"> & {
@@ -251,7 +306,7 @@ async function fetchReviewedSince(sinceBound: string, backBound: string): Promis
       ...a._.selectedFields,
       reviewId: eventReview.id,
       reviewStatus: eventReview.reviewStatus,
-      reviewUserId: eventReview.reviewUserId,
+      reviewUserId: reviewActorUserId().as("review_user_id"),
     })
     .from(eventReview)
     .crossJoinLateral(a)
@@ -306,7 +361,7 @@ async function fetchFlaggedSince(sinceBound: string, backBound: string): Promise
 // the last_updated filter alone wouldn't prune (it's not the partition column).
 async function fetchUpdatedSince(since: Date, backBound: string): Promise<AlertChangeRow[]> {
   const r = timescale
-    .select({ id: eventReview.id, reviewStatus: eventReview.reviewStatus, reviewUserId: eventReview.reviewUserId })
+    .select({ id: eventReview.id, reviewStatus: eventReview.reviewStatus, reviewUserId: reviewActorUserId().as("review_user_id") })
     .from(eventReview)
     .where(
       and(eq(eventReview.reviewableType, ReviewableType.Alert), eq(eventReview.reviewableId, alert.id), gte(eventReview.id, backBound)),

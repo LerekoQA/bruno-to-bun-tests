@@ -30,7 +30,8 @@ const ReviewLogEntrySchema = z.object({
   entryType: z.string(),
   content: z.string().optional(),
   created: zEpochDate,
-  logUserId: ModelIdSchema.optional(),
+  // Nullish, not optional: system writers (e.g. the Aura poller) record log_user_id: null.
+  logUserId: ModelIdSchema.nullish(),
   logUsername: z.string().optional(),
   reviewStatus: z.string().optional(),
 });

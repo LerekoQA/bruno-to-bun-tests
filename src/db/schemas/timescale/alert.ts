@@ -51,6 +51,7 @@ export const alert = pgTable(
     index("ix_alert_class_label").on(table.classLabel),
     index("ix_alert_suppress_flag_partial").on(table.suppressFlag).where(sql`${table.suppressFlag} = true`),
     index("ix_alert_last_updated_not_null").on(sql`${table.lastUpdated} DESC`).where(sql`${table.lastUpdated} IS NOT NULL`),
+    index("ix_alert_aura_callout_tag_partial").on(table.auraCalloutTag).where(sql`${table.auraCalloutTag} IS NOT NULL`),
   ],
 );
 

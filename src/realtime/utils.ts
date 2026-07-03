@@ -2,6 +2,7 @@ import type { WSContext } from "hono/ws";
 import type { ServerEventType, UserContextState } from "../models/realtime/event.model";
 import type { ServerWebSocket } from "bun";
 import type { Topic } from "../models/realtime/topic.model";
+import type { BroadcastEvent } from "./broadcast";
 import type { DeepAlertServerWebSocket, DeepAlertWSContext } from "./types";
 import type { ModelId } from "../models/common/modelId";
 import { siteTopic } from "./topics";
@@ -37,13 +38,13 @@ export const populateBunSocketDataWithUserContext = (
   ws.raw.data = { ...ws.raw.data, ...data };
 };
 
-export const getPresenceEventData = (siteId: ModelId, userId: ModelId, tabId: string, type: ServerEventType, alertId?: string) => ({
-  type,
-  topic: siteTopic(siteId),
-  userId,
-  tabId,
-  alertId,
-});
+export const getPresenceEventData = (
+  siteId: ModelId,
+  userId: ModelId,
+  tabId: string,
+  type: ServerEventType.PresenceUpdate | ServerEventType.PresenceLeave,
+  alertId?: string,
+): BroadcastEvent => ({ type, topic: siteTopic(siteId), userId, tabId, alertId }) as BroadcastEvent;
 
 // Access-token-expiry watchdog. The WS only re-checks access when the client sends an `auth` message,
 // so without this a socket keeps its last-synced subscriptions forever if the client stops refreshing.

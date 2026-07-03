@@ -2,6 +2,7 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 import { getAuraClient } from "../../aura";
+import { AuraCalloutStatus, auraStatusReviewLog } from "../../aura/calloutStatus";
 import { getAccessibleSiteIds } from "../../db/queries/sites";
 import { getEscalatedAlerts, getUnreviewedAlerts } from "../../db/queries/timescale/alert";
 import { getAlertByIdTs } from "../../db/queries/timescale/eventDetail";
@@ -441,12 +442,20 @@ alertsRouter.post("/:alertId/escalate-to-aura", zValidator("param", z.object({ a
 
     const auraClient = await getAuraClient(existing.siteId);
     const callout = await auraClient.createCallout();
-    await updateAlertAuraCallout(
-      existing.id,
-      existing.index,
-      { auraCalloutTag: String(callout.id) },
-      { username: user.username, userId: user.userId, content: `AURA callout (#${callout.id}) created, waiting for dispatch.` },
-    );
+    try {
+      await updateAlertAuraCallout(
+        existing.id,
+        existing.index,
+        // Persist the initial status too, else the poller re-detects NULL -> "created" and duplicates the log entry.
+        { auraCalloutTag: String(callout.id), auraCalloutStatus: callout.status },
+        { username: user.username, userId: user.userId, content: auraStatusReviewLog(String(callout.id), AuraCalloutStatus.Created) },
+      );
+    } catch (err) {
+      // createCallout has already succeeded at this point, so whatever failed here was only local
+      // persistence: A 500 would falsely report the dispatch as failed, and a retry would create a
+      // second live callout. Log and return the created callout instead.
+      logger.error(`persisting AURA callout #${callout.id} failed for alert ${alertId}`, err);
+    }
     return c.json({ calloutTag: String(callout.id), calloutStatus: callout.status });
   } catch (err) {
     if (err instanceof AuraApiError) {

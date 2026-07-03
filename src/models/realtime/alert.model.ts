@@ -16,5 +16,7 @@ export const StreamAlertRowSchema = VmsAlertSchema.omit({
   // User behind the change, when one is recorded (reviewer/flagger). Omitted for system/untracked
   // changes (creation, plain column updates) so clients only notify on attributable updates.
   lastUpdatedBy: ModelIdSchema.optional(),
+  // epoch ms of the alert's last update; omitted for never-updated alerts (last_updated NULL).
+  lastUpdatedAt: z.number().optional(),
 });
 export type StreamAlertRow = z.infer<typeof StreamAlertRowSchema>;

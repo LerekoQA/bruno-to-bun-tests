@@ -1,4 +1,20 @@
+import { z } from "zod";
+import { logger } from "./logger";
+
 export const apiPrefix = process.env.DA_API_BASE_PATH || "/api/v2.0";
+
+// Positive-number env var; falls back for unset or invalid (NaN/zero/negative) values.
+export const positiveEnv = (name: string, fallback: number): number =>
+  z.coerce
+    .number()
+    .positive()
+    .catch(ctx => {
+      if (ctx.input !== undefined) {
+        logger.warn(`ignoring invalid ${name}="${ctx.input}"; using ${fallback}`);
+      }
+      return fallback;
+    })
+    .parse(process.env[name]);
 
 export function checkConfig() {
   if (!process.env.DA_DB_CONNECTION_STRING) {

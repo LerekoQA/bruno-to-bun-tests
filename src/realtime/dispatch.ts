@@ -7,7 +7,6 @@ import {
   ClientEventType,
   type ClientPresenceLeaveEventSchema,
   type ClientPresenceUpdateEventSchema,
-  type ServerEventModel,
   ServerEventType,
   type UserContextState,
 } from "../models/realtime/event.model";
@@ -15,6 +14,7 @@ import { VmsJwtDataSchema } from "../models/user/vmsUser.model";
 import { convertCase } from "../util/cases";
 import { logger as baseLogger } from "../util/logger";
 import { FIVE_MINUTES } from "../util/time";
+import { type BroadcastEvent, broadcast } from "./broadcast";
 import { canAccessTopic, siteTopic } from "./topics";
 import type { DeepAlertServerWebSocket, DeepAlertWSContext } from "./types";
 import {
@@ -72,7 +72,7 @@ export async function handleMessage(ws: DeepAlertWSContext, message: string): Pr
 
   switch (event.type) {
     case ClientEventType.PresenceLeave:
-      return handlePresenceLeave(ws, state, event);
+      return handlePresenceLeave(state, event);
     case ClientEventType.PresenceUpdate:
       return handlePresenceUpdate(ws, state, event);
     case ClientEventType.Auth:
@@ -94,7 +94,7 @@ async function handlePresenceUpdate(
     return;
   }
 
-  const joinEvent: ServerEventModel = {
+  const joinEvent: BroadcastEvent = {
     type: ServerEventType.PresenceUpdate,
     topic,
     userId: state.userId,
@@ -105,19 +105,14 @@ async function handlePresenceUpdate(
   const latestSiteId = ws.raw?.data.latestSiteId;
   if (latestSiteId && latestSiteId !== siteId) {
     logger.info(`[user=${state.userId}] presence leave for site=${latestSiteId}`);
-    const leaveEvent = getPresenceEventData(latestSiteId, state.userId, state.tabId, ServerEventType.PresenceLeave);
-    getBunSocket(ws)?.publish(siteTopic(latestSiteId), JSON.stringify(leaveEvent));
+    broadcast(getPresenceEventData(latestSiteId, state.userId, state.tabId, ServerEventType.PresenceLeave));
   }
 
   populateBunSocketDataWithUserContext(ws, { latestSiteId: siteId });
-  getBunSocket(ws)?.publish(topic, JSON.stringify(joinEvent));
+  broadcast(joinEvent);
 }
 
-async function handlePresenceLeave(
-  ws: DeepAlertWSContext,
-  state: UserContextState,
-  event: z.infer<typeof ClientPresenceLeaveEventSchema>,
-): Promise<void> {
+async function handlePresenceLeave(state: UserContextState, event: z.infer<typeof ClientPresenceLeaveEventSchema>): Promise<void> {
   const { siteId, alertId } = event;
   const topic = siteTopic(siteId);
   const allowed = await canAccessTopic(topic, state.userId, state.orgIds);
@@ -128,8 +123,7 @@ async function handlePresenceLeave(
   }
 
   // track latestSiteId to be able to handle socket disconnect leave event
-  const leaveEvent = getPresenceEventData(siteId, state.userId, state.tabId, ServerEventType.PresenceLeave, alertId);
-  getBunSocket(ws)?.publish(topic, JSON.stringify(leaveEvent));
+  broadcast(getPresenceEventData(siteId, state.userId, state.tabId, ServerEventType.PresenceLeave, alertId));
 }
 
 async function handleAuth(ws: DeepAlertWSContext, state: UserContextState, token: string): Promise<void> {
@@ -181,8 +175,7 @@ export async function handleDisconnect(ws: DeepAlertWSContext) {
   const { latestSiteId: siteId, userId, tabId } = bunSocket.data;
 
   if (siteId) {
-    const leaveEvent = getPresenceEventData(siteId, userId, tabId, ServerEventType.PresenceLeave);
-    getBunSocket(ws)?.publish(siteTopic(siteId), JSON.stringify(leaveEvent));
+    broadcast(getPresenceEventData(siteId, userId, tabId, ServerEventType.PresenceLeave));
     logger.info(`[user=${userId} tab=${tabId}] presence leave on disconnect for site=${siteId}`);
   }
 }

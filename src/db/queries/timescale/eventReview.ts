@@ -4,15 +4,16 @@ import { inArray, sql } from "drizzle-orm";
 import type { ModelId } from "../../../models/common/modelId";
 import { ReviewStatus } from "../../../models/elastic/event";
 import { escalatedAlerts } from "../../schemas/timescale/escalatedAlerts";
-import { eventReview } from "../../schemas/timescale/eventReview";
+import { eventReview, ReviewableType } from "../../schemas/timescale/eventReview";
 import { timescale } from "../../timescale";
+import { getLatestReviewByAlertIds } from "./eventDetail";
 
 export interface ReviewLogEntry {
   entryType: string;
   content?: string;
   // ES-sourced entries are epoch-ms; freshly appended entries are ISO strings.
   created: string | number;
-  logUserId?: ModelId;
+  logUserId?: ModelId | null;
   logUsername?: string;
   reviewStatus?: string;
 }
@@ -65,5 +66,24 @@ export async function insertReviews(params: {
         ),
       );
     }
+  });
+}
+
+// Append an informational log entry (e.g. an Aura status change) without changing review state. The
+// detail read surfaces only the latest row's logs, so carry the latest row's status/reviewer forward
+// and append; escalated_alerts is left alone.
+export async function appendAlertReviewLog(params: { alertId: string; entry: ReviewLogEntry }): Promise<void> {
+  const latest = (await getLatestReviewByAlertIds([params.alertId])).get(params.alertId);
+  const reviewLogs = [...((latest?.reviewLogs as ReviewLogEntry[] | null) ?? []), params.entry];
+
+  await timescale.insert(eventReview).values({
+    id: randomUUIDv7(),
+    reviewableType: ReviewableType.Alert,
+    reviewableId: params.alertId,
+    reviewStatus: latest?.reviewStatus ?? null,
+    reviewUserId: latest?.reviewUserId ?? null,
+    reviewUsername: latest?.reviewUsername ?? null,
+    reviewTimestamp: latest?.reviewTimestamp ?? null,
+    reviewLogs,
   });
 }

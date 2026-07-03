@@ -27,7 +27,9 @@ import vmsRouter from "./routes/vms";
 import webRolesRouter from "./routes/webRoles";
 import wireguardRouter from "./routes/wireguard";
 import sceneIqRouter from "./sceneiq";
+import { startAuraCalloutPoller } from "./aura/calloutPoller";
 import { startAlertStream } from "./realtime/alertStream";
+import { startBroadcastSubscriber } from "./realtime/broadcast";
 import { redis } from "./util/cache";
 import { apiPrefix, checkConfig } from "./util/config";
 import { addLogContext, logger as baseLogger, customHonoLogFunction } from "./util/logger";
@@ -126,6 +128,11 @@ const server = Bun.serve({
 // Live-alert pipeline needs the server handle for server.publish / server.subscriberCount.
 const alertStream = startAlertStream(server);
 
+// broadcast events to its own local WS subscribers via server.publish.
+const broadcastSubscriber = startBroadcastSubscriber(server);
+
+const auraCalloutPoller = startAuraCalloutPoller();
+
 const serverLogger = baseLogger.child({ label: "SERVER" });
 
 // Graceful shutdown: stop the poll/read loops and close the reader's long-lived Redis connection, then
@@ -134,6 +141,8 @@ const serverLogger = baseLogger.child({ label: "SERVER" });
 function shutdown(signal: string): void {
   serverLogger.info(`${signal} received, shutting down`);
   alertStream.stop();
+  broadcastSubscriber.stop();
+  auraCalloutPoller.stop();
   server.stop(true);
   process.exit(0);
 }

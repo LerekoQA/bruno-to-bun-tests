@@ -14,6 +14,7 @@ export enum ServerEventType {
   PresenceUpdate = "presence:update",
   PresenceLeave = "presence:leave",
   Alert = "alert",
+  SiteMute = "site:mute",
 }
 
 const UserContextStateSchema = z.object({
@@ -77,11 +78,23 @@ export const AlertEventSchema = z.object({
   alerts: z.array(VmsAlertSchema),
 });
 
+export const SiteMuteEventSchema = z.object({
+  type: z.literal(ServerEventType.SiteMute),
+  topic: TopicSchema,
+  siteId: ModelIdSchema,
+  muted: z.boolean(),
+  // epoch ms the mute lifts; present only when muted.
+  muteExpiry: z.number().optional(),
+  // user who changed the mute state.
+  userId: ModelIdSchema,
+});
+
 export const ServerEventSchema = z.discriminatedUnion("type", [
   ConnectedEventSchema,
   PresenceUpdateEventSchema,
   PresenceLeaveEventSchema,
   AlertEventSchema,
+  SiteMuteEventSchema,
 ]);
 
 export type ServerEventModel = z.infer<typeof ServerEventSchema>;

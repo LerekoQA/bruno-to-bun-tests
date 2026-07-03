@@ -4,8 +4,8 @@ import type { AlertChangeRow } from "../../db/queries/timescale/alert";
 import { uuidv7ToMs } from "../../util/uuidv7";
 
 // Project a merged change row into the stream payload: derive `created` from the id, default a missing
-// review status to "unreviewed", drop the dedup-only fields (lastUpdated/reviewId/flagId), and carry
-// lastUpdatedBy only when a user is recorded.
+// review status to "unreviewed", drop the dedup-only fields (reviewId/flagId), and carry lastUpdatedBy
+// (who) and lastUpdatedAt (when, as epoch ms) only when recorded.
 export function toStreamAlertRow(row: AlertChangeRow): StreamAlertRow {
   const { lastUpdated, reviewId, flagId, reviewStatus, lastUpdatedBy, ...rest } = row;
   return {
@@ -13,6 +13,7 @@ export function toStreamAlertRow(row: AlertChangeRow): StreamAlertRow {
     created: uuidv7ToMs(row.id),
     reviewStatus: reviewStatus ?? ReviewStatus.Unreviewed,
     ...(lastUpdatedBy != null && { lastUpdatedBy }),
+    ...(lastUpdated != null && { lastUpdatedAt: lastUpdated.getTime() }),
   };
 }
 

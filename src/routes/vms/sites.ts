@@ -10,11 +10,24 @@ import { siteNoteCreateDtoSchema } from "../../db/schemas/siteNotes";
 import { authorizeMute, authorizeUnmute } from "../../guards/muteRole";
 import { canVmsAccessSites } from "../../guards/vmsAccess";
 import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
+import type { ModelId } from "../../models/common/modelId";
+import { ServerEventType } from "../../models/realtime/event.model";
+import { type BroadcastEvent, broadcast } from "../../realtime/broadcast";
+import { siteTopic } from "../../realtime/topics";
 import { logger as baseLogger } from "../../util/logger";
 import { extractSiteSop } from "../../util/sop";
 import { zQueryId } from "../../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "VMS-SITES" });
+
+const siteMuteEvent = (siteId: ModelId, userId: ModelId, muteUntil: Date | null): BroadcastEvent => ({
+  type: ServerEventType.SiteMute,
+  topic: siteTopic(siteId),
+  siteId,
+  muted: muteUntil != null,
+  ...(muteUntil && { muteExpiry: muteUntil.getTime() }),
+  userId,
+});
 
 const sitesRouter = new Hono<{ Variables: VmsValidatedVariables }>();
 
@@ -183,6 +196,7 @@ sitesRouter.put(
 
       const muteUntil = new Date(Date.now() + duration * 1000);
       const updated = await updateSiteSensorsMuteUntil(siteId, muteUntil);
+      broadcast(siteMuteEvent(siteId, userId, muteUntil));
       return c.json({ muted: true, muteExpiry: muteUntil.toISOString(), sensorsAffected: updated.length });
     } catch (err) {
       logger.error(err);
@@ -207,6 +221,7 @@ sitesRouter.put("/:siteId/unmute", zValidator("param", z.object({ siteId: zQuery
     }
 
     const updated = await updateSiteSensorsMuteUntil(siteId, null);
+    broadcast(siteMuteEvent(siteId, userId, null));
     return c.json({ muted: false, sensorsAffected: updated.length });
   } catch (err) {
     logger.error(err);
