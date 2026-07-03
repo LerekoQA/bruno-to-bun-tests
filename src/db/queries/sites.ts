@@ -143,6 +143,7 @@ export async function getSiteDetails(siteId: ModelId, logger: Logger) {
       address: sites.address,
       timezone: sites.timezoneStr,
       notes: sites.note,
+      alertIqEnabled: sites.alertIqEnabled,
       meta: sites.meta,
     })
     .from(sites)
@@ -175,6 +176,7 @@ export async function updateSiteDetails(siteId: ModelId, data: SiteDetailsUpdate
       address: sites.address,
       timezone: sites.timezoneStr,
       notes: sites.note,
+      alertIqEnabled: sites.alertIqEnabled,
       meta: sites.meta,
     });
 
@@ -184,6 +186,16 @@ export async function updateSiteDetails(siteId: ModelId, data: SiteDetailsUpdate
 
   const { meta, ...details } = row;
   return { ...details, ...extractSiteDetailsMeta(meta, logger) };
+}
+
+export async function updateSiteAlertIq(siteId: ModelId, enabled: boolean) {
+  const [row] = await db
+    .update(sites)
+    .set({ alertIqEnabled: enabled })
+    .where(eq(sites.id, siteId))
+    .returning({ alertIqEnabled: sites.alertIqEnabled });
+
+  return row;
 }
 
 export async function getSiteProvisioningInfo(siteId: number) {

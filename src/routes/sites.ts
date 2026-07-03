@@ -10,7 +10,7 @@ import {
   reorderAccountKeyholder,
   updateAccountKeyholder,
 } from "../db/queries/accountKeyholders";
-import { getSiteDetails, updateSiteDetails } from "../db/queries/sites";
+import { getSiteDetails, updateSiteAlertIq, updateSiteDetails } from "../db/queries/sites";
 import {
   accountKeyholderCreateDtoSchema,
   accountKeyholderReorderDtoSchema,
@@ -85,6 +85,39 @@ sitesRouter.put(
     } catch (err) {
       logger.error(`Failed to update site details siteId=${siteId}:`, err);
       return c.json({ errorMessage: "Failed to update site details" }, 500);
+    }
+  },
+);
+
+sitesRouter.put(
+  "/:siteId/alert-iq",
+  zValidator("param", z.object({ siteId: zQueryId })),
+  zValidator("json", z.object({ enabled: z.boolean() }).strict()),
+  checkPermissions([Resource.Site, Permissions.Update]),
+  async c => {
+    const { siteId } = c.req.valid("param");
+    const { enabled } = c.req.valid("json");
+    addLogContext(c, { siteId });
+
+    try {
+      const siteAccess = await canAccessSite(siteId, c);
+      if (!siteAccess) {
+        logger.warn(`Forbidden update to alert IQ siteId=${siteId}`);
+        return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+
+      const updated = await updateSiteAlertIq(siteId, enabled);
+      if (!updated) {
+        logger.warn(`Site not found siteId=${siteId}`);
+        return c.json({ errorMessage: "Site not found" }, 404);
+      }
+
+      logger.info(`Updated alert IQ enabled=${enabled} siteId=${siteId}`);
+
+      return c.json(updated);
+    } catch (err) {
+      logger.error(`Failed to update alert IQ siteId=${siteId}:`, err);
+      return c.json({ errorMessage: "Failed to update alert IQ" }, 500);
     }
   },
 );
