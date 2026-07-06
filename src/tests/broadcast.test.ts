@@ -22,6 +22,15 @@ const muteMessage = JSON.stringify({
   userId: 42,
 });
 
+const autoEscalateMessage = JSON.stringify({
+  type: ServerEventType.SiteAutoEscalate,
+  topic: "site:5",
+  siteId: 5,
+  autoEscalated: true,
+  expiresAt: 1751600000000,
+  userId: 7,
+});
+
 describe("handleBroadcastMessage", () => {
   test("republishes a valid event verbatim to its topic", () => {
     const server = stubServer();
@@ -29,6 +38,14 @@ describe("handleBroadcastMessage", () => {
     expect(server.published).toHaveLength(1);
     expect(server.published[0]?.topic).toBe("site:3");
     expect(server.published[0]?.data).toBe(muteMessage);
+  });
+
+  test("republishes a valid site auto-escalate event to its topic", () => {
+    const server = stubServer();
+    handleBroadcastMessage(autoEscalateMessage, server);
+    expect(server.published).toHaveLength(1);
+    expect(server.published[0]?.topic).toBe("site:5");
+    expect(server.published[0]?.data).toBe(autoEscalateMessage);
   });
 
   test("drops an unparseable message without publishing", () => {

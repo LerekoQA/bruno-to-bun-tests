@@ -353,6 +353,17 @@ export async function updateAlertStatus(alert: Alert, status: string, userId: Mo
   }
 }
 
+// Minimal slice the bulk review path needs; a full Alert satisfies it.
+export const ReviewableAlertSchema = AlertSchema.pick({
+  id: true,
+  index: true,
+  orgId: true,
+  siteId: true,
+  sensorId: true,
+  reviewLogs: true,
+});
+export type ReviewableAlert = z.infer<typeof ReviewableAlertSchema>;
+
 /**
  * Update review status for many alerts in a single ES _bulk roundtrip.
  *
@@ -361,7 +372,7 @@ export async function updateAlertStatus(alert: Alert, status: string, userId: Mo
  * writes can lose log entries.
  */
 export async function bulkUpdateAlertsStatus(
-  alerts: Alert[],
+  alerts: ReviewableAlert[],
   status: string,
   userId: ModelId,
   username: string,
@@ -443,6 +454,83 @@ export async function bulkUpdateAlertsStatus(
   }
 
   return { succeeded, failed: failedIds.length, failedIds };
+}
+
+const AUTO_ESCALATE_PAGE_SIZE = 500;
+const AUTO_ESCALATE_MAX_PAGES = 100;
+const REVIEWABLE_ALERT_SOURCE_FIELDS = getSchemaKeys(ReviewableAlertSchema, true);
+
+// Paged: each bulk pass uses refresh "wait_for", so the next search excludes just-escalated docs — no cursor needed.
+export async function escalateUnreviewedSiteAlerts(
+  siteId: ModelId,
+  windowSeconds: number,
+  userId: ModelId,
+  username: string,
+  note: string,
+): Promise<{ escalated: number; failed: number }> {
+  const createdAfter = Date.now() - windowSeconds * 1000;
+  let escalated = 0;
+  const failedIds = new Set<string>();
+
+  let page = 0;
+  for (; page < AUTO_ESCALATE_MAX_PAGES; page++) {
+    const res = await elasticClient.search({
+      index: process.env.DA_ALERTS_ALIAS,
+      query: {
+        bool: {
+          must: [
+            { term: { site_id: siteId } },
+            { term: { review_status: ReviewStatus.Unreviewed } },
+            { range: { created: { gte: createdAfter } } },
+          ],
+          ...(failedIds.size > 0 && { must_not: [{ ids: { values: [...failedIds] } }] }),
+        },
+      },
+      sort: [{ created: "asc" }],
+      size: AUTO_ESCALATE_PAGE_SIZE,
+      _source: REVIEWABLE_ALERT_SOURCE_FIELDS,
+    });
+
+    const alerts: ReviewableAlert[] = [];
+    for (const hit of mapElasticHits(res.hits.hits)) {
+      const parsed = ReviewableAlertSchema.safeParse(hit);
+      if (parsed.success) {
+        alerts.push(parsed.data);
+      } else {
+        if (typeof hit.id === "string") {
+          failedIds.add(hit.id);
+        }
+        logger.warn("Skipping unparseable alert during auto-escalate:", parsed.error.issues);
+      }
+    }
+    if (res.hits.hits.length === 0) {
+      break;
+    }
+
+    // alerts can be empty while hits are not (whole page unparseable); keep paging — those ids are excluded via must_not
+    if (alerts.length > 0) {
+      const result = await bulkUpdateAlertsStatus(alerts, ReviewStatus.EscalateAll, userId, username, note);
+      escalated += result.succeeded;
+      for (const id of result.failedIds) {
+        failedIds.add(id);
+      }
+
+      if (result.succeeded === 0) {
+        break;
+      }
+    }
+    if (res.hits.hits.length < AUTO_ESCALATE_PAGE_SIZE) {
+      break;
+    }
+  }
+
+  if (page === AUTO_ESCALATE_MAX_PAGES) {
+    logger.warn(
+      `auto-escalate hit the ${AUTO_ESCALATE_MAX_PAGES}-page cap for site ${siteId}; remaining unreviewed alerts were not escalated`,
+    );
+  }
+
+  return { escalated, failed: failedIds.size };
 }
 
 export async function updateAlertSuppressFlag(

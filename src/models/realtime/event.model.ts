@@ -15,6 +15,7 @@ export enum ServerEventType {
   PresenceLeave = "presence:leave",
   Alert = "alert",
   SiteMute = "site:mute",
+  SiteAutoEscalate = "site:auto-escalate",
   SensorMute = "sensor:mute",
 }
 
@@ -89,6 +90,15 @@ export const BaseMuteEventSchema = z.object({
   userId: ModelIdSchema,
 });
 
+export const SiteAutoEscalateEventSchema = z.object({
+  type: z.literal(ServerEventType.SiteAutoEscalate),
+  topic: TopicSchema,
+  siteId: ModelIdSchema,
+  autoEscalated: z.boolean(),
+  expiresAt: z.number().optional(),
+  userId: ModelIdSchema,
+});
+
 export const SiteMuteEventSchema = BaseMuteEventSchema.extend({
   type: z.literal(ServerEventType.SiteMute),
 });
@@ -105,6 +115,7 @@ export const ServerEventSchema = z.discriminatedUnion("type", [
   AlertEventSchema,
   SiteMuteEventSchema,
   SensorMuteEventSchema,
+  SiteAutoEscalateEventSchema,
 ]);
 
 export type ServerEventModel = z.infer<typeof ServerEventSchema>;

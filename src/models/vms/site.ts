@@ -15,6 +15,8 @@ export const VmsSiteSchema = z.object({
   telegramEnabled: z.boolean(),
   auraEnabled: z.boolean(),
   alertIqEnabled: z.boolean(),
+  // Redis-derived; attached in the route, not by the DB query.
+  autoEscalatedUntil: z.date().nullable().optional(),
 });
 
 export type VmsSite = z.infer<typeof VmsSiteSchema>;

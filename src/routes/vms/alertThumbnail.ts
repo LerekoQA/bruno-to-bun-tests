@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { alertsS3Client, secondaryAlertsS3Client } from "../../s3";
 import { logger as baseLogger } from "../../util/logger";
+import { ONE_DAY } from "../../util/time";
 import { zQueryValidator } from "../../util/zodHelpers";
 
 sharp.cache(false);
@@ -75,7 +76,7 @@ alertThumbnailRouter.get("/", zQueryValidator(querySchema), async c => {
       return new Response(output, {
         headers: {
           "Content-Type": "image/jpeg",
-          "Cache-Control": "public, max-age=86400, immutable",
+          "Cache-Control": `public, max-age=${ONE_DAY}, immutable`,
         },
       });
     }

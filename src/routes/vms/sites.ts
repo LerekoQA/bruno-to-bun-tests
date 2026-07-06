@@ -7,16 +7,54 @@ import { getSensorById, updateSiteSensorsMuteUntil } from "../../db/queries/sens
 import { createSiteNote, getSiteNotes } from "../../db/queries/siteNotes";
 import { getSiteDetails, getSiteMetaBySiteId, getVmsSites } from "../../db/queries/sites";
 import { siteNoteCreateDtoSchema } from "../../db/schemas/siteNotes";
+import { escalateUnreviewedSiteAlerts } from "../../elastic/alert";
+import { logBulkUpdateAlertsActivity } from "../../elastic/userActivity";
 import { authorizeMute, authorizeUnmute } from "../../guards/muteRole";
 import { canVmsAccessSites } from "../../guards/vmsAccess";
+import { hasWebRole } from "../../guards/webRole";
 import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
-import { broadcast } from "../../realtime/broadcast";
+import type { ModelId } from "../../models/common/modelId";
+import { ReviewStatus } from "../../models/elastic/event";
+import { ServerEventType } from "../../models/realtime/event.model";
+import { UserRole } from "../../models/user/userRole.enum";
+import { type BroadcastEvent, broadcast } from "../../realtime/broadcast";
+import { siteTopic } from "../../realtime/topics";
+import { clearAutoEscalateFlag, getAutoEscalatedUntil, setAutoEscalateFlag } from "../../util/autoEscalate";
+import { positiveEnv } from "../../util/config";
 import { logger as baseLogger } from "../../util/logger";
 import { getMuteEventData } from "../../util/realtime";
 import { extractSiteSop } from "../../util/sop";
+import { ONE_DAY } from "../../util/time";
 import { zQueryId } from "../../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "VMS-SITES" });
+
+const autoEscalateWindowSeconds = positiveEnv("DA_AUTO_ESCALATE_WINDOW", ONE_DAY);
+
+const siteAutoEscalateEvent = (siteId: ModelId, userId: ModelId, expiresAt: Date | null): BroadcastEvent => ({
+  type: ServerEventType.SiteAutoEscalate,
+  topic: siteTopic(siteId),
+  siteId,
+  autoEscalated: expiresAt != null,
+  ...(expiresAt && { expiresAt: expiresAt.getTime() }),
+  userId,
+});
+
+const AUTO_ESCALATE_NOTE = "site auto-escalate";
+
+// Role + site-access gate for the auto-escalate endpoints; returns a 403 message, or null when allowed.
+const authorizeAutoEscalate = async (roles: string[], siteId: ModelId, userId: ModelId, orgIds: ModelId[]): Promise<string | null> => {
+  if (!hasWebRole(roles, UserRole.WebBulkActions)) {
+    return "Forbidden: web_bulk_actions role required";
+  }
+  if (!hasWebRole(roles, UserRole.WebAlertEscalations)) {
+    return "Forbidden: web_alert_escalations role required";
+  }
+  if (!(await canVmsAccessSites([siteId], userId, orgIds))) {
+    return "Forbidden";
+  }
+  return null;
+};
 
 const sitesRouter = new Hono<{ Variables: VmsValidatedVariables }>();
 
@@ -26,7 +64,8 @@ sitesRouter.get("/", async c => {
 
   try {
     const sites = await getVmsSites(userId, orgIds);
-    return c.json({ sites });
+    const autoEscalated = await getAutoEscalatedUntil(sites.map(s => s.siteId));
+    return c.json({ sites: sites.map(s => ({ ...s, autoEscalatedUntil: autoEscalated.get(s.siteId) ?? null })) });
   } catch (err) {
     logger.error(err);
     return c.json({ errorMessage: "Failed to fetch sites" }, 500);
@@ -215,6 +254,76 @@ sitesRouter.put("/:siteId/unmute", zValidator("param", z.object({ siteId: zQuery
   } catch (err) {
     logger.error(err);
     return c.json({ errorMessage: "Failed to unmute site" }, 500);
+  }
+});
+
+sitesRouter.post("/:siteId/auto-escalate", zValidator("param", z.object({ siteId: zQueryId })), async c => {
+  const { userId, username } = c.get("user");
+  const { orgIds, roles } = c.get("claims");
+  const { siteId } = c.req.valid("param");
+
+  try {
+    const authError = await authorizeAutoEscalate(roles, siteId, userId, orgIds);
+    if (authError) {
+      return c.json({ errorMessage: authError }, 403);
+    }
+
+    // Flag first so alerts arriving during the batch are auto-escalated by the pipeline.
+    const expiresAt = await setAutoEscalateFlag(siteId);
+    const { escalated, failed } = await escalateUnreviewedSiteAlerts(
+      siteId,
+      autoEscalateWindowSeconds,
+      userId,
+      username,
+      AUTO_ESCALATE_NOTE,
+    );
+    if (failed > 0) {
+      logger.warn(`auto-escalate: ${failed} alerts failed to escalate for site ${siteId}`);
+    }
+
+    void logBulkUpdateAlertsActivity(
+      {
+        byUserId: userId,
+        byUsername: username,
+        activityDetail: {
+          status: ReviewStatus.EscalateAll,
+          note: AUTO_ESCALATE_NOTE,
+          alertCount: escalated + failed,
+          siteIds: [siteId],
+          succeeded: escalated,
+          failed,
+        },
+      },
+      logger,
+    );
+
+    broadcast(siteAutoEscalateEvent(siteId, userId, expiresAt));
+    logger.info(`auto-escalate enabled siteId=${siteId} userId=${userId} escalated=${escalated}`);
+    return c.json({ autoEscalated: true, expiresAt: expiresAt.toISOString(), escalatedCount: escalated });
+  } catch (err) {
+    logger.error(err);
+    return c.json({ errorMessage: "Failed to enable auto-escalate" }, 500);
+  }
+});
+
+sitesRouter.delete("/:siteId/auto-escalate", zValidator("param", z.object({ siteId: zQueryId })), async c => {
+  const { userId } = c.get("user");
+  const { orgIds, roles } = c.get("claims");
+  const { siteId } = c.req.valid("param");
+
+  try {
+    const authError = await authorizeAutoEscalate(roles, siteId, userId, orgIds);
+    if (authError) {
+      return c.json({ errorMessage: authError }, 403);
+    }
+
+    await clearAutoEscalateFlag(siteId);
+    broadcast(siteAutoEscalateEvent(siteId, userId, null));
+    logger.info(`auto-escalate disabled siteId=${siteId} userId=${userId}`);
+    return c.json({ autoEscalated: false });
+  } catch (err) {
+    logger.error(err);
+    return c.json({ errorMessage: "Failed to disable auto-escalate" }, 500);
   }
 });
 
