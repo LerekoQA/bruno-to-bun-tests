@@ -1,6 +1,6 @@
 {
   "name": "management_api_v2",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "V2 API for DeepAlert Management GUI",
   "scripts": {
     "start": "bun run src/index.ts",
