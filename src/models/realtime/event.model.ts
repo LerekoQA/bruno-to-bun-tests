@@ -1,7 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import { ModelIdSchema } from "../common/modelId";
-import { TopicSchema } from "./topic.model";
 import { VmsAlertSchema } from "../vms/alert.model";
+import { TopicSchema } from "./topic.model";
 
 export enum ClientEventType {
   PresenceUpdate = "presence:update",
@@ -15,6 +15,7 @@ export enum ServerEventType {
   PresenceLeave = "presence:leave",
   Alert = "alert",
   SiteMute = "site:mute",
+  SensorMute = "sensor:mute",
 }
 
 const UserContextStateSchema = z.object({
@@ -78,8 +79,7 @@ export const AlertEventSchema = z.object({
   alerts: z.array(VmsAlertSchema),
 });
 
-export const SiteMuteEventSchema = z.object({
-  type: z.literal(ServerEventType.SiteMute),
+export const BaseMuteEventSchema = z.object({
   topic: TopicSchema,
   siteId: ModelIdSchema,
   muted: z.boolean(),
@@ -89,12 +89,22 @@ export const SiteMuteEventSchema = z.object({
   userId: ModelIdSchema,
 });
 
+export const SiteMuteEventSchema = BaseMuteEventSchema.extend({
+  type: z.literal(ServerEventType.SiteMute),
+});
+
+export const SensorMuteEventSchema = BaseMuteEventSchema.extend({
+  type: z.literal(ServerEventType.SensorMute),
+  sensorId: ModelIdSchema,
+});
+
 export const ServerEventSchema = z.discriminatedUnion("type", [
   ConnectedEventSchema,
   PresenceUpdateEventSchema,
   PresenceLeaveEventSchema,
   AlertEventSchema,
   SiteMuteEventSchema,
+  SensorMuteEventSchema,
 ]);
 
 export type ServerEventModel = z.infer<typeof ServerEventSchema>;

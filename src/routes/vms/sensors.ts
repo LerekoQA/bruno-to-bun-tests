@@ -7,7 +7,9 @@ import { getSiteMetaBySiteId } from "../../db/queries/sites";
 import { authorizeMute, authorizeUnmute } from "../../guards/muteRole";
 import { canVmsAccessSensor, canVmsAccessSites } from "../../guards/vmsAccess";
 import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
+import { broadcast } from "../../realtime/broadcast";
 import { logger as baseLogger } from "../../util/logger";
+import { getMuteEventData } from "../../util/realtime";
 import { extractSensorSop } from "../../util/sop";
 import { zQueryArray, zQueryBool, zQueryId, zQueryValidator } from "../../util/zodHelpers";
 
@@ -93,6 +95,7 @@ sensorsRouter.put(
       if (!updated) {
         return c.json({ errorMessage: "Sensor not found" }, 404);
       }
+      broadcast(getMuteEventData(updated.siteId, userId, muteUntil, sensorId));
       return c.json({ muted: true, muteExpiry: muteUntil.toISOString() });
     } catch (err) {
       logger.error(err);
@@ -120,6 +123,7 @@ sensorsRouter.put("/:sensorId/unmute", zValidator("param", z.object({ sensorId: 
     if (!updated) {
       return c.json({ errorMessage: "Sensor not found" }, 404);
     }
+    broadcast(getMuteEventData(updated.siteId, userId, null, sensorId));
     return c.json({ muted: false });
   } catch (err) {
     logger.error(err);
