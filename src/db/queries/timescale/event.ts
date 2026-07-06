@@ -1,17 +1,35 @@
-import { and, arrayOverlaps, asc, between, count, desc, eq, exists, gte, inArray, isNull, lt, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  arrayOverlaps,
+  asc,
+  between,
+  type Column,
+  count,
+  desc,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
+import { union } from "drizzle-orm/pg-core";
 
 import type { ModelId } from "../../../models/common/modelId";
+import { SortOrder } from "../../../models/common/sort";
 import { ReviewStatus } from "../../../models/elastic/event";
 import { uuidv7LowerBound, uuidv7ToMs, uuidv7UpperBound } from "../../../util/uuidv7";
 import { alert } from "../../schemas/timescale/alert";
-import { event, type EventRow } from "../../schemas/timescale/event";
+import { type EventRow, event } from "../../schemas/timescale/event";
 import { eventFlags, FlaggableType } from "../../schemas/timescale/eventFlags";
 import { eventReview, ReviewableType } from "../../schemas/timescale/eventReview";
 import { inference } from "../../schemas/timescale/inference";
 import { timescale } from "../../timescale";
 import { IMPROVE_ACCURACY_FLAG } from "./eventFlags";
 import { CHILD_ID_LEEWAY_MS, SECONDARY_ID_SKEW_MS } from "./idBounds";
-import { SortOrder } from "../../../models/common/sort";
 
 export type ListEventsParams = {
   orgIds?: ModelId[];
@@ -100,84 +118,52 @@ export async function listEvents(
         .where(and(eq(alert.eventId, event.id), between(alert.id, childLower, childUpper), ...conditions)),
     );
 
-  // Accumulate the predicates that must hold for ONE shared alert, then emit a single semi-join — so
-  // the alert that is (e.g.) escalated is the same one that matches the alertType, matching ES.
-  const alertConditions: (SQL | undefined)[] = [];
-  if (alertTypes) {
-    alertConditions.push(inArray(alert.alertType, alertTypes));
-  }
-  if (throughAlerts && alertConfigTypes) {
-    alertConditions.push(inArray(alert.alertConfigType, alertConfigTypes));
-  }
-  if (params.silenced) {
-    // Suppressed alert (served by partial index ix_alert_suppress_flag_partial).
-    alertConditions.push(eq(alert.suppressFlag, true));
-  }
-  if (params.unsilenced) {
-    // Mirrors ES `mustNot suppress_flag:true` (false OR missing), so NULL must match —
-    // or(isNull, eq(false)), not ne(...,true) which drops NULL.
-    alertConditions.push(or(isNull(alert.suppressFlag), eq(alert.suppressFlag, false)));
-  }
-  if (params.escalated) {
-    // Alert *ever* escalated (existence by product intent). escalate_all is never persisted — see ReviewStatus.
-    alertConditions.push(
-      exists(
-        timescale
-          .select({ one: sql`1` })
-          .from(eventReview)
-          .where(
-            and(
-              eq(eventReview.reviewableType, ReviewableType.Alert),
-              eq(eventReview.reviewableId, alert.id),
-              eq(eventReview.reviewStatus, ReviewStatus.Escalated),
-              gte(eventReview.id, secondaryLower),
-            ),
-          ),
-      ),
-    );
-  }
-  if (params.flagged && alertTypes) {
-    // Flagged + alertType: ES requires the same alert to be both flagged and of the type (alert-only).
-    alertConditions.push(
-      exists(
-        timescale
-          .select({ one: sql`1` })
-          .from(eventFlags)
-          .where(
-            and(
-              eq(eventFlags.flaggableType, FlaggableType.Alert),
-              eq(eventFlags.flaggableId, alert.id),
-              eq(eventFlags.flagType, IMPROVE_ACCURACY_FLAG),
-              gte(eventFlags.id, secondaryLower),
-            ),
-          ),
-      ),
-    );
-  }
-  if (alertConditions.length) {
-    filterConditions.push(alertExists(...alertConditions));
-  }
+  // Flagged/escalated are rare predicates: as an EXISTS over the window the planner walks the whole event
+  // hypertable (ORDER BY id DESC + LIMIT never fills early). So pre-derive the small matching id set and
+  // filter on it — a concrete id list forces id-driven PK probes. (Event-level alertConfigTypes for the
+  // flagged no-alertType case was already applied above.)
+  const idParams = {
+    orgIds: params.orgIds,
+    siteIds: params.siteIds,
+    sensorIds: params.sensorIds,
+    alertTypes,
+    alertConfigTypes,
+    childLower,
+    childUpper,
+    secondaryLower,
+  };
+  const derivedEventIds = params.flagged
+    ? await listFlaggedEventIds(idParams)
+    : params.escalated
+      ? await listEscalatedEventIds(idParams)
+      : undefined;
 
-  if (params.flagged && !alertTypes) {
-    // Flagged without alertType: the flag can be on an alert OR an inference (ES searches both
-    // indices); alertConfigTypes, if any, was applied at the event level above.
-    const flaggedVia = (child: typeof alert | typeof inference, flaggableType: FlaggableType) =>
-      exists(
-        timescale
-          .select({ one: sql`1` })
-          .from(child)
-          .innerJoin(
-            eventFlags,
-            and(
-              eq(eventFlags.flaggableType, flaggableType),
-              eq(eventFlags.flaggableId, child.id),
-              eq(eventFlags.flagType, IMPROVE_ACCURACY_FLAG),
-              gte(eventFlags.id, secondaryLower),
-            ),
-          )
-          .where(and(eq(child.eventId, event.id), between(child.id, childLower, childUpper))),
-      );
-    filterConditions.push(or(flaggedVia(alert, FlaggableType.Alert), flaggedVia(inference, FlaggableType.Inference)));
+  if (derivedEventIds) {
+    if (!derivedEventIds.length) {
+      return { rows: [], totalEvents: 0, totalEventsCapped: false, nextCursorId: undefined };
+    }
+    filterConditions.push(inArray(event.id, derivedEventIds));
+  } else {
+    // All predicates must hold for ONE shared alert (single semi-join), so e.g. the silenced alert is the
+    // same one matching the alertType, matching ES.
+    const alertConditions: (SQL | undefined)[] = [];
+    if (alertTypes) {
+      alertConditions.push(inArray(alert.alertType, alertTypes));
+    }
+    if (throughAlerts && alertConfigTypes) {
+      alertConditions.push(inArray(alert.alertConfigType, alertConfigTypes));
+    }
+    if (params.silenced) {
+      // Suppressed alert (served by partial index ix_alert_suppress_flag_partial).
+      alertConditions.push(eq(alert.suppressFlag, true));
+    }
+    if (params.unsilenced) {
+      // false OR missing must match (ES mustNot suppress_flag:true), so or(isNull, eq(false)) not ne(true).
+      alertConditions.push(or(isNull(alert.suppressFlag), eq(alert.suppressFlag, false)));
+    }
+    if (alertConditions.length) {
+      filterConditions.push(alertExists(...alertConditions));
+    }
   }
 
   // Cursor narrows the page query only — totalEvents counts the whole window.
@@ -214,6 +200,134 @@ export async function listEvents(
   const rawCount = totalRows[0]?.value ?? rows.length;
   const totalEventsCapped = rawCount > COUNT_CAP;
   return { rows, totalEvents: totalEventsCapped ? COUNT_CAP : rawCount, totalEventsCapped, nextCursorId };
+}
+
+type DerivedEventIdParams = {
+  orgIds?: ModelId[];
+  siteIds?: ModelId[];
+  sensorIds?: ModelId[];
+  alertTypes?: string[];
+  alertConfigTypes?: string[];
+  childLower: string;
+  childUpper: string;
+  secondaryLower: string;
+};
+
+// org/site/sensor predicates for a flagged/escalated child (alert or inference) — both carry their
+// event's org/site/sensor, so scoping the child keeps the derived id set org- not fleet-sized.
+function entityScopeConditions(table: { orgId: Column; siteId: Column; sensorId: Column }, scope: DerivedEventIdParams): SQL[] {
+  const conds: SQL[] = [];
+  if (scope.orgIds?.length) {
+    conds.push(inArray(table.orgId, scope.orgIds));
+  }
+  if (scope.siteIds?.length) {
+    conds.push(inArray(table.siteId, scope.siteIds));
+  }
+  if (scope.sensorIds?.length) {
+    conds.push(inArray(table.sensorId, scope.sensorIds));
+  }
+  return conds;
+}
+
+async function listFlaggedEventIds(params: DerivedEventIdParams): Promise<string[]> {
+  const { alertTypes, alertConfigTypes, childLower, childUpper, secondaryLower } = params;
+
+  // Improve-accuracy flag rows of the given child type within the window (id >= secondaryLower since
+  // flags land at/after the child).
+  const flagWhere = (flaggableType: FlaggableType) =>
+    and(
+      eq(eventFlags.flaggableType, flaggableType),
+      eq(eventFlags.flagType, IMPROVE_ACCURACY_FLAG),
+      between(eventFlags.flaggableId, childLower, childUpper),
+      gte(eventFlags.id, secondaryLower),
+    );
+
+  const alertJoin: (SQL | undefined)[] = [
+    eq(alert.id, eventFlags.flaggableId),
+    between(alert.id, childLower, childUpper),
+    ...entityScopeConditions(alert, params),
+  ];
+
+  // alertType is alert-only (inference has no alert_type), matched with its config type on the same
+  // flagged alert, mirroring ES.
+  if (alertTypes) {
+    alertJoin.push(inArray(alert.alertType, alertTypes));
+    if (alertConfigTypes) {
+      alertJoin.push(inArray(alert.alertConfigType, alertConfigTypes));
+    }
+    const rows = await timescale
+      .selectDistinct({ eventId: alert.eventId })
+      .from(eventFlags)
+      .innerJoin(alert, and(...alertJoin))
+      .where(flagWhere(FlaggableType.Alert))
+      .orderBy(desc(alert.eventId))
+      .limit(COUNT_CAP + 1);
+    return rows.map(r => r.eventId);
+  }
+
+  // No alertType: the flag can be on an alert OR an inference; UNION dedupes events flagged via both.
+  const flaggedAlertEventIds = timescale
+    .select({ eventId: alert.eventId })
+    .from(eventFlags)
+    .innerJoin(alert, and(...alertJoin))
+    .where(flagWhere(FlaggableType.Alert));
+
+  const flaggedInferenceEventIds = timescale
+    .select({ eventId: inference.eventId })
+    .from(eventFlags)
+    .innerJoin(
+      inference,
+      and(
+        eq(inference.id, eventFlags.flaggableId),
+        between(inference.id, childLower, childUpper),
+        ...entityScopeConditions(inference, params),
+      ),
+    )
+    .where(flagWhere(FlaggableType.Inference));
+
+  // Newest-first, capped at COUNT_CAP + 1: bounds the IN-list this feeds into and lets the count below
+  // report "capped". A wider derived set is unreachable for an org-scoped window but possible fleet-wide.
+  // Order by the union's output column (`event_id`) — Drizzle would otherwise emit the TS key "eventId".
+  const rows = await union(flaggedAlertEventIds, flaggedInferenceEventIds)
+    .orderBy(sql`event_id desc`)
+    .limit(COUNT_CAP + 1);
+  return rows.map(r => r.eventId);
+}
+
+// Event ids whose alert has ever been escalated, rather than those that are escalated now.
+async function listEscalatedEventIds(params: DerivedEventIdParams): Promise<string[]> {
+  const { alertTypes, alertConfigTypes, childLower, childUpper, secondaryLower } = params;
+
+  const alertJoin: (SQL | undefined)[] = [
+    eq(alert.id, eventReview.reviewableId),
+    between(alert.id, childLower, childUpper),
+    ...entityScopeConditions(alert, params),
+  ];
+  if (alertTypes) {
+    alertJoin.push(inArray(alert.alertType, alertTypes));
+  }
+  // Escalated always routes through alerts, so alertConfigTypes is matched per-alert (not event-level).
+  if (alertConfigTypes) {
+    alertJoin.push(inArray(alert.alertConfigType, alertConfigTypes));
+  }
+
+  // DISTINCT collapses an alert's multiple escalation rows; newest-first + COUNT_CAP + 1 bounds the
+  // IN-list this feeds (the append-only review log can hold many rows fleet-wide).
+  const rows = await timescale
+    .selectDistinct({ eventId: alert.eventId })
+    .from(eventReview)
+    .innerJoin(alert, and(...alertJoin))
+    .where(
+      and(
+        eq(eventReview.reviewableType, ReviewableType.Alert),
+        eq(eventReview.reviewStatus, ReviewStatus.Escalated),
+        between(eventReview.reviewableId, childLower, childUpper),
+        gte(eventReview.id, secondaryLower),
+      ),
+    )
+    .orderBy(desc(alert.eventId))
+    .limit(COUNT_CAP + 1);
+  return rows.map(r => r.eventId);
 }
 
 // Attached alerts for a page of events, keyed by `alert.event_id`. The id bounds (derived from
