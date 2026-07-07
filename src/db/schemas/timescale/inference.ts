@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, real, smallint, text, uuid, varchar } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgTable, text, uuid, varchar } from "drizzle-orm/pg-core";
 
 // Hypertable partitioned by `id` (UUIDv7) on a 1-day chunk interval.
 export const inference = pgTable(
@@ -22,9 +22,6 @@ export const inference = pgTable(
     objectDetections: jsonb(),
     vehicleRecognitions: jsonb(),
     llmResult: jsonb(),
-    detectionClasses: text().array(),
-    detectionProbabilities: real().array(),
-    detectionBoxes: smallint().array(),
   },
   table => [
     index("ix_inference_event_id").on(table.eventId),

@@ -153,9 +153,6 @@ const inferenceRow = (over: Partial<InferenceRow> = {}): InferenceRow => ({
   objectDetections: [["person", 0.9, 1, 2, 3, 4]],
   vehicleRecognitions: null,
   llmResult: null,
-  detectionClasses: null,
-  detectionProbabilities: null,
-  detectionBoxes: null,
   ...over,
 });
 
