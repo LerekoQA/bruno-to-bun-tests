@@ -82,6 +82,10 @@ declare module "bun" {
     DA_AURA_ENCRYPTION_KEY?: string;
     DA_AURA_ENCRYPTION_KEY_SECRET_NAME?: string;
 
+    // DeepAPI
+    DA_DEEPAPI_BASE_URL?: string;
+    DA_DEEPAPI_TOKEN?: string;
+
     // Alert export Redis queues (legacy parity)
     DA_REDIS_ALERT_EMAIL_EXPORT_QUEUE?: string;
     DA_REDIS_ALERT_TELEGRAM_EXPORT_QUEUE?: string;

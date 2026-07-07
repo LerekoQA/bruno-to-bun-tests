@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 const CRYPT_ALPHABET = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const DEFAULT_ROUNDS = 5000;
@@ -216,4 +216,8 @@ export function verifySha512Crypt(password: string, hash: string): boolean {
     return false;
   }
   return timingSafeEqual(storedBuf, computedBuf);
+}
+
+export function hmacSha512(key: string, data: string): string {
+  return createHmac("sha512", key).update(data).digest("hex");
 }

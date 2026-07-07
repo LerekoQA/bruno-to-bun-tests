@@ -19,6 +19,7 @@ import { userOrgRoles, userOrgRolesRelations } from "./schemas/userOrgRoles";
 import { hubs, hubsRelations } from "./schemas/hubs";
 import { users, usersRelations } from "./schemas/users";
 import { dynDnsConfig } from "./schemas/dyndnsConfiguration";
+import { dolynkOrgLogin } from "./schemas/dolynkOrgLogin";
 import { provisioningEvent } from "./schemas/provisioningEvents";
 import { usageSnapshots } from "./schemas/usageSnapshots";
 
@@ -60,6 +61,7 @@ export const db = drizzle(url.toString(), {
     hubs,
     hubsRelations,
     dynDnsConfig,
+    dolynkOrgLogin,
     provisioningEvent,
     usageSnapshots,
   },

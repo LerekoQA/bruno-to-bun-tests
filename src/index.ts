@@ -34,6 +34,7 @@ import { redis } from "./util/cache";
 import { apiPrefix, checkConfig } from "./util/config";
 import { addLogContext, logger as baseLogger, customHonoLogFunction } from "./util/logger";
 import { startSnapshotJob } from "./util/scheduledJob";
+import monitoringRequestsRouter from "./routes/monitoringRequests";
 
 checkConfig();
 
@@ -88,6 +89,7 @@ app.route("/wireguard", wireguardRouter);
 app.route("/noip", noipRouter);
 app.route("/search", searchRouter);
 app.route("/sceneiq", sceneIqRouter);
+app.route("/monitoring-requests", monitoringRequestsRouter);
 
 // OpenAPI and Swagger UI
 app.doc("/public/doc", {
