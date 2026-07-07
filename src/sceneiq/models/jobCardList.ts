@@ -64,7 +64,7 @@ export const JobCardSchema = z.object({
   priority: z.enum(JobCardPriority).nullish(), // placeholder derivation; null until tuned
   createdAt: z.iso.datetime(),
   location: z.array(LocationNodeSchema),
-  sop: z.string().nullable(), // pending source table
+  sop: z.string().nullable(), // from alert_end_point.meta, same source as GET /vms/sensors/:id/sop
   description: z.string().nullable(), // pending source table
   imageUrl: z.string().nullable(),
   imageWidth: z.number().int(),

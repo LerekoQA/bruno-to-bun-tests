@@ -1,8 +1,10 @@
 import { desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
+import type { ExclusionZone } from "../../../models/sensorExclusionZones";
 import { getAlertImageUrlByKey } from "../../../s3";
 import { type JobCard, JobCardPriority, JobCardStatus, LocationLevel, ZoneCategory, ZoneType } from "../../../sceneiq/models/jobCardList";
+import { extractSensorSop } from "../../../util/sop";
 import { uuidv7ToMs } from "../../../util/uuidv7";
 import { db } from "../..";
 import { orgs } from "../../schemas/orgs";
@@ -11,6 +13,7 @@ import { sites } from "../../schemas/sites";
 import { jobCard } from "../../schemas/timescale/jobCard";
 import { tideoResult } from "../../schemas/timescale/tideoResult";
 import { timescale } from "../../timescale";
+import { getSiteMetaBySiteIds } from "../sites";
 
 const REFERENCE_FRAME = 512;
 
@@ -63,6 +66,21 @@ function sceneImageUrl(s3Key: string | null, s3Bucket: string | null): string | 
   return s3Key && s3Bucket ? getAlertImageUrlByKey(s3Key, s3Bucket) : null;
 }
 
+// Only the fields the apply write path needs, not listJobCards' full display shape.
+export async function getJobCardForApply(id: string) {
+  const [card] = await timescale.select().from(jobCard).where(eq(jobCard.id, id)).limit(1);
+  if (!card) {
+    return null;
+  }
+
+  const [result] = await timescale.select().from(tideoResult).where(eq(tideoResult.id, card.resultId)).limit(1);
+  const polygons: ExclusionZone[] = PolygonsSchema.parse(result?.payload ?? {})
+    .polygons.map(polygon => ({ points: polygon.vertices }))
+    .filter(zone => zone.points.length >= 3);
+
+  return { id: card.id, entityId: card.entityId, orgId: card.orgId, polygons };
+}
+
 export async function listJobCards(orgId?: number): Promise<JobCard[]> {
   const cards = await timescale
     .select()
@@ -95,6 +113,9 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
   const siteIds = [...new Set(sensorRows.map(s => s.siteId).filter((v): v is number => v != null))];
   const siteRows = siteIds.length ? await db.select({ id: sites.id, name: sites.name }).from(sites).where(inArray(sites.id, siteIds)) : [];
   const siteById = new Map(siteRows.map(s => [s.id, s]));
+
+  const siteMetaRows = await getSiteMetaBySiteIds(siteIds);
+  const siteMetaById = new Map(siteMetaRows.map(s => [s.siteId, s.meta as Record<string, unknown>]));
 
   const orgIds = [...new Set(cards.map(c => c.orgId))];
   const orgRows = orgIds.length ? await db.select({ id: orgs.id, name: orgs.name }).from(orgs).where(inArray(orgs.id, orgIds)) : [];
@@ -141,18 +162,21 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
       location.push({ label: sensor.humanName, level: LocationLevel.Sensor });
     }
 
+    const sopList =
+      sensor?.siteId != null && sensor.sensorIdStr ? extractSensorSop(siteMetaById.get(sensor.siteId) ?? {}, sensor.sensorIdStr) : [];
+
     const createdAt = new Date(uuidv7ToMs(card.id)).toISOString();
     items.push({
       id: card.id,
       siteId: site ? String(site.id) : null,
       sensorId: sensor?.sensorIdStr ?? null,
       title: null,
-      cardType: "exclusion_zones",
+      cardType: card.type,
       status: cardStatus.parse(card.status),
       priority: derivePriority(card.severity, card.confidence),
       createdAt,
       location,
-      sop: null,
+      sop: sopList.length > 0 ? sopList.join("\n") : null,
       description: null,
       imageUrl: sceneImageUrl(card.s3Key, card.s3Bucket),
       imageWidth,

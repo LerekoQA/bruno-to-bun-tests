@@ -5,13 +5,13 @@ meta {
 }
 
 get {
-  url: {{BASE_URL}}/sceneiq/job-cards?orgId=1
+  url: {{BASE_URL}}/sceneiq/job-cards?orgId={{ORG_ID}}
   body: none
   auth: inherit
 }
 
 params:query {
-  orgId: 1
+  orgId: {{ORG_ID}}
 }
 
 assert {
@@ -20,12 +20,17 @@ assert {
 }
 
 script:post-response {
+  // "exclusion" substring covers tree_exclusion_zone / fence_exclusion_zone and future subtypes.
   const cards = res.getBody();
   if (cards.length > 0) {
     bru.setVar("sceneIqJobCardId", cards[0].id);
-    const zoneCard = cards.find(card => card.type === "zone");
+    const zoneCard = cards.find(card => card.cardType?.includes("exclusion") && card.zones?.length > 0);
     if (zoneCard) {
       bru.setVar("sceneIqZoneCardId", zoneCard.id);
+    }
+    const healthCard = cards.find(card => card.cardType === "camera_health");
+    if (healthCard) {
+      bru.setVar("sceneIqHealthCardId", healthCard.id);
     }
   }
 }

@@ -113,6 +113,24 @@ export async function getSiteMetaBySiteId(siteId: ModelId) {
   return row;
 }
 
+export async function getSiteMetaBySiteIds(siteIds: ModelId[]) {
+  if (!siteIds.length) {
+    return [];
+  }
+  return db
+    .select({
+      siteId: alertEndPoints.siteId,
+      meta: alertEndPoints.meta,
+    })
+    .from(alertEndPoints)
+    .where(and(inArray(alertEndPoints.siteId, siteIds), eq(alertEndPoints.endPointType, "web"), eq(alertEndPoints.enabled, true)));
+}
+
+export async function getSiteOrgId(siteId: ModelId) {
+  const [site] = await db.select({ orgId: sites.orgId }).from(sites).where(eq(sites.id, siteId)).limit(1);
+  return site?.orgId;
+}
+
 export async function userHasAnyVmsSite(userId: ModelId, orgIds: ModelId[]): Promise<boolean> {
   async function hasOrgAccess() {
     if (!orgIds.length) {

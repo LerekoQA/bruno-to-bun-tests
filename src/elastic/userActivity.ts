@@ -6,6 +6,7 @@ import {
   type AddUserActivityDetail,
   type BulkUpdateAlertsActivityDetail,
   type DeleteUserActivityDetail,
+  type EditSensorActivityOptions,
   type EditUserActivityDetail,
   type UserActivityModel,
   type UserActivityOptions,
@@ -67,6 +68,28 @@ export async function logBulkUpdateAlertsActivity(options: BulkUpdateAlertsActiv
     await indexUserActivity(createBulkUpdateAlertsActivity(options));
   } catch (err) {
     logger.warn(`Failed to log bulk-alert-update activity: ${err}`);
+  }
+}
+
+export const createEditSensorActivity = (options: EditSensorActivityOptions): UserActivityModel => ({
+  byUserId: options.byUserId,
+  byUsername: options.byUsername,
+  byEntryOrgId: options.byEntryOrgId,
+  sensorId: options.sensorId,
+  orgId: options.orgId,
+  siteId: options.siteId,
+  system: SYSTEM_NAME,
+  actionType: ActionType.EditSensor,
+  created: new Date().toISOString(),
+  strActivityDetail: JSON.stringify(convertCase(options.activityDetail, false)),
+});
+
+// Fire-and-forget: errors are swallowed, never bubble into the request path.
+export async function logEditSensorActivity(options: EditSensorActivityOptions, logger: Logger): Promise<void> {
+  try {
+    await indexUserActivity(createEditSensorActivity(options));
+  } catch (err) {
+    logger.warn(`Failed to log sensor-edit activity: ${err}`);
   }
 }
 

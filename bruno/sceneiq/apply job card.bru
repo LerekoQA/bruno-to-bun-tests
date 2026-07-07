@@ -1,0 +1,25 @@
+meta {
+  name: apply job card
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{BASE_URL}}/sceneiq/job-cards/:jobCardId/apply
+  body: none
+  auth: inherit
+}
+
+params:path {
+  jobCardId: {{sceneIqZoneCardId}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.applied: eq true
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

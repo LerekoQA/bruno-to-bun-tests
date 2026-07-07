@@ -1,11 +1,15 @@
+import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
-import { getSensorListBySiteIds } from "../db/queries/sensors";
-import { canAccessSites } from "../guards/siteAccess";
+import { getSensorById, getSensorListBySiteIds, updateSensorExclusionZones } from "../db/queries/sensors";
+import { getSiteOrgId } from "../db/queries/sites";
+import { logEditSensorActivity } from "../elastic/userActivity";
+import { canAccessSite, canAccessSites } from "../guards/siteAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
+import { UpdateExclusionZonesBodySchema } from "../models/sensorExclusionZones";
 import { Permissions, Resource } from "../models/user/permissions";
-import { logger as baseLogger } from "../util/logger";
+import { addLogContext, logger as baseLogger } from "../util/logger";
 import { zQueryArray, zQueryBool, zQueryId, zQueryValidator } from "../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "SENSOR-ROUTER" });
@@ -26,6 +30,50 @@ sensorRouter.get(
     try {
       const sensorList = await getSensorListBySiteIds(siteIds, includeHealth ?? false);
       return c.json(sensorList);
+    } catch (error) {
+      logger.error(error);
+      return c.json({ errorMessage: "Internal Server Error" }, 500);
+    }
+  },
+);
+
+sensorRouter.put(
+  "/:sensorId/exclusion-zones",
+  zValidator("param", z.object({ sensorId: zQueryId })),
+  zValidator("json", UpdateExclusionZonesBodySchema),
+  checkPermissions([Resource.Sensor, Permissions.Update]),
+  async c => {
+    const { sensorId } = c.req.valid("param");
+    const { zones } = c.req.valid("json");
+    const { userId, username, entryOrgId } = c.var.user;
+
+    const sensor = await getSensorById(sensorId);
+    if (!sensor) {
+      return c.json({ errorMessage: "Sensor not found" }, 404);
+    }
+    addLogContext(c, { siteId: sensor.siteId });
+
+    const siteAccess = await canAccessSite(sensor.siteId, c);
+    if (!siteAccess) {
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    try {
+      const updated = await updateSensorExclusionZones(sensorId, zones);
+      const orgId = await getSiteOrgId(sensor.siteId);
+      await logEditSensorActivity(
+        {
+          sensorId,
+          orgId,
+          siteId: sensor.siteId,
+          byUserId: userId,
+          byUsername: username,
+          byEntryOrgId: entryOrgId,
+          activityDetail: { motionExclusionZones: zones },
+        },
+        logger,
+      );
+      return c.json(updated);
     } catch (error) {
       logger.error(error);
       return c.json({ errorMessage: "Internal Server Error" }, 500);

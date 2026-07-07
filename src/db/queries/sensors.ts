@@ -1,6 +1,7 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { ModelId } from "../../models/common/modelId";
 import { SensorHealthStatus } from "../../models/sensorHealth";
+import type { ExclusionZone } from "../../models/sensorExclusionZones";
 import { logger } from "../../util/logger";
 import { db } from "../index";
 import { defaultReturningSensorColumns, sensors } from "../schemas/sensors";
@@ -53,6 +54,15 @@ export async function getSensorById(id: ModelId) {
   return sensor ?? null;
 }
 
+export async function getSensorByEntityId(entityId: string) {
+  const [sensor] = await db
+    .select({ id: sensors.id, siteId: sensors.siteId, config: sensors.config })
+    .from(sensors)
+    .where(and(eq(sensors.entityId, entityId), eq(sensors.enabled, true)))
+    .limit(1);
+  return sensor ?? null;
+}
+
 export async function getSensorsByIds(ids: ModelId[]) {
   if (ids.length === 0) {
     return [];
@@ -99,4 +109,40 @@ export async function updateSensorMuteUntil(sensorId: ModelId, muteUntil: Date |
 
 export async function updateSiteSensorsMuteUntil(siteId: ModelId, muteUntil: Date | null) {
   return db.update(sensors).set({ muteUntil }).where(eq(sensors.siteId, siteId)).returning({ id: sensors.id });
+}
+
+// Matches the legacy stringified format management_rest_server/DeepAPI already reads/writes.
+function encodeExclusionZones(zones: ExclusionZone[]): string {
+  const polygons = zones.map(zone => `[${zone.points.map(p => `(${p.x},${p.y})`).join(",")}]`);
+  return `[${polygons.join(",")}]`;
+}
+
+// config is the raw jsonb column value.
+export function decodeExclusionZones(config: unknown): ExclusionZone[] {
+  const raw = config != null && typeof config === "object" ? (config as Record<string, unknown>).motion_exclusion_zones : undefined;
+  if (typeof raw !== "string") {
+    return [];
+  }
+  const polygonStrings = raw.match(/\[[^[\]]*\]/g) ?? [];
+  return polygonStrings
+    .map(polygon => ({
+      points: [...polygon.matchAll(/\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)/g)].map(m => ({
+        x: Number(m[1]),
+        y: Number(m[2]),
+      })),
+    }))
+    .filter(zone => zone.points.length >= 3);
+}
+
+// Merges via jsonb ||, not a replace — config also holds camera credentials.
+export async function updateSensorExclusionZones(sensorId: ModelId, zones: ExclusionZone[]) {
+  const motionExclusionZones = encodeExclusionZones(zones);
+  const [updated] = await db
+    .update(sensors)
+    .set({
+      config: sql`coalesce(${sensors.config}, '{}'::jsonb) || ${JSON.stringify({ motion_exclusion_zones: motionExclusionZones })}::jsonb`,
+    })
+    .where(eq(sensors.id, sensorId))
+    .returning({ id: sensors.id, config: sensors.config });
+  return updated;
 }

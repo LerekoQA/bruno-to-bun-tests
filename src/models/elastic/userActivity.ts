@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import type { ExclusionZone } from "../sensorExclusionZones";
 import type { WithOldFields } from "../../util/types";
 import type { UserRole } from "../user/userRole.enum";
 
@@ -8,6 +9,8 @@ export enum ActionType {
   DeleteUser = "delete_user",
   DdnsProvision = "ddns_provision",
   BulkUpdateAlerts = "bulk_update_alerts",
+  // Matches the "edit_sensor" action_type the legacy V1 system already writes.
+  EditSensor = "edit_sensor",
   Unknown = "unknown",
 }
 
@@ -75,6 +78,22 @@ export type BulkUpdateAlertsActivityDetail = {
   siteIds: number[];
   succeeded: number;
   failed: number;
+};
+
+export type EditSensorActivityDetail = {
+  motionExclusionZones: ExclusionZone[];
+  // Links back to the job card, when triggered by SceneIQ's Apply action.
+  jobCardId?: string;
+};
+
+export type EditSensorActivityOptions = {
+  byUserId: number;
+  byUsername: string;
+  byEntryOrgId?: number;
+  sensorId: number;
+  orgId?: number;
+  siteId?: number;
+  activityDetail: EditSensorActivityDetail;
 };
 
 export type UserActivityOptions<T extends Record<string, unknown>> = {
