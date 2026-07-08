@@ -1,6 +1,7 @@
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
+import { ActionType } from "../../../models/elastic/userActivity";
 import type { ExclusionZone } from "../../../models/sensorExclusionZones";
 import { getAlertImageUrlByKey } from "../../../s3";
 import { type JobCard, JobCardPriority, JobCardStatus, LocationLevel, ZoneCategory, ZoneType } from "../../../sceneiq/models/jobCardList";
@@ -12,18 +13,33 @@ import { sensors } from "../../schemas/sensors";
 import { sites } from "../../schemas/sites";
 import { jobCard } from "../../schemas/timescale/jobCard";
 import { tideoResult } from "../../schemas/timescale/tideoResult";
+import { userActivity } from "../../schemas/timescale/userActivity";
 import { timescale } from "../../timescale";
+import { decodeExclusionZones } from "../sensors";
 import { getSiteMetaBySiteIds } from "../sites";
 
 const REFERENCE_FRAME = 512;
 
 const cardStatus = z.enum(JobCardStatus).catch(JobCardStatus.Active);
 
+// A pause auto-expires once its unpauseAt has passed - display-only, no write-back to
+// job_card.status: this just re-buckets the card as active for the next GET, same as the
+// FE's own status-driven sidebar sections (Active/Paused/Done).
+function resolveStatus(rawStatus: string, unpauseAt: Date | null): JobCardStatus {
+  const status = cardStatus.parse(rawStatus);
+  if (status === JobCardStatus.Paused && unpauseAt != null && unpauseAt.getTime() <= Date.now()) {
+    return JobCardStatus.Active;
+  }
+  return status;
+}
+
 const PolygonsSchema = z
   .object({
     polygons: z.array(z.object({ vertices: z.array(z.object({ x: z.number().catch(0), y: z.number().catch(0) })).catch([]) })).catch([]),
   })
   .catch({ polygons: [] });
+
+const ActivityDetailSchema = z.object({ jobCardId: z.string(), action: z.string(), note: z.string().nullish() });
 
 const PRIORITY_BY_LEVEL: Record<number, JobCardPriority> = { 1: JobCardPriority.High, 2: JobCardPriority.Medium, 3: JobCardPriority.Low };
 
@@ -66,8 +82,8 @@ function sceneImageUrl(s3Key: string | null, s3Bucket: string | null): string | 
   return s3Key && s3Bucket ? getAlertImageUrlByKey(s3Key, s3Bucket) : null;
 }
 
-// Only the fields the apply write path needs, not listJobCards' full display shape.
-export async function getJobCardForApply(id: string) {
+// Only the fields the action write path needs, not listJobCards' full display shape.
+export async function getJobCardForAction(id: string) {
   const [card] = await timescale.select().from(jobCard).where(eq(jobCard.id, id)).limit(1);
   if (!card) {
     return null;
@@ -78,7 +94,16 @@ export async function getJobCardForApply(id: string) {
     .polygons.map(polygon => ({ points: polygon.vertices }))
     .filter(zone => zone.points.length >= 3);
 
-  return { id: card.id, entityId: card.entityId, orgId: card.orgId, polygons };
+  return { id: card.id, entityId: card.entityId, orgId: card.orgId, type: card.type, polygons };
+}
+
+// job_card is a pipeline-owned Timescale hypertable, but the team has confirmed operator
+// status writes are safe here (same update-by-id shape as setAlertAuraCallout in alert.ts;
+// unlike that function, job_card has no last-updated column to bump). unpauseAt defaults to
+// null so apply/reject clear any stale pause date left over from a prior pause.
+export async function updateJobCardStatus(id: string, status: JobCardStatus, unpauseAt: Date | null = null): Promise<boolean> {
+  const updated = await timescale.update(jobCard).set({ status, unpauseAt }).where(eq(jobCard.id, id)).returning({ id: jobCard.id });
+  return updated.length > 0;
 }
 
 export async function listJobCards(orgId?: number): Promise<JobCard[]> {
@@ -105,6 +130,7 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
       humanName: sensors.humanName,
       siteId: sensors.siteId,
       advancedAlertZones: sensors.advancedAlertZones,
+      config: sensors.config,
     })
     .from(sensors)
     .where(inArray(sensors.entityId, entityIds));
@@ -120,6 +146,34 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
   const orgIds = [...new Set(cards.map(c => c.orgId))];
   const orgRows = orgIds.length ? await db.select({ id: orgs.id, name: orgs.name }).from(orgs).where(inArray(orgs.id, orgIds)) : [];
   const orgById = new Map(orgRows.map(o => [o.id, o]));
+
+  // Real operator history (apply/pause/reject), on top of the synthetic "created" entry below.
+  // Scoped to orgId (indexed) when given, since activityDetail.jobCardId isn't itself indexed.
+  const activityRows = await timescale
+    .select()
+    .from(userActivity)
+    .where(
+      orgId != null
+        ? and(eq(userActivity.actionType, ActionType.SceneiqJobCardAction), eq(userActivity.orgId, orgId))
+        : eq(userActivity.actionType, ActionType.SceneiqJobCardAction),
+    )
+    .orderBy(userActivity.lastUpdated);
+  const activityByCardId = new Map<string, JobCard["auditTrail"]>();
+  for (const row of activityRows) {
+    const parsed = ActivityDetailSchema.safeParse(row.activityDetail);
+    if (!parsed.success) {
+      continue;
+    }
+    const detail = parsed.data;
+    const entries = activityByCardId.get(detail.jobCardId) ?? [];
+    entries.push({
+      timestamp: (row.lastUpdated ?? new Date()).toISOString(),
+      actor: { name: row.byUsername ?? "Unknown", email: null },
+      action: detail.action,
+      note: detail.note ?? null,
+    });
+    activityByCardId.set(detail.jobCardId, entries);
+  }
 
   const items: JobCard[] = [];
   for (const card of cards) {
@@ -141,6 +195,17 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
         polygonNodes: polygon.vertices,
       }))
       .filter(zone => zone.polygonNodes.length > 0);
+    // Sensor's currently-configured exclusion zones, regardless of which (if any) job card
+    // proposed them - shown alongside the AI's suggestion so the operator has full context.
+    decodeExclusionZones(sensor?.config).forEach((zone, index) => {
+      zones.push({
+        id: `existing-${index}`,
+        zoneType: ZoneType.Exclude,
+        category: ZoneCategory.ExistingExclusion,
+        label: `Existing exclusion ${index + 1}`,
+        polygonNodes: zone.points,
+      });
+    });
     for (const zone of alertZones(sensor?.advancedAlertZones, imageWidth, imageHeight)) {
       zones.push({
         id: `alert-${zone.name}`,
@@ -172,12 +237,12 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
       sensorId: sensor?.sensorIdStr ?? null,
       title: null,
       cardType: card.type,
-      status: cardStatus.parse(card.status),
+      status: resolveStatus(card.status, card.unpauseAt),
       priority: derivePriority(card.severity, card.confidence),
       createdAt,
       location,
       sop: sopList.length > 0 ? sopList.join("\n") : null,
-      description: null,
+      description: "Coming soon, under construction.", // placeholder until the ML team's real column lands
       imageUrl: sceneImageUrl(card.s3Key, card.s3Bucket),
       imageWidth,
       imageHeight,
@@ -190,6 +255,7 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
           action: "created",
           note: `Job card raised from scan (confidence: ${card.confidence})`,
         },
+        ...(activityByCardId.get(card.id) ?? []),
       ],
     });
   }

@@ -56,7 +56,7 @@ export async function getSensorById(id: ModelId) {
 
 export async function getSensorByEntityId(entityId: string) {
   const [sensor] = await db
-    .select({ id: sensors.id, siteId: sensors.siteId, config: sensors.config })
+    .select({ id: sensors.id, siteId: sensors.siteId })
     .from(sensors)
     .where(and(eq(sensors.entityId, entityId), eq(sensors.enabled, true)))
     .limit(1);

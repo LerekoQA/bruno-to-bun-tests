@@ -5,8 +5,8 @@ meta {
 }
 
 post {
-  url: {{BASE_URL}}/sceneiq/job-cards/:jobCardId/apply
-  body: none
+  url: {{BASE_URL}}/sceneiq/job-cards/:jobCardId/action
+  body: json
   auth: inherit
 }
 
@@ -14,9 +14,29 @@ params:path {
   jobCardId: {{sceneIqZoneCardId}}
 }
 
+body:json {
+  {
+    "action": "apply",
+    "zones": [
+      {
+        "zoneType": "exclude",
+        "category": "exclusion",
+        "label": "bruno test zone",
+        "polygonNodes": [
+          { "x": 10, "y": 10 },
+          { "x": 50, "y": 10 },
+          { "x": 30, "y": 40 }
+        ]
+      }
+    ],
+    "note": "bruno test"
+  }
+}
+
 assert {
   res.status: eq 200
-  res.body.applied: eq true
+  res.body.card.status: eq done
+  res.body.auditEntry.action: eq applied
 }
 
 settings {

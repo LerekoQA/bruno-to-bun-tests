@@ -6,8 +6,11 @@ import {
   type AddUserActivityDetail,
   type BulkUpdateAlertsActivityDetail,
   type DeleteUserActivityDetail,
+  type EditSensorActivityDetail,
   type EditSensorActivityOptions,
   type EditUserActivityDetail,
+  type JobCardActionActivityDetail,
+  type JobCardActionActivityOptions,
   type UserActivityModel,
   type UserActivityOptions,
 } from "../models/elastic/userActivity";
@@ -71,25 +74,53 @@ export async function logBulkUpdateAlertsActivity(options: BulkUpdateAlertsActiv
   }
 }
 
-export const createEditSensorActivity = (options: EditSensorActivityOptions): UserActivityModel => ({
-  byUserId: options.byUserId,
-  byUsername: options.byUsername,
-  byEntryOrgId: options.byEntryOrgId,
-  sensorId: options.sensorId,
-  orgId: options.orgId,
-  siteId: options.siteId,
-  system: SYSTEM_NAME,
-  actionType: ActionType.EditSensor,
-  created: new Date().toISOString(),
-  strActivityDetail: JSON.stringify(convertCase(options.activityDetail, false)),
-});
+// Returns [esModel, rawActivityDetail] — see createUserActivity above. Without the tuple/spread,
+// indexUserActivity's second arg is never passed and activity_detail never lands in Timescale.
+export const createEditSensorActivity = (options: EditSensorActivityOptions): [UserActivityModel, EditSensorActivityDetail] => [
+  {
+    byUserId: options.byUserId,
+    byUsername: options.byUsername,
+    byEntryOrgId: options.byEntryOrgId,
+    sensorId: options.sensorId,
+    orgId: options.orgId,
+    siteId: options.siteId,
+    system: SYSTEM_NAME,
+    actionType: ActionType.EditSensor,
+    created: new Date().toISOString(),
+    strActivityDetail: JSON.stringify(convertCase(options.activityDetail, false)),
+  },
+  options.activityDetail,
+];
 
 // Fire-and-forget: errors are swallowed, never bubble into the request path.
 export async function logEditSensorActivity(options: EditSensorActivityOptions, logger: Logger): Promise<void> {
   try {
-    await indexUserActivity(createEditSensorActivity(options));
+    await indexUserActivity(...createEditSensorActivity(options));
   } catch (err) {
     logger.warn(`Failed to log sensor-edit activity: ${err}`);
+  }
+}
+
+export const createJobCardActionActivity = (options: JobCardActionActivityOptions): [UserActivityModel, JobCardActionActivityDetail] => [
+  {
+    byUserId: options.byUserId,
+    byUsername: options.byUsername,
+    byEntryOrgId: options.byEntryOrgId,
+    orgId: options.orgId,
+    system: SYSTEM_NAME,
+    actionType: ActionType.SceneiqJobCardAction,
+    created: new Date().toISOString(),
+    strActivityDetail: JSON.stringify(convertCase(options.activityDetail, false)),
+  },
+  options.activityDetail,
+];
+
+// Fire-and-forget: errors are swallowed, never bubble into the request path.
+export async function logJobCardActionActivity(options: JobCardActionActivityOptions, logger: Logger): Promise<void> {
+  try {
+    await indexUserActivity(...createJobCardActionActivity(options));
+  } catch (err) {
+    logger.warn(`Failed to log job-card-action activity: ${err}`);
   }
 }
 

@@ -31,6 +31,9 @@ export enum ZoneType {
 export enum ZoneCategory {
   Alert = "alert",
   Exclusion = "exclusion",
+  // Already configured on the sensor (via sensor.config), independent of any job card's
+  // proposal - shown so the operator has full context alongside the AI's suggestion.
+  ExistingExclusion = "existing_exclusion",
 }
 
 // polygonNodes are pixels in a 512x512 reference frame (imageWidth/imageHeight).
@@ -39,8 +42,16 @@ export const ZoneSchema = z.object({
   zoneType: z.enum(ZoneType),
   category: z.enum(ZoneCategory),
   label: z.string(),
-  polygonNodes: z.array(z.object({ x: z.number(), y: z.number() })),
+  polygonNodes: z.array(z.object({ x: z.number(), y: z.number() })).min(3),
 });
+
+export type Zone = z.infer<typeof ZoneSchema>;
+
+// Same shape as a read-side Zone, but id is optional - new zones the operator draws omit it
+// and the backend assigns one on persist; edited/retained zones keep the id they were given.
+export const ZoneInputSchema = ZoneSchema.extend({ id: z.string().optional() });
+
+export type ZoneInput = z.infer<typeof ZoneInputSchema>;
 
 export const LocationNodeSchema = z.object({
   label: z.string(),
@@ -75,6 +86,42 @@ export const JobCardSchema = z.object({
 });
 
 export type JobCard = z.infer<typeof JobCardSchema>;
+
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+// "resolve" stays deferred - apply already resolves zone-type cards on its own (see jobCards.ts),
+// and resolve's main use case (e.g. camera_health cards) has no design yet. Sending any action
+// value other than these three 400s via the discriminated union until resolve is added here.
+export const ApplyActionSchema = z.object({
+  action: z.literal("apply"),
+  zones: z.array(ZoneInputSchema),
+  note: z.string().optional(),
+});
+
+export const PauseActionSchema = z.object({
+  action: z.literal("pause"),
+  unpauseAt: z.iso.date().refine(date => new Date(date).getTime() <= Date.now() + THIRTY_DAYS_MS, "unpauseAt must be within 30 days"),
+  note: z.string().optional(),
+});
+
+export const RejectReasonSchema = z.enum(["incorrect_assessment", "low_priority", "not_an_issue", "other"]);
+
+export const RejectActionSchema = z.object({
+  action: z.literal("reject"),
+  reasons: z.array(RejectReasonSchema).min(1),
+  note: z.string().optional(),
+});
+
+export const JobCardActionRequestSchema = z.discriminatedUnion("action", [ApplyActionSchema, PauseActionSchema, RejectActionSchema]);
+
+export type JobCardActionRequest = z.infer<typeof JobCardActionRequestSchema>;
+
+export const JobCardActionResponseSchema = z.object({
+  card: z.object({ id: z.string(), status: z.enum(JobCardStatus), cardType: z.string() }),
+  auditEntry: AuditEntrySchema,
+});
+
+export type JobCardActionResponse = z.infer<typeof JobCardActionResponseSchema>;
 
 export const JobCardListQuerySchema = z.object({
   orgId: zQueryId,

@@ -1,0 +1,34 @@
+meta {
+  name: reject job card
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{BASE_URL}}/sceneiq/job-cards/:jobCardId/action
+  body: json
+  auth: inherit
+}
+
+params:path {
+  jobCardId: {{sceneIqHealthCardId}}
+}
+
+body:json {
+  {
+    "action": "reject",
+    "reasons": ["not_an_issue"],
+    "note": "bruno test"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.card.status: eq rejected
+  res.body.auditEntry.action: eq rejected
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

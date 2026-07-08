@@ -11,6 +11,7 @@ export enum ActionType {
   BulkUpdateAlerts = "bulk_update_alerts",
   // Matches the "edit_sensor" action_type the legacy V1 system already writes.
   EditSensor = "edit_sensor",
+  SceneiqJobCardAction = "sceneiq_job_card_action",
   Unknown = "unknown",
 }
 
@@ -94,6 +95,24 @@ export type EditSensorActivityOptions = {
   orgId?: number;
   siteId?: number;
   activityDetail: EditSensorActivityDetail;
+};
+
+// SceneIQ job-card action (apply/pause/reject) - unlike EditSensor, no sensor is necessarily
+// touched (pause/reject only change job_card.status), so this is its own activity type.
+export type JobCardActionActivityDetail = {
+  jobCardId: string;
+  action: string;
+  note?: string;
+  unpauseAt?: string;
+  rejectReasons?: string[];
+};
+
+export type JobCardActionActivityOptions = {
+  byUserId: number;
+  byUsername: string;
+  byEntryOrgId?: number;
+  orgId?: number;
+  activityDetail: JobCardActionActivityDetail;
 };
 
 export type UserActivityOptions<T extends Record<string, unknown>> = {
