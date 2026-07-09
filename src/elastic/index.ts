@@ -32,17 +32,31 @@ export const elasticClient = new Client(clientOptions);
 // `activityDetail` is the raw object stored as jsonb in Timescale; the ES
 // doc gets the stringified version on `activity.strActivityDetail`.
 export async function indexUserActivity(activity: UserActivityModel, activityDetail?: Record<string, unknown>): Promise<string> {
+  // ES and the Timescale dual-write are independent - one being down must not skip the other,
+  // or a real ES outage would silently drop activity history that nothing else can recover.
   const index = getIndexName(process.env.DA_USER_ACTIVITY_ALIAS);
-  const res = await elasticClient.index({ index, body: convertCase(activity, false) as Record<string, unknown> });
+  const [esId, timescaleId] = await Promise.all([
+    elasticClient
+      .index({ index, body: convertCase(activity, false) as Record<string, unknown> })
+      .then(res => res._id)
+      .catch((err: unknown) => {
+        logger.error("Elasticsearch write failed (user activity)", err);
+        return undefined;
+      }),
+    insertUserActivity({ ...activity, activityDetail }).catch((err: unknown) => {
+      logger.error("Timescale dual-write failed (user activity)", err);
+      return undefined;
+    }),
+  ]);
 
-  // Dual-write to timescale; ES is authoritative during cutover.
-  try {
-    await insertUserActivity({ ...activity, activityDetail });
-  } catch (err) {
-    logger.error("Timescale dual-write failed (user activity)", err);
+  // ES is authoritative during cutover, so prefer its id when both succeeded.
+  if (esId !== undefined) {
+    return esId;
   }
-
-  return res._id;
+  if (timescaleId !== undefined) {
+    return timescaleId;
+  }
+  throw new Error("Failed to write user activity to both Elasticsearch and Timescale");
 }
 
 let elasticReady = false;

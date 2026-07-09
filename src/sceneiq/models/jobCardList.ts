@@ -58,11 +58,14 @@ export const LocationNodeSchema = z.object({
   level: z.enum(LocationLevel),
 });
 
+export const RejectReasonSchema = z.enum(["incorrect_assessment", "low_priority", "not_an_issue", "other"]);
+
 export const AuditEntrySchema = z.object({
   timestamp: z.iso.datetime(),
   actor: z.object({ name: z.string(), email: z.email().nullable() }),
   action: z.string(),
   note: z.string().nullable(),
+  reasons: z.array(RejectReasonSchema).nullish(), // only present on "rejected" entries
 });
 
 export const JobCardSchema = z.object({
@@ -76,7 +79,8 @@ export const JobCardSchema = z.object({
   createdAt: z.iso.datetime(),
   location: z.array(LocationNodeSchema),
   sop: z.string().nullable(), // from alert_end_point.meta, same source as GET /vms/sensors/:id/sop
-  description: z.string().nullable(), // pending source table
+  description: z.string().nullable(),
+  graph: z.string().nullable(), // health cards only: raw model output JSON, e.g. {"predictions":[{"label","probability"}]}, for FE-side charting
   imageUrl: z.string().nullable(),
   imageWidth: z.number().int(),
   imageHeight: z.number().int(),
@@ -103,8 +107,6 @@ export const PauseActionSchema = z.object({
   unpauseAt: z.iso.date().refine(date => new Date(date).getTime() <= Date.now() + THIRTY_DAYS_MS, "unpauseAt must be within 30 days"),
   note: z.string().optional(),
 });
-
-export const RejectReasonSchema = z.enum(["incorrect_assessment", "low_priority", "not_an_issue", "other"]);
 
 export const RejectActionSchema = z.object({
   action: z.literal("reject"),

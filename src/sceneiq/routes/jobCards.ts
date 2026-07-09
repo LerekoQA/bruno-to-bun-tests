@@ -81,6 +81,7 @@ jobCardsRouter.post(
       let status: JobCardStatus;
       let auditAction: string;
       let unpauseAt: Date | null = null;
+      let notes: string | null = null;
       const activityDetail: { jobCardId: string; action: string; note?: string; unpauseAt?: string; rejectReasons?: string[] } = {
         jobCardId: card.id,
         action: "",
@@ -133,19 +134,21 @@ jobCardsRouter.post(
           status = JobCardStatus.Paused;
           auditAction = "paused";
           unpauseAt = new Date(action.unpauseAt);
+          notes = action.note ?? null;
           activityDetail.unpauseAt = action.unpauseAt;
           break;
         }
         case "reject": {
           status = JobCardStatus.Rejected;
           auditAction = "rejected";
+          notes = action.note ?? null;
           activityDetail.rejectReasons = action.reasons;
           break;
         }
       }
       activityDetail.action = auditAction;
 
-      const updated = await updateJobCardStatus(card.id, status, unpauseAt);
+      const updated = await updateJobCardStatus(card.id, status, unpauseAt, notes);
       if (!updated) {
         logger.warn("updateJobCardStatus: no Timescale job_card row for id; status write skipped", { jobCardId: card.id });
         return c.json({ errorMessage: "Job card no longer exists" }, 404);
@@ -164,6 +167,7 @@ jobCardsRouter.post(
           actor: { name: actor ? `${actor.firstName} ${actor.lastName}` : username, email: actor?.email ?? null },
           action: auditAction,
           note: action.note ?? null,
+          reasons: action.action === "reject" ? action.reasons : null,
         },
       };
       return c.json(response);

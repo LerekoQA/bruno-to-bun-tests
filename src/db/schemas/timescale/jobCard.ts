@@ -16,4 +16,6 @@ export const jobCard = pgTable("job_card", {
   s3Key: text(),
   imageWidth: integer(),
   imageHeight: integer(),
+  description: text(),
+  notes: text(),
 });

@@ -4,7 +4,15 @@ import { z } from "zod";
 import { ActionType } from "../../../models/elastic/userActivity";
 import type { ExclusionZone } from "../../../models/sensorExclusionZones";
 import { getAlertImageUrlByKey } from "../../../s3";
-import { type JobCard, JobCardPriority, JobCardStatus, LocationLevel, ZoneCategory, ZoneType } from "../../../sceneiq/models/jobCardList";
+import {
+  type JobCard,
+  JobCardPriority,
+  JobCardStatus,
+  LocationLevel,
+  RejectReasonSchema,
+  ZoneCategory,
+  ZoneType,
+} from "../../../sceneiq/models/jobCardList";
 import { extractSensorSop } from "../../../util/sop";
 import { uuidv7ToMs } from "../../../util/uuidv7";
 import { db } from "../..";
@@ -39,7 +47,12 @@ const PolygonsSchema = z
   })
   .catch({ polygons: [] });
 
-const ActivityDetailSchema = z.object({ jobCardId: z.string(), action: z.string(), note: z.string().nullish() });
+const ActivityDetailSchema = z.object({
+  jobCardId: z.string(),
+  action: z.string(),
+  note: z.string().nullish(),
+  rejectReasons: z.array(RejectReasonSchema).nullish(),
+});
 
 const PRIORITY_BY_LEVEL: Record<number, JobCardPriority> = { 1: JobCardPriority.High, 2: JobCardPriority.Medium, 3: JobCardPriority.Low };
 
@@ -99,10 +112,15 @@ export async function getJobCardForAction(id: string) {
 
 // job_card is a pipeline-owned Timescale hypertable, but the team has confirmed operator
 // status writes are safe here (same update-by-id shape as setAlertAuraCallout in alert.ts;
-// unlike that function, job_card has no last-updated column to bump). unpauseAt defaults to
-// null so apply/reject clear any stale pause date left over from a prior pause.
-export async function updateJobCardStatus(id: string, status: JobCardStatus, unpauseAt: Date | null = null): Promise<boolean> {
-  const updated = await timescale.update(jobCard).set({ status, unpauseAt }).where(eq(jobCard.id, id)).returning({ id: jobCard.id });
+// unlike that function, job_card has no last-updated column to bump). unpauseAt/notes default
+// to null so apply/reject clear any stale pause date or note left over from a prior action.
+export async function updateJobCardStatus(
+  id: string,
+  status: JobCardStatus,
+  unpauseAt: Date | null = null,
+  notes: string | null = null,
+): Promise<boolean> {
+  const updated = await timescale.update(jobCard).set({ status, unpauseAt, notes }).where(eq(jobCard.id, id)).returning({ id: jobCard.id });
   return updated.length > 0;
 }
 
@@ -171,6 +189,7 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
       actor: { name: row.byUsername ?? "Unknown", email: null },
       action: detail.action,
       note: detail.note ?? null,
+      reasons: detail.rejectReasons ?? null,
     });
     activityByCardId.set(detail.jobCardId, entries);
   }
@@ -185,6 +204,11 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
     const exclusionLabel = `${subtype.charAt(0).toUpperCase()}${subtype.slice(1)} exclusion`;
     const imageWidth = card.imageWidth ?? REFERENCE_FRAME;
     const imageHeight = card.imageHeight ?? REFERENCE_FRAME;
+    const isHealthCard = card.type === "camera_health" && result?.payload != null;
+    // Health cards expose the raw model output (tideo_result.payload, e.g. {predictions:[{label,probability}]})
+    // instead of job_card's own human-written description - the FE wants the structured data, not the prose.
+    const description = isHealthCard ? JSON.stringify(result.payload) : card.description;
+    const graph = isHealthCard ? JSON.stringify(result.payload) : null;
 
     const zones: JobCard["zones"] = PolygonsSchema.parse(result?.payload ?? {})
       .polygons.map((polygon, index) => ({
@@ -242,7 +266,8 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
       createdAt,
       location,
       sop: sopList.length > 0 ? sopList.join("\n") : null,
-      description: "Coming soon, under construction.", // placeholder until the ML team's real column lands
+      description,
+      graph,
       imageUrl: sceneImageUrl(card.s3Key, card.s3Bucket),
       imageWidth,
       imageHeight,
