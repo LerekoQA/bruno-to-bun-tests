@@ -43,7 +43,7 @@ export const accountKeyholdersRelations = relations(accountKeyholders, ({ one })
 
 export const accountKeyholderCreateDtoSchema = z.object({
   name: boundedString(256),
-  phone: z.e164(),
+  phone: z.e164("Invalid phone number. Please enter the phone number with the country code at the beginning, e.g. +27821234567"),
   email: z.email().nullish(),
   address: boundedString(500).nullish(),
   notes: boundedString(500).nullish(),
