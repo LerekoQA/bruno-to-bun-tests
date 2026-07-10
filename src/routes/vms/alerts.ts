@@ -82,11 +82,19 @@ alertsRouter.get(
     const { limit, cursor, ...filters } = c.req.valid("query");
 
     try {
-      if (filters.siteIds?.length && !(await canVmsAccessSites(filters.siteIds, userId, orgIds))) {
+      const scopedSiteIds = await resolveScopedSiteIds(filters.siteIds, userId, orgIds);
+      if (scopedSiteIds === null) {
         return c.json({ errorMessage: "Forbidden" }, 403);
       }
+      if (!scopedSiteIds.length) {
+        return c.json({ totalAlerts: 0, alerts: [] });
+      }
 
-      const { alerts, totalAlerts, timeTakenMs, nextCursor } = await searchAlerts(orgIds, filters, { cursor, limit });
+      const { alerts, totalAlerts, timeTakenMs, nextCursor } = await searchAlerts(
+        orgIds,
+        { ...filters, siteIds: scopedSiteIds },
+        { cursor, limit },
+      );
       logger.debug(`Found ${alerts.length} alerts in ${timeTakenMs}ms`);
 
       const alertsWithUrls = await Promise.all(
