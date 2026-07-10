@@ -8,6 +8,14 @@ export { encryptDolynkPassword } from "./utils";
 
 const logger = baseLogger.child({ label: "DOLYNK-CLIENT" });
 
+export const DOLYNK_ACTIVATION_STATUS = {
+  PENDING: 0,
+  ACTIVE: 1,
+  REFUSED: 2,
+} as const;
+
+export type DolynkDevice = { deviceId: string; deviceName?: string; activationStatus: number };
+
 type DolynkResponse<T> = { data: T; status: number; ok: boolean };
 
 async function parseResponse<T>(res: Response): Promise<DolynkResponse<T>> {
@@ -118,7 +126,7 @@ export class DolynkClient {
       json: { deviceTypes: [1] },
       headers: { UserAccessToken: userAccessToken },
     });
-    return parseResponse<{ data?: { activationStatus: number }[] }>(res);
+    return parseResponse<{ data?: DolynkDevice[] }>(res);
   }
 }
 

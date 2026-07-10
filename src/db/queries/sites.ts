@@ -126,8 +126,8 @@ export async function getSiteMetaBySiteIds(siteIds: ModelId[]) {
     .where(and(inArray(alertEndPoints.siteId, siteIds), eq(alertEndPoints.endPointType, "web"), eq(alertEndPoints.enabled, true)));
 }
 
-export async function getSiteOrgId(siteId: ModelId) {
-  const [site] = await db.select({ orgId: sites.orgId }).from(sites).where(eq(sites.id, siteId)).limit(1);
+export async function getSiteOrgId(siteId: ModelId): Promise<ModelId | undefined> {
+  const [site] = await db.select({ orgId: sites.orgId }).from(sites).where(eq(sites.id, siteId));
   return site?.orgId;
 }
 

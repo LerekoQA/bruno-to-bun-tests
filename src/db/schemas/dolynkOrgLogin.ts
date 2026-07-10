@@ -8,6 +8,7 @@ export const dolynkOrgLogin = pgTable(
     id: serial().primaryKey(),
     orgId: integer()
       .notNull()
+      .unique("uq_dolynk_org_login_org_id")
       .references(() => orgs.id),
     companyId: text(),
     companyEmail: text().unique("uq_dolynk_org_login_company_email"),

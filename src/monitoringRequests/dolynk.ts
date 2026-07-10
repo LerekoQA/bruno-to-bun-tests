@@ -1,29 +1,33 @@
-import { eq } from "drizzle-orm";
 import { HTTPError } from "ky";
-import { db } from "../db";
+import { getDolynkLoginForOrg, getDolynkLoginRows } from "../db/queries/dolynkOrgLogin";
 import { getSubOrgs } from "../db/queries/org";
-import { dolynkOrgLogin } from "../db/schemas/dolynkOrgLogin";
-import { sites } from "../db/schemas/sites";
+import { getSiteOrgId } from "../db/queries/sites";
 import { deepApiClient } from "../deepapi/client";
-import { dolynkClient, encryptDolynkPassword } from "../dolynk/client";
-import type { MonitoringAcceptBody, MonitoringMessagesBody } from "../models/monitoringRequests/schema";
+import { DOLYNK_ACTIVATION_STATUS, dolynkClient, encryptDolynkPassword } from "../dolynk/client";
+import type {
+  MonitoringAcceptBody,
+  MonitoringMessagesBody,
+  MonitoringRejectBody,
+  MonitoringRequestDevice,
+} from "../models/monitoringRequests/schema";
 import { logger as baseLogger } from "../util/logger";
+import { type DolynkLoginRow, filterPendingDevices, MonitoringFetchError, toMonitoringRequestGroup } from "./dolynkGroups";
 import type { MonitoringProvider, MonitoringResponse } from "./types";
 
 const logger = baseLogger.child({ label: "DOLYNK-PROVIDER" });
 
 export class DolynkProvider implements MonitoringProvider {
-  private async getUserAccessToken(username: string, password: string): Promise<{ token: string } | MonitoringResponse> {
+  private async getUserAccessToken(username: string, password: string): Promise<string> {
     if (!dolynkClient) {
       logger.error("Dolynk client is not configured");
-      return { data: { errorMessage: "Internal server error" }, status: 500 };
+      throw new MonitoringFetchError("Internal server error", 500);
     }
 
     const { data: saltData } = await dolynkClient.getSalt(username);
     const { salt, random } = saltData?.data ?? {};
     if (!salt || !random) {
       logger.error("Dolynk getSalt returned unexpected payload", { saltData });
-      return { data: { errorMessage: "Failed to authenticate with Dolynk" }, status: 502 };
+      throw new MonitoringFetchError("Failed to authenticate with Dolynk");
     }
 
     const encryptedPassword = encryptDolynkPassword(password, salt, random);
@@ -31,20 +35,52 @@ export class DolynkProvider implements MonitoringProvider {
     const token = loginData?.data?.userAccessToken;
     if (!token) {
       logger.error("Dolynk login returned no UserAccessToken", { loginData });
-      return { data: { errorMessage: "Failed to authenticate with Dolynk" }, status: 502 };
+      throw new MonitoringFetchError("Failed to authenticate with Dolynk");
     }
 
-    return { token };
+    return token;
   }
 
-  private async loginForOrg(orgId: number): Promise<{ token: string } | MonitoringResponse> {
-    const [credentials] = await db.select().from(dolynkOrgLogin).where(eq(dolynkOrgLogin.orgId, orgId));
-    if (!credentials?.companyEmail || !credentials.password) {
-      logger.error("No Dolynk credentials found for org", { orgId });
-      return { data: { errorMessage: "Dolynk credentials not configured for this org" }, status: 404 };
+  // TODO: credentials.password is currently stored as plaintext; encryption at rest is being added in a separate PR.
+  private async loginWithStoredCredentials(credentials: { companyEmail: string | null; password: string | null }): Promise<string> {
+    if (!credentials.companyEmail || !credentials.password) {
+      throw new MonitoringFetchError("Dolynk credentials not configured for this org", 404);
     }
 
     return this.getUserAccessToken(credentials.companyEmail, credentials.password);
+  }
+
+  private async loginForOrg(orgId: number): Promise<string> {
+    const credentials = await getDolynkLoginForOrg(orgId);
+    if (!credentials) {
+      logger.error("No Dolynk credentials found for org", { orgId });
+      throw new MonitoringFetchError("Dolynk credentials not configured for this org", 404);
+    }
+
+    return this.loginWithStoredCredentials(credentials);
+  }
+
+  private toErrorResponse(err: unknown): MonitoringResponse {
+    if (err instanceof MonitoringFetchError) {
+      return { data: { errorMessage: err.message }, status: err.status };
+    }
+    throw err;
+  }
+
+  private async fetchPendingDevices(row: DolynkLoginRow): Promise<MonitoringRequestDevice[]> {
+    const token = await this.loginWithStoredCredentials(row);
+    if (!dolynkClient) {
+      throw new MonitoringFetchError("Internal server error", 500);
+    }
+
+    // TODO: handle pagination
+    const { data: resData, ok } = await dolynkClient.getDeviceList(token);
+    if (!ok) {
+      logger.error("Dolynk getDeviceList failed", { orgId: row.orgId, resData });
+      throw new MonitoringFetchError("Failed to fetch device list from Dolynk");
+    }
+
+    return filterPendingDevices(resData.data);
   }
 
   async fetchMessages(params: MonitoringMessagesBody): Promise<MonitoringResponse> {
@@ -53,15 +89,20 @@ export class DolynkProvider implements MonitoringProvider {
       return { data: { errorMessage: "Internal server error" }, status: 500 };
     }
 
-    const loginResult = await this.loginForOrg(params.orgId);
-    if ("status" in loginResult) {
-      return loginResult;
-    }
+    const rows = await getDolynkLoginRows(params.orgId, params.includeSubOrgs);
+    const groups = await Promise.all(
+      rows.map(row =>
+        this.fetchPendingDevices(row).then(
+          devices => toMonitoringRequestGroup(row, { status: "fulfilled", value: devices }),
+          reason => {
+            logger.error("Failed to fetch Dolynk monitoring requests for org", { orgId: row.orgId, err: reason });
+            return toMonitoringRequestGroup(row, { status: "rejected", reason });
+          },
+        ),
+      ),
+    );
 
-    // TODO: handle pagination
-    const { data: resData, status } = await dolynkClient.getDeviceList(loginResult.token);
-    const pending = (resData.data ?? []).filter(d => d.activationStatus === 0);
-    return { data: { ...resData, data: pending }, status };
+    return { data: { data: groups }, status: 200 };
   }
 
   async acceptRequest(params: MonitoringAcceptBody): Promise<MonitoringResponse> {
@@ -70,23 +111,25 @@ export class DolynkProvider implements MonitoringProvider {
       return { data: { errorMessage: "Internal server error" }, status: 500 };
     }
 
-    const { orgId, deviceIds, siteId } = params;
+    const { orgId: arcOrgId, deviceIds, siteId } = params;
 
-    const [site] = await db.select({ orgId: sites.orgId }).from(sites).where(eq(sites.id, siteId));
-    if (!site) {
+    const siteOrgId = await getSiteOrgId(siteId);
+    if (siteOrgId === undefined) {
       return { data: { errorMessage: "Site not found" }, status: 404 };
     }
 
-    if (site.orgId !== orgId) {
-      const subOrgs = await getSubOrgs(orgId, true);
-      if (!subOrgs?.find(org => org.id === site.orgId)) {
+    if (siteOrgId !== arcOrgId) {
+      const subOrgs = await getSubOrgs(arcOrgId, true);
+      if (!subOrgs?.find(org => org.id === siteOrgId)) {
         return { data: { errorMessage: "Site does not belong to the specified org" }, status: 400 };
       }
     }
 
-    const loginResult = await this.loginForOrg(orgId);
-    if ("status" in loginResult) {
-      return loginResult;
+    let token: string;
+    try {
+      token = await this.loginForOrg(arcOrgId);
+    } catch (err) {
+      return this.toErrorResponse(err);
     }
 
     const created: string[] = [];
@@ -108,7 +151,7 @@ export class DolynkProvider implements MonitoringProvider {
     }
 
     if (created.length > 0) {
-      const { data: activationData, ok } = await dolynkClient.setActivationStatus(loginResult.token, created, 1);
+      const { data: activationData, ok } = await dolynkClient.setActivationStatus(token, created, DOLYNK_ACTIVATION_STATUS.ACTIVE);
       if (!ok || !activationData.success) {
         logger.error("Dolynk setActivationStatus failed", { created, activationData });
         failures.push(...created.map(deviceId => ({ deviceId, msg: activationData.msg ?? "Failed to activate device on Dolynk" })));
@@ -121,6 +164,30 @@ export class DolynkProvider implements MonitoringProvider {
     }
 
     return { data: { message: "Devices accepted and activated", accepted }, status: 200 };
+  }
+
+  async rejectRequest(params: MonitoringRejectBody): Promise<MonitoringResponse> {
+    if (!dolynkClient) {
+      logger.error("Dolynk client is not configured");
+      return { data: { errorMessage: "Internal server error" }, status: 500 };
+    }
+
+    const { orgId, deviceIds } = params;
+
+    let token: string;
+    try {
+      token = await this.loginForOrg(orgId);
+    } catch (err) {
+      return this.toErrorResponse(err);
+    }
+
+    const { data, ok } = await dolynkClient.setActivationStatus(token, deviceIds, DOLYNK_ACTIVATION_STATUS.REFUSED);
+    if (!ok || !data.success) {
+      logger.error("Dolynk setActivationStatus (refuse) failed", { orgId, deviceIds, data });
+      return { data: { errorMessage: data.msg ?? "Failed to reject devices on Dolynk" }, status: 502 };
+    }
+
+    return { data: {}, status: 200 };
   }
 }
 

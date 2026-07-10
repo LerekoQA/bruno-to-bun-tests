@@ -15,6 +15,7 @@ export default defineConfig({
     "billing_rate",
     "data_origin",
     "deepalert_user",
+    "dolynk_org_login",
     "dyndns_configuration",
     "hub",
     "org",

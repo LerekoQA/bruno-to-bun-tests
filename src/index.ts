@@ -87,8 +87,8 @@ app.route("/analytics", analyticsRouter);
 app.route("/vms", vmsRouter);
 app.route("/wireguard", wireguardRouter);
 app.route("/noip", noipRouter);
-app.route("/search", searchRouter);
 app.route("/sceneiq", sceneIqRouter);
+app.route("/search", searchRouter);
 app.route("/monitoring-requests", monitoringRequestsRouter);
 
 // OpenAPI and Swagger UI
