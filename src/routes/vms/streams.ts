@@ -1,29 +1,17 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
-import { sign } from "hono/jwt";
-import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
 
 import { getSensorById, getSensorsByIds } from "../../db/queries/sensors";
 import { canVmsAccessSensor } from "../../guards/vmsAccess";
 import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
 import { ModelIdSchema } from "../../models/common/modelId";
+import { fetchSensorStream } from "../../streaming/client";
 import { zQueryId } from "../../util/zodHelpers";
 
 const streamsRouter = new Hono<{ Variables: VmsValidatedVariables }>();
-const STREAMING_SERVER_URL = process.env.DA_STREAMING_SERVER_URL ?? "";
-const STREAMING_JWT_SECRET = process.env.DA_STREAMING_JWT_SECRET ?? "";
-
-const upstreamStreamResponseSchema = z.object({
-  hls_url: z.string(),
-  token: z.string(),
-});
 
 streamsRouter.get("/:sensorId", zValidator("param", z.object({ sensorId: zQueryId })), async c => {
-  if (!STREAMING_JWT_SECRET || !STREAMING_SERVER_URL) {
-    return c.json({ errorMessage: "streaming service misconfigured" }, 500);
-  }
-
   const { sensorId } = c.req.valid("param");
   const { userId } = c.get("user");
   const { orgIds } = c.get("claims");
@@ -39,38 +27,17 @@ streamsRouter.get("/:sensorId", zValidator("param", z.object({ sensorId: zQueryI
       return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
-    const streamingJwt = await sign(
-      { user_claims: { site_ids: [sensor.siteId] }, exp: Math.floor(Date.now() / 1000) + 60 },
-      STREAMING_JWT_SECRET,
-      "HS256",
-    );
-
-    const res = await fetch(`${STREAMING_SERVER_URL}/stream?sensor_id_str=${encodeURIComponent(sensor.sensorIdStr)}`, {
-      headers: { Authorization: `Bearer ${streamingJwt}` },
-    });
-    if (!res.ok) {
-      const body = (await res.text().catch(() => "")).trim();
-      if (res.status >= 400 && res.status < 500) {
-        return c.json({ errorMessage: body || "streaming service rejected request" }, res.status as ContentfulStatusCode);
-      }
-      return c.json({ errorMessage: "streaming service unavailable" }, 502);
+    const stream = await fetchSensorStream(sensor);
+    if (!stream.ok) {
+      return c.json({ errorMessage: stream.message }, stream.status);
     }
-
-    const parsed = upstreamStreamResponseSchema.safeParse(await res.json());
-    if (!parsed.success) {
-      return c.json({ errorMessage: "invalid streaming service response" }, 502);
-    }
-    return c.json({ sensorId: sensor.id, hlsUrl: parsed.data.hls_url, token: parsed.data.token });
+    return c.json({ sensorId: sensor.id, hlsUrl: stream.hlsUrl, token: stream.token });
   } catch {
     return c.json({ errorMessage: "Failed to fetch stream" }, 500);
   }
 });
 
 streamsRouter.post("/batch", zValidator("json", z.object({ sensorIds: z.array(ModelIdSchema).min(1).max(20) })), async c => {
-  if (!STREAMING_JWT_SECRET || !STREAMING_SERVER_URL) {
-    return c.json({ errorMessage: "streaming service misconfigured" }, 500);
-  }
-
   const { sensorIds } = c.req.valid("json");
   const { userId } = c.get("user");
   const { orgIds } = c.get("claims");
@@ -89,28 +56,11 @@ streamsRouter.post("/batch", zValidator("json", z.object({ sensorIds: z.array(Mo
       throw Object.assign(new Error("forbidden"), { status: 403 });
     }
 
-    const streamingJwt = await sign(
-      { user_claims: { site_ids: [sensor.siteId] }, exp: Math.floor(Date.now() / 1000) + 60 },
-      STREAMING_JWT_SECRET,
-      "HS256",
-    );
-
-    const res = await fetch(`${STREAMING_SERVER_URL}/stream?sensor_id_str=${encodeURIComponent(sensor.sensorIdStr)}`, {
-      headers: { Authorization: `Bearer ${streamingJwt}` },
-    });
-    if (!res.ok) {
-      const body = (await res.text().catch(() => "")).trim();
-      if (res.status >= 400 && res.status < 500) {
-        throw Object.assign(new Error(body || "streaming service rejected request"), { status: res.status });
-      }
-      throw Object.assign(new Error("streaming service unavailable"), { status: 502 });
+    const stream = await fetchSensorStream(sensor);
+    if (!stream.ok) {
+      throw Object.assign(new Error(stream.message), { status: stream.status });
     }
-
-    const parsed = upstreamStreamResponseSchema.safeParse(await res.json());
-    if (!parsed.success) {
-      throw Object.assign(new Error("invalid streaming service response"), { status: 502 });
-    }
-    return { sensorId: sensor.id, hlsUrl: parsed.data.hls_url, token: parsed.data.token };
+    return { sensorId: sensor.id, hlsUrl: stream.hlsUrl, token: stream.token };
   }
 
   const results = await Promise.allSettled(sensorIds.map(fetchStream));

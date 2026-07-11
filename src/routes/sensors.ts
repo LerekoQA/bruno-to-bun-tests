@@ -9,6 +9,7 @@ import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { UpdateExclusionZonesBodySchema } from "../models/sensorExclusionZones";
 import { Permissions, Resource } from "../models/user/permissions";
+import { fetchSensorStream } from "../streaming/client";
 import { addLogContext, logger as baseLogger } from "../util/logger";
 import { zQueryArray, zQueryBool, zQueryId, zQueryValidator } from "../util/zodHelpers";
 
@@ -74,6 +75,37 @@ sensorRouter.put(
         logger,
       );
       return c.json(updated);
+    } catch (error) {
+      logger.error(error);
+      return c.json({ errorMessage: "Internal Server Error" }, 500);
+    }
+  },
+);
+
+sensorRouter.get(
+  "/:sensorId/stream",
+  zValidator("param", z.object({ sensorId: zQueryId })),
+  checkPermissions([Resource.Sensor, Permissions.Update]),
+  async c => {
+    const { sensorId } = c.req.valid("param");
+
+    const sensor = await getSensorById(sensorId);
+    if (!sensor) {
+      return c.json({ errorMessage: "Sensor not found" }, 404);
+    }
+    addLogContext(c, { siteId: sensor.siteId });
+
+    const siteAccess = await canAccessSite(sensor.siteId, c);
+    if (!siteAccess) {
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    try {
+      const stream = await fetchSensorStream(sensor);
+      if (!stream.ok) {
+        return c.json({ errorMessage: stream.message }, stream.status);
+      }
+      return c.json({ hlsUrl: stream.hlsUrl, token: stream.token });
     } catch (error) {
       logger.error(error);
       return c.json({ errorMessage: "Internal Server Error" }, 500);

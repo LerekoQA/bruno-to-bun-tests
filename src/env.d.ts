@@ -45,6 +45,10 @@ declare module "bun" {
     DA_VMS_ACCESS_TOKEN_EXPIRY_SECS?: string;
     DA_VMS_REFRESH_TOKEN_EXPIRY_SECS?: string;
 
+    // Live streaming (mediamtx RTSP->HLS proxy)
+    DA_STREAMING_SERVER_URL?: string;
+    DA_STREAMING_JWT_SECRET?: string;
+
     // Primary alert S3
     DA_S3_ALERT_URL: string;
     DA_S3_ALERT_BUCKET: string;
