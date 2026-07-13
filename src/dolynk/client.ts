@@ -1,5 +1,5 @@
+import ky, { type KyInstance, type Options } from "ky";
 import { randomUUID } from "node:crypto";
-import ky, { type KyInstance } from "ky";
 
 import { logger as baseLogger } from "../util/logger";
 import { makeSign } from "./utils";
@@ -99,34 +99,72 @@ export class DolynkClient {
     }
   }
 
+  // ponytail: on network/parse failure returns ok:false with a { success, msg } body cast to T —
+  // every caller checks `!ok || !data.success` before trusting fields, so the cast is safe.
+  private async post<T>(url: string, options?: Options): Promise<DolynkResponse<T>> {
+    try {
+      const res = await this.api.post(url, options);
+      return await parseResponse<T>(res);
+    } catch (err) {
+      logger.error(`Dolynk request failed: ${url}`, { err });
+      return { data: { success: false, msg: "Dolynk request failed" } as T, status: 0, ok: false };
+    }
+  }
+
   async getSalt(email: string) {
-    const res = await this.api.post("api-converter/user/getSalt", {
+    return this.post<{ data?: { salt?: string; random?: string } }>("api-converter/user/getSalt", {
       json: { accountEmail: email.toLowerCase(), saltType: "2" },
     });
-    return parseResponse<{ data?: { salt?: string; random?: string } }>(res);
   }
 
   async accountLogin(email: string, encryptedPassword: string) {
-    const res = await this.api.post("api-converter/user/login", {
+    return this.post<{ data?: { userAccessToken?: string } }>("api-converter/user/login", {
       json: { accountEmail: email.toLowerCase(), password: encryptedPassword },
     });
-    return parseResponse<{ data?: { userAccessToken?: string } }>(res);
   }
 
   async setActivationStatus(userAccessToken: string, deviceIds: string[], activationStatus: number) {
-    const res = await this.api.post("api-converter/device/setActivationStatus", {
+    return this.post<{ success?: boolean; msg?: string }>("api-converter/device/setActivationStatus", {
       json: { deviceIds, activationStatus },
       headers: { UserAccessToken: userAccessToken },
     });
-    return parseResponse<{ success?: boolean; msg?: string }>(res);
   }
 
   async getDeviceList(userAccessToken: string) {
-    const res = await this.api.post("api-converter/device/getDeviceList", {
+    return this.post<{ data?: DolynkDevice[] }>("api-converter/device/getDeviceList", {
       json: { deviceTypes: [1] },
       headers: { UserAccessToken: userAccessToken },
     });
-    return parseResponse<{ data?: DolynkDevice[] }>(res);
+  }
+
+  async getEmailCode(email: string) {
+    return this.post<{ code: string; success: boolean; data: null; msg: string }>("api-converter/user/getEmailCode", {
+      json: { accountEmail: email.toLowerCase(), handleType: "1", languageCode: "en-US" },
+    });
+  }
+
+  async getAreaInfo(payload: { type: "1" } | { type: "2"; countryCode: string } | { type: "3"; countryCode: string; stateCode: string }) {
+    return this.post<{ code: string; success: boolean; data: unknown[]; msg: string }>("api-converter/user/v2/getAreaInfo", {
+      json: payload,
+    });
+  }
+
+  async registerArc(payload: {
+    companyName: string;
+    accountEmail: string;
+    username: string;
+    password: string;
+    msgCode: string;
+    companyAddress: string;
+    countryCode: string;
+    stateCode: string;
+    cityCode: string;
+    languageCode: string;
+    businessCoverageAreas: { countryCodeBiz: string; stateCodeBiz: string; cityCodeBiz: string }[];
+  }) {
+    return this.post<{ code: string; success: boolean; data: { companyId?: string } | null; msg: string }>("api-converter/user/register", {
+      json: payload,
+    });
   }
 }
 
