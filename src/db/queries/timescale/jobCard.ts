@@ -204,40 +204,46 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
     const exclusionLabel = `${subtype.charAt(0).toUpperCase()}${subtype.slice(1)} exclusion`;
     const imageWidth = card.imageWidth ?? REFERENCE_FRAME;
     const imageHeight = card.imageHeight ?? REFERENCE_FRAME;
-    const isHealthCard = card.type === "camera_health" && result?.payload != null;
+    // Unlike isHealthCard, must hold even before the payload has loaded.
+    const isHealthCardType = card.type === "camera_health";
+    const isHealthCard = isHealthCardType && result?.payload != null;
     // Health cards expose the raw model output (tideo_result.payload, e.g. {predictions:[{label,probability}]})
     // instead of job_card's own human-written description - the FE wants the structured data, not the prose.
     const description = isHealthCard ? JSON.stringify(result.payload) : card.description;
     const graph = isHealthCard ? JSON.stringify(result.payload) : null;
 
-    const zones: JobCard["zones"] = PolygonsSchema.parse(result?.payload ?? {})
-      .polygons.map((polygon, index) => ({
-        id: `excl-${index}`,
-        zoneType: ZoneType.Exclude,
-        category: ZoneCategory.Exclusion,
-        label: `${exclusionLabel} ${index + 1}`,
-        polygonNodes: polygon.vertices,
-      }))
-      .filter(zone => zone.polygonNodes.length > 0);
-    // Sensor's currently-configured exclusion zones, regardless of which (if any) job card
-    // proposed them - shown alongside the AI's suggestion so the operator has full context.
-    decodeExclusionZones(sensor?.config).forEach((zone, index) => {
-      zones.push({
-        id: `existing-${index}`,
-        zoneType: ZoneType.Exclude,
-        category: ZoneCategory.ExistingExclusion,
-        label: `Existing exclusion ${index + 1}`,
-        polygonNodes: zone.points,
+    // Health cards have no zones.
+    let zones: JobCard["zones"] = [];
+    if (!isHealthCardType) {
+      zones = PolygonsSchema.parse(result?.payload ?? {})
+        .polygons.map((polygon, index) => ({
+          id: `excl-${index}`,
+          zoneType: ZoneType.Exclude,
+          category: ZoneCategory.Exclusion,
+          label: `${exclusionLabel} ${index + 1}`,
+          polygonNodes: polygon.vertices,
+        }))
+        .filter(zone => zone.polygonNodes.length > 0);
+      // Sensor's currently-configured exclusion zones, regardless of which (if any) job card
+      // proposed them - shown alongside the AI's suggestion so the operator has full context.
+      decodeExclusionZones(sensor?.config).forEach((zone, index) => {
+        zones.push({
+          id: `existing-${index}`,
+          zoneType: ZoneType.Exclude,
+          category: ZoneCategory.ExistingExclusion,
+          label: `Existing exclusion ${index + 1}`,
+          polygonNodes: zone.points,
+        });
       });
-    });
-    for (const zone of alertZones(sensor?.advancedAlertZones, imageWidth, imageHeight)) {
-      zones.push({
-        id: `alert-${zone.name}`,
-        zoneType: ZoneType.Include,
-        category: ZoneCategory.Alert,
-        label: zone.name,
-        polygonNodes: zone.nodes,
-      });
+      for (const zone of alertZones(sensor?.advancedAlertZones, imageWidth, imageHeight)) {
+        zones.push({
+          id: `alert-${zone.name}`,
+          zoneType: ZoneType.Include,
+          category: ZoneCategory.Alert,
+          label: zone.name,
+          polygonNodes: zone.nodes,
+        });
+      }
     }
 
     const location: JobCard["location"] = [];
@@ -271,7 +277,7 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
       imageUrl: sceneImageUrl(card.s3Key, card.s3Bucket),
       imageWidth,
       imageHeight,
-      editable: true,
+      editable: !isHealthCardType,
       zones,
       auditTrail: [
         {
