@@ -14,6 +14,8 @@ declare module "bun" {
     DA_API_PORT?: string;
     DA_JWT_SECRET_KEY: string;
 
+    DA_ENVIRONMENT?: string;
+
     // Postgres
     DA_DB_CONNECTION_STRING: string;
     DA_TIMESCALE_DB_CONNECTION_STRING: string;

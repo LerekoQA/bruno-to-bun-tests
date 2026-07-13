@@ -1,22 +1,30 @@
+import "./instrument";
 import { swaggerUI } from "@hono/swagger-ui";
 import { OpenAPIHono } from "@hono/zod-openapi";
+import * as Sentry from "@sentry/bun";
 import { websocket } from "hono/bun";
 import { except } from "hono/combine";
 import { contextStorage } from "hono/context-storage";
 import { cors } from "hono/cors";
 import { logger as honoLogger } from "hono/logger";
 import { prettyJSON } from "hono/pretty-json";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 import packageDef from "../package.json";
+import { startAuraCalloutPoller } from "./aura/calloutPoller";
 import { checkDbConnection } from "./db";
 import { checkTimescaleConnection } from "./db/timescale";
 import { checkElasticConnection } from "./elastic";
 import { authFailsafe } from "./middleware/authFailsafe";
 import { decodeUser } from "./middleware/decodeUser";
+import { sentryRouteName } from "./middleware/sentryRouteName";
+import { startAlertStream } from "./realtime/alertStream";
+import { startBroadcastSubscriber } from "./realtime/broadcast";
 import alertsRouter from "./routes/alerts";
 import analyticsRouter from "./routes/analytics";
+import dolynkRouter from "./routes/dolynk";
 import eventsRouter from "./routes/events";
 import inferencesRouter from "./routes/inferences";
-import dolynkRouter from "./routes/dolynk";
+import monitoringRequestsRouter from "./routes/monitoringRequests";
 import noipRouter from "./routes/noip";
 import orgsRouter from "./routes/orgs";
 import rolesRouter from "./routes/roles";
@@ -28,18 +36,43 @@ import vmsRouter from "./routes/vms";
 import webRolesRouter from "./routes/webRoles";
 import wireguardRouter from "./routes/wireguard";
 import sceneIqRouter from "./sceneiq";
-import { startAuraCalloutPoller } from "./aura/calloutPoller";
-import { startAlertStream } from "./realtime/alertStream";
-import { startBroadcastSubscriber } from "./realtime/broadcast";
 import { redis } from "./util/cache";
 import { apiPrefix, checkConfig } from "./util/config";
+import { ApiError, ForbiddenError, NotFoundError } from "./util/errors";
 import { addLogContext, logger as baseLogger, customHonoLogFunction } from "./util/logger";
 import { startSnapshotJob } from "./util/scheduledJob";
-import monitoringRequestsRouter from "./routes/monitoringRequests";
 
 checkConfig();
 
 const app = new OpenAPIHono({ strict: false }).basePath(apiPrefix);
+
+// Map thrown domain errors to responses. Routes may `throw` these instead of catch-and-return; anything
+// unmapped falls through as a 500 and is captured by Sentry below (with the real stack).
+app.onError((err, c) => {
+  if (err instanceof NotFoundError) {
+    return c.json({ error: err.message }, 404);
+  }
+  if (err instanceof ForbiddenError) {
+    return c.json({ error: err.message }, 403);
+  }
+  if (err instanceof ApiError) {
+    return c.json({ error: err.message }, err.status as ContentfulStatusCode);
+  }
+  return c.json({ error: "Internal server error" }, 500);
+});
+
+// Only capture events that carry an actual thrown error (`c.error`) — status alone isn't enough, since the
+// codebase mostly catch-and-returns `c.json(..., 5xx)` with nothing thrown, which would send stackless junk.
+// Auth failures (401/403) are expected and excluded.
+const AUTH_ERROR_STATUSES = new Set([401, 403]);
+
+// Must be registered before any route/middleware below — Hono only runs middleware added via `.use()`
+// for routes registered AFTER it, so this can't be moved to the end without silently losing error capture.
+Sentry.setupHonoErrorHandler(app, {
+  shouldHandleError: c => Boolean(c.error) && !AUTH_ERROR_STATUSES.has(c.res.status),
+});
+app.use("/*", sentryRouteName);
+
 app.use("/*", cors());
 
 app.use(contextStorage());
@@ -73,6 +106,11 @@ app.get("/public/alive", async c => {
     return c.json({ ...info, message: "Elasticsearch not connected" }, 500);
   }
   return c.json(info);
+});
+
+// Throws so we can verify Sentry error capture in deployed environments.
+app.get("/public/debug-sentry", () => {
+  throw new Error("Sentry test error");
 });
 
 app.route("/users", usersRouter);
@@ -142,15 +180,21 @@ const serverLogger = baseLogger.child({ label: "SERVER" });
 // Graceful shutdown: stop the poll/read loops and close the reader's long-lived Redis connection, then
 // force-close active connections (open WS sockets would otherwise keep the server up). Without this the
 // default signal action kills the process mid-poll and drops the reader's blocking XREAD socket.
-function shutdown(signal: string): void {
+async function shutdown(signal: string): Promise<void> {
   serverLogger.info(`${signal} received, shutting down`);
   alertStream.stop();
   broadcastSubscriber.stop();
   auraCalloutPoller.stop();
   server.stop(true);
+  // Flush buffered Sentry events before exit — SIGTERM on a k8s rolling deploy would otherwise drop them.
+  await Sentry.close(2000);
   process.exit(0);
 }
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => {
+  void shutdown("SIGTERM");
+});
+process.on("SIGINT", () => {
+  void shutdown("SIGINT");
+});
 
 serverLogger.info(`listening on :${server.port}`);

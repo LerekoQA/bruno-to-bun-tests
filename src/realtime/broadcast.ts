@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/bun";
 import type { RedisClient } from "bun";
 import { type ServerEventModel, ServerEventSchema } from "../models/realtime/event.model";
 import type { Topic } from "../models/realtime/topic.model";
@@ -81,12 +82,16 @@ export function startBroadcastSubscriber(server: BroadcastPublisher): { stop: ()
         await closed;
       } catch (err) {
         logger.error("Broadcast subscriber error; retrying", err);
+        Sentry.captureException(err);
       }
       if (!stopped) {
         await Bun.sleep(RESUBSCRIBE_DELAY_MS);
       }
     }
-  })().catch(err => logger.error("Broadcast subscriber loop exited unexpectedly", err));
+  })().catch(err => {
+    logger.error("Broadcast subscriber loop exited unexpectedly", err);
+    Sentry.captureException(err);
+  });
 
   return {
     stop() {

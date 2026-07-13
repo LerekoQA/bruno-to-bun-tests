@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/bun";
 import { buildSensorNameMap } from "../../db/queries/timescale/alert";
 import { type StreamAlertRow, StreamAlertRowSchema } from "../../models/realtime/alert.model";
 import { ServerEventType } from "../../models/realtime/event.model";
@@ -122,6 +123,7 @@ export function startAlertReader(server: AlertServer): { stop: () => void } {
             continue; // re-read from the same cursor; don't advance past undelivered entries
           }
           logger.error(`Batch delivery failed ${deliveryFailures}x; delivering row-by-row to isolate poison alert(s)`, err);
+          Sentry.captureException(err);
           await deliverIsolating(rows, server);
           deliveryFailures = 0;
         }
@@ -131,12 +133,16 @@ export function startAlertReader(server: AlertServer): { stop: () => void } {
           break;
         }
         logger.error("Stream read error:", err);
+        Sentry.captureException(err);
         await Bun.sleep(1000);
       }
     }
   }
 
-  readLoop().catch(err => logger.error("Fatal reader error; loop exited", err));
+  readLoop().catch(err => {
+    logger.error("Fatal reader error; loop exited", err);
+    Sentry.captureException(err);
+  });
   logger.info("Alert reader started");
   return {
     stop() {

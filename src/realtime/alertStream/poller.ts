@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/bun";
 import type { RedisClient } from "bun";
 import { type AlertChangeRow, ChangeFeed, classifyFeed, fetchAlertChangesSince } from "../../db/queries/timescale/alert";
 import { redis } from "../../util/cache";
@@ -75,6 +76,7 @@ export function startAlertPoller(): { stop: () => void } {
         lastCheck = new Date(start);
       } catch (err) {
         logger.error("Poll error:", err);
+        Sentry.captureException(err);
       }
       const remaining = POLL_INTERVAL_MS - (Date.now() - start);
       if (remaining > 0) {
@@ -83,7 +85,10 @@ export function startAlertPoller(): { stop: () => void } {
     }
   }
 
-  pollLoop().catch(err => logger.error("Fatal poller error; loop exited", err));
+  pollLoop().catch(err => {
+    logger.error("Fatal poller error; loop exited", err);
+    Sentry.captureException(err);
+  });
   logger.info("Alert poller started");
   return {
     stop() {

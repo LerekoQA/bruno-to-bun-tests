@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/bun";
 import { getActiveHostnameCountSnapshotsBySubOrg } from "../db/queries/dyndnsConfigQueries";
 import { insertUsageSnapshots } from "../db/queries/usageSnapshotQueries";
 import { logger as baseLogger } from "./logger";
@@ -26,6 +27,7 @@ export function startSnapshotJob() {
       logger.info("Monthly usage snapshot completed");
     } catch (err) {
       logger.error("Monthly usage snapshot failed", { err });
+      Sentry.captureException(err);
     }
   });
 

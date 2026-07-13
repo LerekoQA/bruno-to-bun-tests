@@ -1,4 +1,5 @@
 import type { z } from "@hono/zod-openapi";
+import * as Sentry from "@sentry/bun";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { JwtVariables } from "hono/jwt";
@@ -39,6 +40,13 @@ export const decodeUser = createMiddleware<{ Variables: ValidatedVariables }>(as
     c.set("claims", validatedPayload.userClaims);
     c.set("tokenType", validatedPayload.type);
     addLogContext(c, { authUserId: validatedPayload.identity.userId });
+    Sentry.setUser({
+      id: validatedPayload.identity.userId,
+      username: validatedPayload.identity.username,
+      orgId: validatedPayload.userClaims.entryOrgId,
+      roles: validatedPayload.userClaims.roles,
+    });
+    Sentry.setTag("org_id", validatedPayload.userClaims.entryOrgId);
   } catch (error) {
     logger.error("JWT verification failed:", error);
     return c.json({ error: "Invalid or expired token" }, 401);

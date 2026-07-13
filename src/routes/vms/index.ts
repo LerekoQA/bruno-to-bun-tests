@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/bun";
 import { Hono } from "hono";
 import { except } from "hono/combine";
 import { requireWebAlertsRole } from "../../guards/webRole";
@@ -25,6 +26,10 @@ const unauthedPaths = [
   `${apiPrefix}/vms/ws`,
 ];
 
+vmsRouter.use("/*", async (_c, next) => {
+  Sentry.setTag("vms", true);
+  await next();
+});
 vmsRouter.use("/*", except(unauthedPaths, decodeVmsUser));
 vmsRouter.use("/*", except(unauthedPaths, requireWebAlertsRole));
 vmsRouter.route("/auth", authRouter);

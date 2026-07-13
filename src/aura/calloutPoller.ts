@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/bun";
 import { getOpenAuraCallouts, type OpenAuraCallout } from "../db/queries/timescale/alert";
 import { getAlertIndexesByIds, updateAlertAuraCallout } from "../elastic/alert";
 import type { ModelId } from "../models/common/modelId";
@@ -146,6 +147,7 @@ export function startAuraCalloutPoller(): { stop: () => void } {
         }
       } catch (err) {
         logger.error("Aura poll error:", err);
+        Sentry.captureException(err);
       }
       const remaining = POLL_INTERVAL_MS - (Date.now() - start);
       if (remaining > 0) {
@@ -154,7 +156,10 @@ export function startAuraCalloutPoller(): { stop: () => void } {
     }
   }
 
-  pollLoop().catch(err => logger.error("Fatal aura poller error; loop exited", err));
+  pollLoop().catch(err => {
+    logger.error("Fatal aura poller error; loop exited", err);
+    Sentry.captureException(err);
+  });
   logger.info(`Aura callout poller started (interval=${POLL_INTERVAL_MS}ms, lookback=${LOOKBACK_MS / ONE_DAY_MS}d)`);
   return {
     stop() {

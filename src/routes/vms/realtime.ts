@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/bun";
 import { type Context, Hono } from "hono";
 import { upgradeWebSocket } from "hono/bun";
 import type { WSEvents } from "hono/ws";
@@ -51,6 +52,7 @@ const createWsEvents = (c: Context<{ Variables: WsContextVariables }>): WSEvents
           siteCount = siteIds.length;
         } catch (err) {
           logger.error(`[user=${payload.userId} tab=${tabId}] failed to subscribe to sites`, err);
+          Sentry.captureException(err);
         }
         // Seed the re-auth watchdog with the access token's exp captured at /ticket (falls back to the
         // default TTL if absent); the first `auth` message re-arms it off the next token's exp.

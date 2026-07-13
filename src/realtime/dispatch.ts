@@ -1,4 +1,5 @@
 import type { z } from "@hono/zod-openapi";
+import * as Sentry from "@sentry/bun";
 import { verify } from "hono/jwt";
 import { getAccessibleSiteIds } from "../db/queries/sites";
 import type { ModelId } from "../models/common/modelId";
@@ -70,13 +71,23 @@ export async function handleMessage(ws: DeepAlertWSContext, message: string): Pr
   const event = result.data;
   logger.debug(`[user=${state.userId} tab=${state.tabId}] event=${event.type}`);
 
-  switch (event.type) {
-    case ClientEventType.PresenceLeave:
-      return handlePresenceLeave(state, event);
-    case ClientEventType.PresenceUpdate:
-      return handlePresenceUpdate(ws, state, event);
-    case ClientEventType.Auth:
-      return handleAuth(ws, state, event.token);
+  // Handlers run outside the HTTP request lifecycle, so an unexpected throw here would be an unhandled
+  // rejection the Hono error handler never sees — capture it explicitly.
+  try {
+    switch (event.type) {
+      case ClientEventType.PresenceLeave:
+        await handlePresenceLeave(state, event);
+        return;
+      case ClientEventType.PresenceUpdate:
+        await handlePresenceUpdate(ws, state, event);
+        return;
+      case ClientEventType.Auth:
+        await handleAuth(ws, state, event.token);
+        return;
+    }
+  } catch (err) {
+    logger.error(`[user=${state.userId} tab=${state.tabId}] error handling event=${event.type}`, err);
+    Sentry.captureException(err);
   }
 }
 

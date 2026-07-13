@@ -22,6 +22,7 @@
     "@hono/zod-openapi": "^1.4.0",
     "@hono/zod-validator": "^0.8.0",
     "@sendgrid/mail": "^8.1.6",
+    "@sentry/bun": "^10.64.0",
     "canvas": "^3.2.3",
     "date-fns": "^4.4.0",
     "drizzle-orm": "^0.45.2",
