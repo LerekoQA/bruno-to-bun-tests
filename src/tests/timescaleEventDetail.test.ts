@@ -6,8 +6,8 @@ import type { EventRow } from "../db/schemas/timescale/event";
 import type { EventFlagRow } from "../db/schemas/timescale/eventFlags";
 import type { EventReviewRow } from "../db/schemas/timescale/eventReview";
 import type { InferenceRow } from "../db/schemas/timescale/inference";
-import { uuidv7UpperBound } from "../util/uuidv7";
 import { mapAlertRowToDetail, mapEventRowToDetail, mapInferenceRowToDetail } from "../util/timescaleEventDetail";
+import { uuidv7UpperBound } from "../util/uuidv7";
 
 // Vendored required-field mirror of the frontend contract (management_gui schemas).
 const FeAlert = z.object({

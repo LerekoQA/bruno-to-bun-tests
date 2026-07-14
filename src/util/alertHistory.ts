@@ -6,8 +6,8 @@ import { getEventByIdTs } from "../db/queries/timescale/eventDetail";
 import type { EventRow } from "../db/schemas/timescale/event";
 import { type AlertHistoryItem, HistoryItemType } from "../models/alertHistory";
 import type { ModelId } from "../models/common/modelId";
-import { uuidv7ToMs } from "./uuidv7";
 import { SortOrder } from "../models/common/sort";
+import { uuidv7ToMs } from "./uuidv7";
 
 const HISTORY_WINDOW_MS = 10 * 60 * 1000;
 const SIDE_CAP = 10;

@@ -1,6 +1,6 @@
 import { canVmsAccessSites } from "../guards/vmsAccess";
 import type { ModelId } from "../models/common/modelId";
-import { type ParsedTopic, ParsedTopicSchema, TopicSchema, type Topic, TopicKind } from "../models/realtime/topic.model";
+import { type ParsedTopic, ParsedTopicSchema, type Topic, TopicKind, TopicSchema } from "../models/realtime/topic.model";
 
 export function parseTopic(topic: string): ParsedTopic | null {
   if (!TopicSchema.safeParse(topic).success) {

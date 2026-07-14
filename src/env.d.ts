@@ -88,6 +88,10 @@ declare module "bun" {
     DA_AURA_ENCRYPTION_KEY?: string;
     DA_AURA_ENCRYPTION_KEY_SECRET_NAME?: string;
 
+    // Dolynk
+    DA_DOLYNK_ENCRYPTION_KEY?: string;
+    DA_DOLYNK_ENCRYPTION_KEY_SECRET_NAME?: string;
+
     // DeepAPI
     DA_DEEPAPI_BASE_URL?: string;
     DA_DEEPAPI_TOKEN?: string;

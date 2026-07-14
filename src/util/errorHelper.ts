@@ -1,6 +1,6 @@
 import type { Context } from "hono";
-import { logger } from "./logger";
 import { ApiError } from "./errors";
+import { logger } from "./logger";
 
 export function errorTitle(error: Error | undefined): string {
   if (error instanceof ApiError && error.body) {

@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { ModelId } from "../../models/common/modelId";
-import { SensorHealthStatus } from "../../models/sensorHealth";
 import type { ExclusionZone } from "../../models/sensorExclusionZones";
+import { SensorHealthStatus } from "../../models/sensorHealth";
 import { logger } from "../../util/logger";
 import { db } from "../index";
 import { defaultReturningSensorColumns, sensors } from "../schemas/sensors";

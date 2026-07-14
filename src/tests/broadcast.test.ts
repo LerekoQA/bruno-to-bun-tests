@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { handleBroadcastMessage } from "../realtime/broadcast";
 import { ServerEventType } from "../models/realtime/event.model";
+import { handleBroadcastMessage } from "../realtime/broadcast";
 
 function stubServer() {
   const published: { topic: string; data: string }[] = [];

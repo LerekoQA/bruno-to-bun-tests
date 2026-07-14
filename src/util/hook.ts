@@ -1,4 +1,4 @@
-import { isHTTPError, type AfterResponseHook, type BeforeErrorHook, type BeforeRequestHook } from "ky";
+import { type AfterResponseHook, type BeforeErrorHook, type BeforeRequestHook, isHTTPError } from "ky";
 
 import { convertCase, toSnakeCase } from "./cases";
 import { ApiError, RateLimitError } from "./errors";

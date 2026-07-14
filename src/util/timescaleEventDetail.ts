@@ -1,8 +1,3 @@
-import type { AlertRow } from "../db/schemas/timescale/alert";
-import type { EventRow } from "../db/schemas/timescale/event";
-import type { EventFlagRow } from "../db/schemas/timescale/eventFlags";
-import type { EventReviewRow } from "../db/schemas/timescale/eventReview";
-import type { InferenceRow } from "../db/schemas/timescale/inference";
 import { getSensorNamesByIds } from "../db/queries/sensors";
 import { getSiteNamesByIds } from "../db/queries/sites";
 import {
@@ -15,7 +10,12 @@ import {
   getLatestReviewByAlertIds,
   getVideoForEvent,
 } from "../db/queries/timescale/eventDetail";
+import type { AlertRow } from "../db/schemas/timescale/alert";
+import type { EventRow } from "../db/schemas/timescale/event";
+import type { EventFlagRow } from "../db/schemas/timescale/eventFlags";
 import { FlaggableType } from "../db/schemas/timescale/eventFlags";
+import type { EventReviewRow } from "../db/schemas/timescale/eventReview";
+import type { InferenceRow } from "../db/schemas/timescale/inference";
 import { ReviewStatus } from "../models/elastic/event";
 import { type EventImageSource, EventImageSourceType } from "../models/events/share";
 import { getAlertImageUrl, getAlertVideoUrl } from "../s3";

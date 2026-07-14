@@ -2,12 +2,12 @@ import { z } from "zod";
 
 import type { ModelId } from "../models/common/modelId";
 import { DeepAlertEventSchema, type EventListItem, EventListItemSchema } from "../models/elastic/event";
-import { getSchemaKeys } from "../util/zodHelpers";
-import { elasticClient } from "./index";
-import { mapElasticHits } from "./util";
-import { buildCommonFilters } from "./queries";
 import { convertCase } from "../util/cases";
 import type { EventListBaseFilters } from "../util/events";
+import { getSchemaKeys } from "../util/zodHelpers";
+import { elasticClient } from "./index";
+import { buildCommonFilters } from "./queries";
+import { mapElasticHits } from "./util";
 
 export type EventPaginationCursor = { created: number; trackId: string };
 

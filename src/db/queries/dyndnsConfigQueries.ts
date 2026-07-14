@@ -1,7 +1,7 @@
 import { and, countDistinct, eq, type SQL } from "drizzle-orm";
 import type { ModelId } from "../../models/common/modelId";
 import { db } from "../index";
-import { dynDnsConfig, type DynDnsStatus } from "../schemas/dyndnsConfiguration";
+import { type DynDnsStatus, dynDnsConfig } from "../schemas/dyndnsConfiguration";
 import { orgs } from "../schemas/orgs";
 import { sites } from "../schemas/sites";
 

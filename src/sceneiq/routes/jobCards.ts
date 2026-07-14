@@ -1,21 +1,20 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
-
-import { getJobCardForAction, listJobCards, updateJobCardStatus } from "../../db/queries/timescale/jobCard";
 import { getSensorByEntityId, updateSensorExclusionZones } from "../../db/queries/sensors";
+import { getJobCardForAction, listJobCards, updateJobCardStatus } from "../../db/queries/timescale/jobCard";
 import { getUserById } from "../../db/queries/user";
 import { logEditSensorActivity, logJobCardActionActivity } from "../../elastic/userActivity";
 import { canAccessOrg } from "../../guards/orgAccess";
 import { checkPermissions } from "../../middleware/checkPermissions";
 import type { ValidatedVariables } from "../../middleware/decodeUser";
+import { MOCK_JOB_CARD_LIST } from "../../mock/sceneIqJobCards";
 import { Permissions, Resource } from "../../models/user/permissions";
 import { addLogContext, logger as baseLogger } from "../../util/logger";
 import { zQueryValidator } from "../../util/zodHelpers";
-import { MOCK_JOB_CARD_LIST } from "../../mock/sceneIqJobCards";
 import {
-  type JobCardActionResponse,
   JobCardActionRequestSchema,
+  type JobCardActionResponse,
   JobCardListQuerySchema,
   JobCardStatus,
   SCENEIQ_MOCK_DEFAULT,

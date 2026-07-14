@@ -24,13 +24,13 @@ import { fetchEvents, resolveEventImageUrl } from "../util/events";
 import { buildInferenceImageUrl } from "../util/inferenceImageToken";
 import { logger as baseLogger } from "../util/logger";
 import { ONE_HOUR_MS } from "../util/time";
-import { fetchEventsFromTimescale } from "../util/timescaleEvents";
 import {
   buildEventDetailFromTimescale,
   fetchEventDetailCoreFromTimescale,
   resolveSharedEventFromTimescale,
   resolveSharedImageUrlFromTimescale,
 } from "../util/timescaleEventDetail";
+import { fetchEventsFromTimescale } from "../util/timescaleEvents";
 import {
   buildQueryCursor,
   zEventIdParam,

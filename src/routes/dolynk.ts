@@ -5,11 +5,11 @@ import { z } from "zod";
 import { db } from "../db";
 import { dolynkOrgLogin } from "../db/schemas/dolynkOrgLogin";
 import { dolynkClient } from "../dolynk/client";
+import { encryptDolynkSecret } from "../dolynk/secrets";
 import { canAccessOrg } from "../guards/orgAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { Permissions, Resource } from "../models/user/permissions";
-import { encryptHex } from "../util/secretCrypto";
 import { logger as baseLogger } from "../util/logger";
 
 const logger = baseLogger.child({ label: "DOLYNK-ROUTER" });
@@ -103,12 +103,14 @@ dolynkRouter.post(
     }
 
     const { companyEmail, password } = c.req.valid("json");
-    const encryptionKey = process.env.DA_ENCRYPTION_KEY;
-    if (!encryptionKey) {
+
+    let encryptedPassword: string;
+    try {
+      encryptedPassword = await encryptDolynkSecret(password);
+    } catch (err) {
+      logger.error("Failed to encrypt Dolynk password", { err });
       return c.json({ message: "Encryption key not configured" }, 503);
     }
-
-    const encryptedPassword = await encryptHex(password, encryptionKey);
 
     const result = await db
       .update(dolynkOrgLogin)
@@ -216,19 +218,23 @@ dolynkRouter.post(
       return c.json({ message: "Dolynk client is not configured" }, 503);
     }
 
-    const encryptionKey = process.env.DA_ENCRYPTION_KEY;
-    if (!encryptionKey) {
+    const payload = c.req.valid("json");
+
+    // Encrypt before calling registerArc so a missing/broken encryption key
+    // fails fast instead of after the account has already been registered.
+    let encryptedPassword: string;
+    try {
+      encryptedPassword = await encryptDolynkSecret(payload.password);
+    } catch (err) {
+      logger.error("Failed to encrypt Dolynk password", { err });
       return c.json({ message: "Encryption key not configured" }, 503);
     }
 
-    const payload = c.req.valid("json");
     const res = await dolynkClient.registerArc(payload);
     if (!res.ok || !res.data.success) {
       logger.error(`registerArc failed: status=${res.status}, code=${res.data.code}, msg=${res.data.msg}`);
       return c.json({ message: res.data.msg }, 400);
     }
-
-    const encryptedPassword = await encryptHex(payload.password, encryptionKey);
     const values = {
       orgId,
       companyId: res.data.data?.companyId ?? null,

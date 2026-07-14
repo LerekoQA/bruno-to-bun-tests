@@ -1,5 +1,5 @@
-import sgMail from "@sendgrid/mail";
 import sgClient from "@sendgrid/client";
+import sgMail from "@sendgrid/mail";
 
 import { logger as baseLogger } from "../util/logger";
 

@@ -1,6 +1,6 @@
+import type { Logger } from "winston";
 import { type SiteDetailsUpdateDto, type SiteMetaDetails, siteMetaDetails } from "../db/schemas/sites";
 import { convertCase } from "./cases";
-import type { Logger } from "winston";
 
 export const extractSiteDetailsMeta = (meta: Record<string, unknown> | null | undefined, logger: Logger): SiteMetaDetails => {
   const details = (meta as { site_details?: unknown } | null)?.site_details ?? {};

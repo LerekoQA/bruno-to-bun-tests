@@ -4,6 +4,7 @@ import { getSubOrgs } from "../db/queries/org";
 import { getSiteOrgId } from "../db/queries/sites";
 import { deepApiClient } from "../deepapi/client";
 import { DOLYNK_ACTIVATION_STATUS, dolynkClient, encryptDolynkPassword } from "../dolynk/client";
+import { decryptDolynkSecret } from "../dolynk/secrets";
 import type {
   MonitoringAcceptBody,
   MonitoringMessagesBody,
@@ -41,13 +42,20 @@ export class DolynkProvider implements MonitoringProvider {
     return token;
   }
 
-  // TODO: credentials.password is currently stored as plaintext; encryption at rest is being added in a separate PR.
   private async loginWithStoredCredentials(credentials: { companyEmail: string | null; password: string | null }): Promise<string> {
     if (!credentials.companyEmail || !credentials.password) {
       throw new MonitoringFetchError("Dolynk credentials not configured for this org", 404);
     }
 
-    return this.getUserAccessToken(credentials.companyEmail, credentials.password);
+    let password: string;
+    try {
+      password = await decryptDolynkSecret(credentials.password);
+    } catch (err) {
+      logger.error("Failed to decrypt stored Dolynk password", { err });
+      throw new MonitoringFetchError("Dolynk credentials could not be decrypted", 500);
+    }
+
+    return this.getUserAccessToken(credentials.companyEmail, password);
   }
 
   private async loginForOrg(orgId: number): Promise<string> {

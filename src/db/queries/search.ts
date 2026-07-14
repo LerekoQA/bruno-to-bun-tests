@@ -1,4 +1,4 @@
-import { and, eq, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, or, type SQL, sql } from "drizzle-orm";
 
 import type { ModelId } from "../../models/common/modelId";
 import { SearchEntityType, type SearchResult } from "../../models/search";

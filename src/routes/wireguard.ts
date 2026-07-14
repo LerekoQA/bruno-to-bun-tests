@@ -14,11 +14,11 @@ import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { ModelIdSchema } from "../models/common/modelId";
 import { Permissions, Resource } from "../models/user/permissions";
+import { cameraScanSchema, TunnelRole, TunnelRoleSchema } from "../models/wireguard/schema";
 import { ForbiddenError, NotFoundError } from "../util/errors";
 import { addLogContext, logger as baseLogger } from "../util/logger";
 import { zQueryId } from "../util/zodHelpers";
-import { type WireguardClient, getWireguardClient } from "../wireguard/client";
-import { cameraScanSchema, TunnelRoleSchema, TunnelRole } from "../models/wireguard/schema";
+import { getWireguardClient, type WireguardClient } from "../wireguard/client";
 
 const logger = baseLogger.child({ label: "WIREGUARD-ROUTER" });
 const wireguardRouter = new Hono<{ Variables: ValidatedVariables }>();

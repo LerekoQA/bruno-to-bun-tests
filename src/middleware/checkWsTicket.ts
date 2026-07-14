@@ -1,7 +1,7 @@
-import { logger as baseLogger } from "../util/logger";
-import { WsQuerySchema } from "../models/realtime/query.model";
 import { createMiddleware } from "hono/factory";
+import { WsQuerySchema } from "../models/realtime/query.model";
 import { redeemTicket, type TicketPayload } from "../realtime/tickets";
+import { logger as baseLogger } from "../util/logger";
 
 const ticketLogger = baseLogger.child({ label: "WS-TICKET-GUARD" });
 

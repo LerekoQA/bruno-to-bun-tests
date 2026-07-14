@@ -1,4 +1,5 @@
 import { and, arrayOverlaps, eq, inArray, sql } from "drizzle-orm";
+import type { Logger } from "winston";
 import type { ModelId } from "../../models/common/modelId";
 import type { VmsSite } from "../../models/vms/site";
 import { anyTrue } from "../../util/promises";
@@ -11,7 +12,6 @@ import { orgs } from "../schemas/orgs";
 import { type SiteDetailsUpdateDto, sites, vmsSiteListColumns } from "../schemas/sites";
 import { arrayRemoveNulls } from "../utils";
 import { hasEnabledWebEndPoint } from "./alertEndPoints";
-import type { Logger } from "winston";
 
 export function siteAccessibleByOrg(orgIds: ModelId[]) {
   return and(eq(sites.enabled, true), arrayOverlaps(sites.orgTree, orgIds), hasEnabledWebEndPoint);

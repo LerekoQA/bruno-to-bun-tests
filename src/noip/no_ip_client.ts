@@ -1,25 +1,25 @@
 import ky, { type KyInstance } from "ky";
+import z from "zod";
 import {
-  CreateDdnsKeyResultSchema,
-  DdnsKeySchema,
-  ListDdnsKeysResultSchema,
-  RRSetSchema,
-  ZoneDetailSchema,
   type CreateDdnsKeyParams,
   type CreateDdnsKeyResult,
+  CreateDdnsKeyResultSchema,
   type CreateRRSetParams,
   type CreateZoneParams,
   type DdnsKey,
+  DdnsKeySchema,
   type DdnsUpdateParams,
   type DdnsUpdateResult,
   type ListDdnsKeysParams,
   type ListDdnsKeysResult,
+  ListDdnsKeysResultSchema,
   type NoIpClientOptions,
   type RRSet,
+  RRSetSchema,
   type ZoneDetail,
+  ZoneDetailSchema,
 } from "../models/noip/noIPScemas";
 import { afterResponse, beforeError, beforeRequest } from "../util/hook";
-import z from "zod";
 
 export class NoIpClient {
   private readonly api: KyInstance;

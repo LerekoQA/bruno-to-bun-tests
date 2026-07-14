@@ -1,15 +1,15 @@
-import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
+import { Hono } from "hono";
 
 import { searchHubs, searchOrgs, searchSensors, searchSites, searchUsers } from "../db/queries/search";
 import { bypassResourceCheck } from "../middleware/authFailsafe";
+import { testPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import type { SearchResult } from "../models/search";
 import { SearchEntityType, searchQuerySchema } from "../models/search";
 import { Permissions, Resource } from "../models/user/permissions";
-import { testPermissions } from "../middleware/checkPermissions";
-import { similarity } from "../util/similarity";
 import { logger as baseLogger } from "../util/logger";
+import { similarity } from "../util/similarity";
 
 const logger = baseLogger.child({ label: "SEARCH-ROUTER" });
 

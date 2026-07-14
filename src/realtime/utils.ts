@@ -1,11 +1,11 @@
-import type { WSContext } from "hono/ws";
-import type { ServerEventType, UserContextState } from "../models/realtime/event.model";
 import type { ServerWebSocket } from "bun";
+import type { WSContext } from "hono/ws";
+import type { ModelId } from "../models/common/modelId";
+import type { ServerEventType, UserContextState } from "../models/realtime/event.model";
 import type { Topic } from "../models/realtime/topic.model";
 import type { BroadcastEvent } from "./broadcast";
-import type { DeepAlertServerWebSocket, DeepAlertWSContext } from "./types";
-import type { ModelId } from "../models/common/modelId";
 import { siteTopic } from "./topics";
+import type { DeepAlertServerWebSocket, DeepAlertWSContext } from "./types";
 
 export const getBunSocket = (ws: DeepAlertWSContext): DeepAlertServerWebSocket | undefined => ws.raw;
 
