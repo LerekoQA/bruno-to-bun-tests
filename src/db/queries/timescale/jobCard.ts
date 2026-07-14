@@ -151,6 +151,7 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
   const entityIds = [...new Set(cards.map(c => c.entityId))];
   const sensorRows = await db
     .select({
+      id: sensors.id,
       entityId: sensors.entityId,
       sensorIdStr: sensors.sensorIdStr,
       humanName: sensors.humanName,
@@ -271,7 +272,7 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
       location.push({ id: String(site.id), label: site.name, level: LocationLevel.Site });
     }
     if (sensor?.humanName) {
-      location.push({ id: sensor.sensorIdStr, label: sensor.humanName, level: LocationLevel.Sensor });
+      location.push({ id: String(sensor.id), label: sensor.humanName, level: LocationLevel.Sensor });
     }
 
     const sopList =
