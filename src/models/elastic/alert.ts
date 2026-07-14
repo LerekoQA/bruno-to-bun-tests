@@ -31,7 +31,8 @@ const ReviewLogEntrySchema = z.object({
   content: z.string().optional(),
   created: zEpochDate,
   // Nullish, not optional: system writers (e.g. the Aura poller) record log_user_id: null.
-  logUserId: ModelIdSchema.nullish(),
+  // The python pipeline's auto-escalate writer records log_user_id: 0; normalize it to null.
+  logUserId: z.preprocess(v => (v === 0 ? null : v), ModelIdSchema.nullish()),
   logUsername: z.string().optional(),
   reviewStatus: z.string().optional(),
 });
