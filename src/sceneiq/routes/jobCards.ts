@@ -18,6 +18,8 @@ import {
   JobCardListQuerySchema,
   JobCardStatus,
   SCENEIQ_MOCK_DEFAULT,
+  type Zone,
+  ZoneCategory,
   ZoneType,
 } from "../models/jobCardList";
 
@@ -81,6 +83,7 @@ jobCardsRouter.post(
       let auditAction: string;
       let unpauseAt: Date | null = null;
       let notes: string | null = null;
+      let appliedZones: Zone[] | null = null;
       const activityDetail: { jobCardId: string; action: string; note?: string; unpauseAt?: string; rejectReasons?: string[] } = {
         jobCardId: card.id,
         action: "",
@@ -101,13 +104,21 @@ jobCardsRouter.post(
           // Alert zones are read-only display data sourced from sensor.advancedAlertZones, not
           // something this endpoint persists - drop them even if the FE echoes them back. Both
           // AI-suggested and existing-on-sensor zones are exclude-type and get persisted.
+          const exclusionZoneInputs = action.zones.filter(zone => zone.zoneType === ZoneType.Exclude);
           // sensor.config has no concept of a zone id (encodeExclusionZones only stores points),
           // so there's nothing to assign/preserve here - only the points matter.
-          const exclusionZones = action.zones
-            .filter(zone => zone.zoneType === ZoneType.Exclude)
-            .map(zone => ({ points: zone.polygonNodes }));
+          const exclusionZones = exclusionZoneInputs.map(zone => ({ points: zone.polygonNodes }));
 
           await updateSensorExclusionZones(sensor.id, exclusionZones);
+
+          // So the read view can show what was actually applied instead of the stale suggestion.
+          appliedZones = exclusionZoneInputs.map((zone, index) => ({
+            id: zone.id ?? `applied-${index}`,
+            zoneType: ZoneType.Exclude,
+            category: ZoneCategory.Exclusion,
+            label: zone.label,
+            polygonNodes: zone.polygonNodes,
+          }));
 
           await logEditSensorActivity(
             {
@@ -147,7 +158,7 @@ jobCardsRouter.post(
       }
       activityDetail.action = auditAction;
 
-      const updated = await updateJobCardStatus(card.id, status, unpauseAt, notes);
+      const updated = await updateJobCardStatus(card.id, status, unpauseAt, notes, appliedZones);
       if (!updated) {
         logger.warn("updateJobCardStatus: no Timescale job_card row for id; status write skipped", { jobCardId: card.id });
         return c.json({ errorMessage: "Job card no longer exists" }, 404);

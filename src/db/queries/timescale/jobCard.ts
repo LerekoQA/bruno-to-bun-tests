@@ -11,6 +11,7 @@ import {
   LocationLevel,
   RejectReasonSchema,
   ZoneCategory,
+  ZoneSchema,
   ZoneType,
 } from "../../../sceneiq/models/jobCardList";
 import { extractSensorSop } from "../../../util/sop";
@@ -46,6 +47,8 @@ const PolygonsSchema = z
     polygons: z.array(z.object({ vertices: z.array(z.object({ x: z.number().catch(0), y: z.number().catch(0) })).catch([]) })).catch([]),
   })
   .catch({ polygons: [] });
+
+const AppliedZonesSchema = z.array(ZoneSchema).catch([]);
 
 const ActivityDetailSchema = z.object({
   jobCardId: z.string(),
@@ -119,8 +122,13 @@ export async function updateJobCardStatus(
   status: JobCardStatus,
   unpauseAt: Date | null = null,
   notes: string | null = null,
+  applied: JobCard["zones"] | null = null,
 ): Promise<boolean> {
-  const updated = await timescale.update(jobCard).set({ status, unpauseAt, notes }).where(eq(jobCard.id, id)).returning({ id: jobCard.id });
+  const updated = await timescale
+    .update(jobCard)
+    .set({ status, unpauseAt, notes, applied })
+    .where(eq(jobCard.id, id))
+    .returning({ id: jobCard.id });
   return updated.length > 0;
 }
 
@@ -211,30 +219,39 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
     // instead of job_card's own human-written description - the FE wants the structured data, not the prose.
     const description = isHealthCard ? JSON.stringify(result.payload) : card.description;
     const graph = isHealthCard ? JSON.stringify(result.payload) : null;
+    const resolvedStatus = resolveStatus(card.status, card.unpauseAt);
+    // Terminal statuses are audit records - no longer editable.
+    const isTerminalStatus =
+      resolvedStatus === JobCardStatus.Done || resolvedStatus === JobCardStatus.Rejected || resolvedStatus === JobCardStatus.Replaced;
 
     // Health cards have no zones.
     let zones: JobCard["zones"] = [];
     if (!isHealthCardType) {
-      zones = PolygonsSchema.parse(result?.payload ?? {})
-        .polygons.map((polygon, index) => ({
-          id: `excl-${index}`,
-          zoneType: ZoneType.Exclude,
-          category: ZoneCategory.Exclusion,
-          label: `${exclusionLabel} ${index + 1}`,
-          polygonNodes: polygon.vertices,
-        }))
-        .filter(zone => zone.polygonNodes.length > 0);
-      // Sensor's currently-configured exclusion zones, regardless of which (if any) job card
-      // proposed them - shown alongside the AI's suggestion so the operator has full context.
-      decodeExclusionZones(sensor?.config).forEach((zone, index) => {
-        zones.push({
-          id: `existing-${index}`,
-          zoneType: ZoneType.Exclude,
-          category: ZoneCategory.ExistingExclusion,
-          label: `Existing exclusion ${index + 1}`,
-          polygonNodes: zone.points,
+      if (resolvedStatus === JobCardStatus.Done) {
+        // Suggestion is stale once done; existing_exclusion may belong to a later card.
+        zones = AppliedZonesSchema.parse(card.applied ?? []);
+      } else {
+        zones = PolygonsSchema.parse(result?.payload ?? {})
+          .polygons.map((polygon, index) => ({
+            id: `excl-${index}`,
+            zoneType: ZoneType.Exclude,
+            category: ZoneCategory.Exclusion,
+            label: `${exclusionLabel} ${index + 1}`,
+            polygonNodes: polygon.vertices,
+          }))
+          .filter(zone => zone.polygonNodes.length > 0);
+        // Sensor's currently-configured exclusion zones, regardless of which (if any) job card
+        // proposed them - shown alongside the AI's suggestion so the operator has full context.
+        decodeExclusionZones(sensor?.config).forEach((zone, index) => {
+          zones.push({
+            id: `existing-${index}`,
+            zoneType: ZoneType.Exclude,
+            category: ZoneCategory.ExistingExclusion,
+            label: `Existing exclusion ${index + 1}`,
+            polygonNodes: zone.points,
+          });
         });
-      });
+      }
       for (const zone of alertZones(sensor?.advancedAlertZones, imageWidth, imageHeight)) {
         zones.push({
           id: `alert-${zone.name}`,
@@ -248,13 +265,13 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
 
     const location: JobCard["location"] = [];
     if (org) {
-      location.push({ label: org.name, level: LocationLevel.Org });
+      location.push({ id: String(org.id), label: org.name, level: LocationLevel.Org });
     }
     if (site) {
-      location.push({ label: site.name, level: LocationLevel.Site });
+      location.push({ id: String(site.id), label: site.name, level: LocationLevel.Site });
     }
     if (sensor?.humanName) {
-      location.push({ label: sensor.humanName, level: LocationLevel.Sensor });
+      location.push({ id: sensor.sensorIdStr, label: sensor.humanName, level: LocationLevel.Sensor });
     }
 
     const sopList =
@@ -267,7 +284,7 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
       sensorId: sensor?.sensorIdStr ?? null,
       title: null,
       cardType: card.type,
-      status: resolveStatus(card.status, card.unpauseAt),
+      status: resolvedStatus,
       priority: derivePriority(card.severity, card.confidence),
       createdAt,
       location,
@@ -277,7 +294,7 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
       imageUrl: sceneImageUrl(card.s3Key, card.s3Bucket),
       imageWidth,
       imageHeight,
-      editable: !isHealthCardType,
+      editable: !isHealthCardType && !isTerminalStatus,
       zones,
       auditTrail: [
         {

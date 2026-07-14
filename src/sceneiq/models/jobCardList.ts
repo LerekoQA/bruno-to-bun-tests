@@ -54,6 +54,7 @@ export const ZoneInputSchema = ZoneSchema.extend({ id: z.string().optional() });
 export type ZoneInput = z.infer<typeof ZoneInputSchema>;
 
 export const LocationNodeSchema = z.object({
+  id: z.string(),
   label: z.string(),
   level: z.enum(LocationLevel),
 });
