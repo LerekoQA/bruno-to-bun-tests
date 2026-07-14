@@ -281,24 +281,28 @@ export function classifyFeed(row: AlertChangeRow): ChangeFeed {
   return ChangeFeed.Created;
 }
 
+// Optional site filter shared by the change feeds: undefined (poller, fleet-wide) adds no
+// condition; a list narrows each feed's alert scan/probe to those sites in SQL.
+const siteScope = (siteIds?: ModelId[]) => (siteIds?.length ? inArray(alert.siteId, siteIds) : undefined);
+
 // Created feed: alerts created since `since` (id >= sinceBound prunes chunks). New alerts are
 // unreviewed/unflagged, so we skip the event_review/event_flags laterals
-async function fetchCreatedSince(sinceBound: string): Promise<AlertChangeRow[]> {
+async function fetchCreatedSince(sinceBound: string, siteIds?: ModelId[]): Promise<AlertChangeRow[]> {
   const rows = await timescale
     .select({ ...vmsAlertListColumns(), lastUpdated: alert.lastUpdated })
     .from(alert)
-    .where(gte(alert.id, sinceBound));
+    .where(and(gte(alert.id, sinceBound), siteScope(siteIds)));
 
   return rows.map(row => ({ ...row, reviewId: null, reviewStatus: null, flagId: null, lastUpdatedBy: null }));
 }
 
 // Reviewed feed: alerts reviewed since `since`. Drives off the recent event_review slice, probing the
 // alert by PK (bounded to the last 24h via backBound), and carries the triggering review's id/status.
-async function fetchReviewedSince(sinceBound: string, backBound: string): Promise<AlertChangeRow[]> {
+async function fetchReviewedSince(sinceBound: string, backBound: string, siteIds?: ModelId[]): Promise<AlertChangeRow[]> {
   const a = timescale
     .select({ ...vmsAlertListColumns(), lastUpdated: alert.lastUpdated })
     .from(alert)
-    .where(and(eq(alert.id, eventReview.reviewableId), gte(alert.id, backBound)))
+    .where(and(eq(alert.id, eventReview.reviewableId), gte(alert.id, backBound), siteScope(siteIds)))
     .as("a");
 
   const rows = await timescale
@@ -317,11 +321,11 @@ async function fetchReviewedSince(sinceBound: string, backBound: string): Promis
 
 // Flagged feed: alerts flagged since `since`. Drives off the recent event_flags slice, probing the
 // alert by PK (bounded to the last 24h via backBound)
-async function fetchFlaggedSince(sinceBound: string, backBound: string): Promise<AlertChangeRow[]> {
+async function fetchFlaggedSince(sinceBound: string, backBound: string, siteIds?: ModelId[]): Promise<AlertChangeRow[]> {
   const a = timescale
     .select({ ...vmsAlertListColumns(), lastUpdated: alert.lastUpdated })
     .from(alert)
-    .where(and(eq(alert.id, eventFlags.flaggableId), gte(alert.id, backBound)))
+    .where(and(eq(alert.id, eventFlags.flaggableId), gte(alert.id, backBound), siteScope(siteIds)))
     .as("a");
 
   const r = timescale
@@ -359,7 +363,7 @@ async function fetchFlaggedSince(sinceBound: string, backBound: string): Promise
 // Updated feed: alerts whose row changed since `since` found via the last_updated partial index.
 // Bounded to the last 24h (id >= backBound) so chunk pruning still applies
 // the last_updated filter alone wouldn't prune (it's not the partition column).
-async function fetchUpdatedSince(since: Date, backBound: string): Promise<AlertChangeRow[]> {
+async function fetchUpdatedSince(since: Date, backBound: string, siteIds?: ModelId[]): Promise<AlertChangeRow[]> {
   const r = timescale
     .select({ id: eventReview.id, reviewStatus: eventReview.reviewStatus, reviewUserId: reviewActorUserId().as("review_user_id") })
     .from(eventReview)
@@ -380,7 +384,7 @@ async function fetchUpdatedSince(since: Date, backBound: string): Promise<AlertC
     })
     .from(alert)
     .leftJoinLateral(r, sql`true`)
-    .where(and(gt(alert.lastUpdated, since), gte(alert.id, backBound)));
+    .where(and(gt(alert.lastUpdated, since), gte(alert.id, backBound), siteScope(siteIds)));
 
   // The alert row carries no actor for a column bump; attribute to its latest review instead (e.g. an
   // aura update logs a review carrying the acting user). Null when the alert has no review yet.
@@ -388,18 +392,19 @@ async function fetchUpdatedSince(since: Date, backBound: string): Promise<AlertC
 }
 
 // Every alert created, reviewed, flagged, or updated since `since`: four id-bounded feeds (each per-feed
-// comment covers its own source/bounds) merged by alert id.
-export async function fetchAlertChangesSince(since: Date): Promise<AlertChangeRow[]> {
+// comment covers its own source/bounds) merged by alert id. `siteIds` narrows the feeds in SQL —
+// omit for the fleet-wide poller, pass a scope for per-client catch-up requests.
+export async function fetchAlertChangesSince(since: Date, siteIds?: ModelId[]): Promise<AlertChangeRow[]> {
   const sinceMs = since.getTime();
   const sinceBound = uuidv7LowerBound(sinceMs);
   const backBound = uuidv7LowerBound(Date.now() - ONE_DAY_MS);
   // All feeds share the poll-window lower bound; `since` is already widened by OVERLAP_WINDOW_MS in the
   // poller.
   const [created, reviewed, flagged, updated] = await Promise.all([
-    fetchCreatedSince(sinceBound),
-    fetchReviewedSince(sinceBound, backBound),
-    fetchFlaggedSince(sinceBound, backBound),
-    fetchUpdatedSince(since, backBound),
+    fetchCreatedSince(sinceBound, siteIds),
+    fetchReviewedSince(sinceBound, backBound, siteIds),
+    fetchFlaggedSince(sinceBound, backBound, siteIds),
+    fetchUpdatedSince(since, backBound, siteIds),
   ]);
   return mergeFeeds(created, reviewed, flagged, updated);
 }

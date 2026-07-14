@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getAuraClient } from "../../aura";
 import { AuraCalloutStatus, auraStatusReviewLog } from "../../aura/calloutStatus";
 import { getAccessibleSiteIds } from "../../db/queries/sites";
-import { getEscalatedAlerts, getUnreviewedAlerts } from "../../db/queries/timescale/alert";
+import { fetchAlertChangesSince, getEscalatedAlerts, getUnreviewedAlerts } from "../../db/queries/timescale/alert";
 import { getAlertByIdTs } from "../../db/queries/timescale/eventDetail";
 import {
   bulkUpdateAlertsStatus,
@@ -24,6 +24,8 @@ import type { ModelId } from "../../models/common/modelId";
 import { ReviewStatus } from "../../models/elastic/event";
 import { UserRole } from "../../models/user/userRole.enum";
 import type { VmsAlert } from "../../models/vms/alert.model";
+import { enrichSiteAlerts } from "../../realtime/alertStream/reader";
+import { toStreamAlertRow } from "../../realtime/alertStream/streamPayload";
 import { getAlertImageUrl, getAlertVideoUrl } from "../../s3";
 import { fetchAlertHistory } from "../../util/alertHistory";
 import { attachAlertImageUrls } from "../../util/alertImageUrls";
@@ -31,6 +33,7 @@ import { buildAlertThumbnailUrl } from "../../util/alertThumbnailToken";
 import { pushToExportQueue } from "../../util/cache";
 import { AuraApiError } from "../../util/errors";
 import { logger as baseLogger } from "../../util/logger";
+import { ONE_DAY_MS } from "../../util/time";
 import { isUuidV7, uuidv7ToMs } from "../../util/uuidv7";
 import { buildQueryCursor, zQueryArray, zQueryCursor, zQueryId, zQueryNumber, zQueryValidator } from "../../util/zodHelpers";
 
@@ -40,6 +43,10 @@ const userActionableStatuses = [ReviewStatus.Unreviewed, ReviewStatus.Escalated,
 // Bulk input accepts escalate_all (single-alert route uses escalated); persisted as "escalated".
 const bulkActionableStatuses = [ReviewStatus.Unreviewed, ReviewStatus.EscalateAll, ReviewStatus.Resolved, ReviewStatus.Done];
 const noteRequiredStatuses: ReadonlyArray<ReviewStatus> = [ReviewStatus.Escalated, ReviewStatus.Resolved];
+
+// More changes than this in one catch-up window means the client is cheaper off resyncing from the
+// full unreviewed/escalated feeds than replaying the delta.
+const CHANGES_MAX_ROWS = 500;
 
 const StatusUpdateBodySchema = z
   .object({
@@ -179,6 +186,50 @@ alertsRouter.get(
     } catch (err) {
       logger.error(err);
       return c.json({ errorMessage: "Failed to fetch unreviewed alerts" }, 500);
+    }
+  },
+);
+
+alertsRouter.get(
+  "/changes",
+  zQueryValidator(
+    z.object({
+      since: zQueryNumber,
+      siteIds: zQueryArray(zQueryId).optional(),
+    }),
+  ),
+  async c => {
+    const { userId } = c.get("user");
+    const { orgIds } = c.get("claims");
+    const { since, siteIds } = c.req.valid("query");
+
+    try {
+      const scopedSiteIds = await resolveScopedSiteIds(siteIds, userId, orgIds);
+      if (scopedSiteIds === null) {
+        return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+
+      if (!scopedSiteIds.length) {
+        return c.json({ truncated: false, alerts: [] });
+      }
+
+      // The change feeds are id-bounded to the last 24h, so an older window would silently miss
+      // rows. `truncated` tells the client to resync from the full feeds instead.
+      if (since < Date.now() - ONE_DAY_MS) {
+        return c.json({ truncated: true, alerts: [] });
+      }
+
+      const rows = await fetchAlertChangesSince(new Date(since), scopedSiteIds);
+
+      if (rows.length > CHANGES_MAX_ROWS) {
+        return c.json({ truncated: true, alerts: [] });
+      }
+
+      const alerts = await enrichSiteAlerts(rows.map(toStreamAlertRow));
+      return c.json({ truncated: false, alerts });
+    } catch (err) {
+      logger.error(err);
+      return c.json({ errorMessage: "Failed to fetch alert changes" }, 500);
     }
   },
 );
