@@ -1,5 +1,6 @@
 import { HTTPError } from "ky";
 import { getDolynkLoginForOrg, getDolynkLoginRows } from "../db/queries/dolynkOrgLogin";
+import { countEnabledSiteHubs } from "../db/queries/hubs";
 import { getSubOrgs } from "../db/queries/org";
 import { getSiteOrgId } from "../db/queries/sites";
 import { deepApiClient } from "../deepapi/client";
@@ -131,6 +132,17 @@ export class DolynkProvider implements MonitoringProvider {
       if (!subOrgs?.find(org => org.id === siteOrgId)) {
         return { data: { errorMessage: "Site does not belong to the specified org" }, status: 400 };
       }
+    }
+
+    // DeepAPI's createSensor infers the hub from the site and requires exactly one enabled hub.
+    const hubCount = await countEnabledSiteHubs(siteId);
+    if (hubCount !== 1) {
+      logger.error("Site does not have exactly one enabled hub, cannot accept devices", { orgId: arcOrgId, siteId, hubCount });
+      const errorMessage =
+        hubCount === 0
+          ? "Site has no enabled hub; a hub must be assigned before devices can be accepted"
+          : `Site has ${hubCount} enabled hubs; exactly one is required to accept devices onto it`;
+      return { data: { errorMessage }, status: 400 };
     }
 
     let token: string;
