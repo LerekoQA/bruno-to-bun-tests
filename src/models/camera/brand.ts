@@ -7,4 +7,7 @@ export enum CameraBrand {
   Vivotek = "vivotek",
 }
 
-export const CameraBrandSchema = z.enum(CameraBrand);
+export const CameraBrandSchema = z.preprocess(
+  v => (v === "uniview-nvr" || v === "uniview-camera" ? CameraBrand.Uniview : v),
+  z.enum(CameraBrand),
+);
