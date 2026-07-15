@@ -51,8 +51,5 @@ function normalizeSop(meta: Record<string, unknown>): NormalizedSop {
 
 export const extractSiteSop = (meta: Record<string, unknown>): string[] => normalizeSop(meta).siteSop;
 
-export const extractSensorSop = (meta: Record<string, unknown>, sensorIdStr: string): string[] => {
-  const { siteSop, cameraSop } = normalizeSop(meta);
-  const cameraSpecific = cameraSop.find(c => c.sensorIdStr === sensorIdStr)?.sopList;
-  return cameraSpecific?.length ? cameraSpecific : siteSop;
-};
+export const extractSensorSop = (meta: Record<string, unknown>, sensorIdStr: string): string[] =>
+  normalizeSop(meta).cameraSop.find(c => c.sensorIdStr === sensorIdStr)?.sopList ?? [];
