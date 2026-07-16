@@ -216,9 +216,10 @@ export async function listJobCards(orgId?: number): Promise<JobCard[]> {
     // Unlike isHealthCard, must hold even before the payload has loaded.
     const isHealthCardType = card.type === "camera_health";
     const isHealthCard = isHealthCardType && result?.payload != null;
-    // Health cards expose the raw model output (tideo_result.payload, e.g. {predictions:[{label,probability}]})
-    // instead of job_card's own human-written description - the FE wants the structured data, not the prose.
-    const description = isHealthCard ? JSON.stringify(result.payload) : card.description;
+    // Description is always the job_card's own human-written text. Health cards additionally carry
+    // the raw model output (tideo_result.payload, e.g. {predictions:[{label,probability}]}) as
+    // `graph` for FE-side charting.
+    const description = card.description;
     const graph = isHealthCard ? JSON.stringify(result.payload) : null;
     const resolvedStatus = resolveStatus(card.status, card.unpauseAt);
     // Terminal statuses are audit records - no longer editable.
