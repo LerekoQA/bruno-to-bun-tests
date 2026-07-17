@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "@hono/zod-openapi";
 import { zValidator } from "@hono/zod-validator";
 import { and, eq } from "drizzle-orm";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { sign } from "hono/jwt";
 
@@ -14,6 +14,8 @@ import { alertWebUserRole } from "@/db/schemas/alertWebUserRole";
 import { orgs } from "@/db/schemas/orgs";
 import { roles } from "@/db/schemas/roles";
 import { users } from "@/db/schemas/users";
+import { logVmsRevokeRefreshToken, logVmsUserActivity } from "@/elastic/userActivity";
+import { ActionType } from "@/models/elastic/userActivity";
 import { lookupRefreshToken, revokeAllRefreshTokens, revokeRefreshToken, storeRefreshToken } from "@/util/cache/refreshTokenStore";
 import { apiPrefix } from "@/util/config";
 import { logger as baseLogger } from "@/util/logger";
@@ -65,6 +67,7 @@ async function buildTokenPayload(userId: number) {
     .select({
       orgId: alertWebUserOrg.orgId,
       orgLevel: orgs.orgLevel,
+      orgName: orgs.name,
     })
     .from(alertWebUserOrg)
     .innerJoin(orgs, eq(alertWebUserOrg.orgId, orgs.id))
@@ -97,7 +100,14 @@ async function buildTokenPayload(userId: number) {
     orgIds,
   };
 
-  return { identity, claims };
+  // The entry org closest to the top of the org tree, for audit-trail context (mirrors V1).
+  const entryOrg = webOrgs.reduce((top, o) => (top === undefined || o.orgLevel < top.orgLevel ? o : top), webOrgs[0]);
+
+  return { identity, claims, entryOrg };
+}
+
+function clientIp(c: Context): string | undefined {
+  return c.req.header("x-real-ip") ?? c.req.header("x-forwarded-for");
 }
 
 async function createAccessToken(identity: VmsUserModel, claims: VmsUserClaimsModel, now = Date.now()) {
@@ -170,13 +180,27 @@ authRouter.post(
         logger.warn(`login failure: no roles or no site/group access configured for username=${username}`);
         return c.json({ errorMessage: "User not configured with access to any Sites or Groups for Alert Web Interface" }, 401);
       }
-      const { identity, claims } = payload;
+      const { identity, claims, entryOrg } = payload;
 
       const accessToken = await createAccessToken(identity, claims);
       const { raw, hash } = generateRefreshToken();
       await storeRefreshToken(identity.userId, hash, REFRESH_TOKEN_EXPIRY);
 
       logger.info(`login success for user ${username} with roles=${claims.roles}`);
+
+      void logVmsUserActivity(
+        {
+          actionType: ActionType.Login,
+          byUserId: identity.userId,
+          byUsername: identity.username,
+          userId: identity.userId,
+          username: identity.username,
+          orgId: entryOrg?.orgId,
+          orgName: entryOrg?.orgName,
+          activityDetail: { ipAddress: clientIp(c) },
+        },
+        logger,
+      );
 
       setCookie(c, REFRESH_TOKEN_COOKIE, raw, {
         httpOnly: true,
@@ -255,6 +279,7 @@ authRouter.post("/logout", async c => {
       } else {
         await revokeRefreshToken(hash, tokenData.userId);
       }
+      void logVmsRevokeRefreshToken(tokenData.userId, allSessions, logger);
     }
   }
 

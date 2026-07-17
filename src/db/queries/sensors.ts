@@ -110,7 +110,11 @@ export async function updateSensorMuteUntil(sensorId: ModelId, muteUntil: Date |
 }
 
 export async function updateSiteSensorsMuteUntil(siteId: ModelId, muteUntil: Date | null) {
-  return db.update(sensors).set({ muteUntil }).where(eq(sensors.siteId, siteId)).returning({ id: sensors.id });
+  return db
+    .update(sensors)
+    .set({ muteUntil })
+    .where(eq(sensors.siteId, siteId))
+    .returning({ id: sensors.id, sensorIdStr: sensors.sensorIdStr, humanName: sensors.humanName });
 }
 
 // Matches the legacy stringified format management_rest_server/DeepAPI already reads/writes.

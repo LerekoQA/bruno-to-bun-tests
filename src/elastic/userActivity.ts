@@ -2,6 +2,7 @@ import type { Logger } from "winston";
 
 import packageDef from "~/package.json";
 
+import { VMS_SYSTEM_NAME } from "../constants/elastic";
 import { getUserById } from "../db/queries/user";
 import {
   ActionType,
@@ -15,6 +16,7 @@ import {
   type JobCardActionActivityOptions,
   type UserActivityModel,
   type UserActivityOptions,
+  type VmsUserActivityContext,
 } from "../models/elastic/userActivity";
 import { convertCase } from "../util/cases";
 import { indexUserActivity } from ".";
@@ -58,7 +60,7 @@ export const createBulkUpdateAlertsActivity = (options: BulkUpdateAlertsActivity
   byUserId: options.byUserId,
   byUsername: options.byUsername,
   byEntryOrgId: options.byEntryOrgId,
-  system: SYSTEM_NAME,
+  system: VMS_SYSTEM_NAME,
   actionType: ActionType.BulkUpdateAlerts,
   created: new Date().toISOString(),
   strActivityDetail: JSON.stringify(convertCase(options.activityDetail, false)),
@@ -123,6 +125,50 @@ export async function logJobCardActionActivity(options: JobCardActionActivityOpt
     await indexUserActivity(...createJobCardActionActivity(options));
   } catch (err) {
     logger.warn(`Failed to log job-card-action activity: ${err}`);
+  }
+}
+
+export type VmsUserActivityOptions = {
+  actionType: ActionType;
+  byUserId: number;
+  byUsername: string;
+  activityDetail?: Record<string, unknown>;
+} & VmsUserActivityContext;
+
+// Fire-and-forget audit write for Alerting Web Interface actions; errors are swallowed
+// so logging never breaks the request path.
+export async function logVmsUserActivity(options: VmsUserActivityOptions, logger: Logger): Promise<void> {
+  try {
+    const { activityDetail, ...rest } = options;
+    const activity: UserActivityModel = {
+      ...rest,
+      system: VMS_SYSTEM_NAME,
+      created: new Date().toISOString(),
+      ...(activityDetail && { strActivityDetail: JSON.stringify(convertCase(activityDetail, false)) }),
+    };
+    await indexUserActivity(activity, activityDetail);
+  } catch (err) {
+    logger.warn(`Failed to log ${options.actionType} activity: ${err}`);
+  }
+}
+
+// Fire-and-forget: resolves the username from the DB before writing the revoke record.
+export async function logVmsRevokeRefreshToken(userId: number, allSessions: boolean, logger: Logger): Promise<void> {
+  try {
+    const user = await getUserById(userId, false, false);
+    await logVmsUserActivity(
+      {
+        actionType: ActionType.RevokeRefreshToken,
+        byUserId: userId,
+        byUsername: user?.username ?? `user_id:${userId}`,
+        userId,
+        username: user?.username,
+        activityDetail: { allSessions },
+      },
+      logger,
+    );
+  } catch (err) {
+    logger.warn(`Failed to log revoke_refresh_token activity: ${err}`);
   }
 }
 

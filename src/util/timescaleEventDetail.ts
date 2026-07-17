@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { getSensorNamesByIds } from "../db/queries/sensors";
 import { getSiteNamesByIds } from "../db/queries/sites";
 import {
@@ -16,6 +18,7 @@ import type { EventFlagRow } from "../db/schemas/timescale/eventFlags";
 import { FlaggableType } from "../db/schemas/timescale/eventFlags";
 import type { EventReviewRow } from "../db/schemas/timescale/eventReview";
 import type { InferenceRow } from "../db/schemas/timescale/inference";
+import { ReviewLogEntrySchema } from "../models/elastic/alert";
 import { ReviewStatus } from "../models/elastic/event";
 import { type EventImageSource, EventImageSourceType } from "../models/events/share";
 import { getAlertImageUrl, getAlertVideoUrl } from "../s3";
@@ -25,6 +28,8 @@ import { normalizeDetections } from "./timescaleDetections";
 import { uuidv7ToMs } from "./uuidv7";
 
 export type EventDetailNames = { sensorIdStr: string; sensorHumanName: string; siteName: string };
+
+const ReviewLogsSchema = z.array(ReviewLogEntrySchema).catch([]);
 
 // Improve-accuracy flag fields shared by alert and inference details; populated only when flagged.
 function improveAccuracyFields(flag?: EventFlagRow) {
@@ -100,7 +105,7 @@ export function mapAlertRowToDetail(
     siteId: row.siteId,
     siteName: names.siteName,
     reviewStatus: review?.reviewStatus ?? ReviewStatus.Unreviewed,
-    reviewLogs: [],
+    reviewLogs: ReviewLogsSchema.parse(review?.reviewLogs ?? []),
     ...improveAccuracyFields(flag),
   };
 }

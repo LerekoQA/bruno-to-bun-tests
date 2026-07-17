@@ -14,6 +14,13 @@ export enum ActionType {
   // Matches the "edit_sensor" action_type the legacy V1 system already writes.
   EditSensor = "edit_sensor",
   SceneiqJobCardAction = "sceneiq_job_card_action",
+  // VMS (Alerting Web Interface) actions; values match what legacy V1 alerting_rest_server writes.
+  Login = "login",
+  RevokeRefreshToken = "revoke_refresh_token",
+  Mute = "mute",
+  Unmute = "unmute",
+  AlertEmailExport = "alert_email_export",
+  AlertTelegramExport = "alert_telegram_export",
   Unknown = "unknown",
 }
 
@@ -116,6 +123,13 @@ export type JobCardActionActivityOptions = {
   orgId?: number;
   activityDetail: JobCardActionActivityDetail;
 };
+
+export type VmsUserActivityContext = Partial<
+  Pick<
+    UserActivityModel,
+    "userId" | "username" | "orgId" | "orgName" | "siteId" | "siteName" | "sensorId" | "sensorIdStr" | "sensorHumanName"
+  >
+>;
 
 export type UserActivityOptions<T extends Record<string, unknown>> = {
   byUserId: number;

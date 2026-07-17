@@ -1,7 +1,9 @@
 import type { estypes } from "@elastic/elasticsearch";
 import { z } from "zod";
 
+import { APPEND_REVIEW_LOG_PAINLESS } from "../constants/elastic";
 import { setAlertAuraCallout, setAlertSuppressionAtomic } from "../db/queries/timescale/alert";
+import { getLatestReviewByAlertIds } from "../db/queries/timescale/eventDetail";
 import { setImproveAccuracyFlag } from "../db/queries/timescale/eventFlags";
 import { appendAlertReviewLog, insertReviews, type ReviewLogEntry as TimescaleReviewLogEntry } from "../db/queries/timescale/eventReview";
 import { FlaggableType } from "../db/schemas/timescale/eventFlags";
@@ -193,23 +195,11 @@ export async function getAlertIndexesByIds(ids: string[]): Promise<Map<string, s
   return new Map(res.hits.hits.map(h => [h._id as string, h._index]));
 }
 
-export async function fetchAlertsSince(since: Date): Promise<z.infer<typeof VmsAlertListItemSchema>[]> {
-  const res = await elasticClient.search({
-    index: process.env.DA_ALERTS_ALIAS,
-    query: { range: { created: { gte: since.getTime() } } },
-    sort: [{ created: "asc" }],
-    size: 1000, // TODO: We need to work out what happens if we get into the realm of generating > 1000 alerts/second. We'd need to paginate the results if it is too large.
-    _source: getSchemaKeys(VmsAlertListItemSchema, true),
-  });
-
-  return parseAlertHits(mapElasticHits(res.hits.hits));
-}
-
 export async function updateAlertAuraCallout(
   docId: string,
   index: string,
   fields: { auraCalloutTag?: string; auraCalloutStatus?: string },
-  log?: { username: string; userId?: ModelId; content: string },
+  log?: { username: string; userId?: ModelId; content: string; reviewStatus?: string },
   // The route's read-after-write needs the default wait_for; the poller passes false (no reader waits).
   opts?: { refresh?: boolean },
 ) {
@@ -222,15 +212,28 @@ export async function updateAlertAuraCallout(
   }
   const refresh = opts?.refresh ?? "wait_for";
   // One entry object shared by the ES and Timescale writes so the dual-write stays identical.
-  const entry = log
-    ? {
-        entryType: "aura",
-        content: log.content,
-        created: new Date().toISOString(),
-        logUserId: log.userId ?? null,
-        logUsername: log.username,
+  let entry: TimescaleReviewLogEntry | undefined;
+  if (log) {
+    let reviewStatus = log.reviewStatus;
+
+    if (!reviewStatus) {
+      if (isUuidV7(docId)) {
+        const statusResult = await getLatestReviewByAlertIds([docId]);
+        reviewStatus = statusResult.get(docId)?.reviewStatus || ReviewStatus.Unreviewed;
+      } else {
+        reviewStatus = ReviewStatus.Unreviewed;
       }
-    : undefined;
+    }
+
+    entry = {
+      entryType: "aura",
+      content: log.content,
+      created: new Date().toISOString(),
+      logUserId: log.userId ?? null,
+      logUsername: log.username,
+      reviewStatus,
+    };
+  }
 
   // Timescale first, and let a failure throw: the poller detects changes against the Timescale status,
   // so writing the non-idempotent ES log append first would re-append the same entry on every retry
@@ -251,10 +254,7 @@ export async function updateAlertAuraCallout(
       refresh,
       script: {
         lang: "painless",
-        source:
-          "if (ctx._source.review_logs == null) { ctx._source.review_logs = []; } " +
-          "ctx._source.review_logs.add(params.entry); " +
-          "for (entry in params.doc.entrySet()) { ctx._source[entry.getKey()] = entry.getValue(); }",
+        source: `${APPEND_REVIEW_LOG_PAINLESS}for (entry in params.doc.entrySet()) { ctx._source[entry.getKey()] = entry.getValue(); }`,
         params: { entry: convertCase(entry, false), doc: convertCase(doc, false) as Record<string, unknown> },
       },
     });
@@ -405,9 +405,7 @@ export async function bulkUpdateAlertsStatus(
       script: {
         lang: "painless",
         source:
-          "if (ctx._source.review_logs == null) { ctx._source.review_logs = []; } " +
-          "ctx._source.review_logs.add(params.entry); " +
-          "ctx._source.review_status = params.status; " +
+          `${APPEND_REVIEW_LOG_PAINLESS}ctx._source.review_status = params.status; ` +
           "ctx._source.review_user_id = params.userId; " +
           "ctx._source.review_username = params.username; " +
           "ctx._source.last_updated = params.now;",

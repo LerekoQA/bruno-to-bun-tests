@@ -16,13 +16,14 @@ import {
   updateAlertImproveAccuracyFlag,
   updateAlertStatus,
 } from "@/elastic/alert";
-import { logBulkUpdateAlertsActivity } from "@/elastic/userActivity";
+import { logBulkUpdateAlertsActivity, logVmsUserActivity } from "@/elastic/userActivity";
 import { getVideoByAlertId } from "@/elastic/video";
 import { canVmsAccessSites } from "@/guards/vmsAccess";
 import { hasWebRole } from "@/guards/webRole";
 import type { VmsValidatedVariables } from "@/middleware/decodeVmsUser";
 import type { ModelId } from "@/models/common/modelId";
 import { ReviewStatus } from "@/models/elastic/event";
+import { ActionType } from "@/models/elastic/userActivity";
 import { UserRole } from "@/models/user/userRole.enum";
 import type { VmsAlert } from "@/models/vms/alert.model";
 import { enrichSiteAlerts } from "@/realtime/alertStream/reader";
@@ -30,6 +31,7 @@ import { toStreamAlertRow } from "@/realtime/alertStream/streamPayload";
 import { getAlertImageUrl, getAlertVideoUrl } from "@/s3";
 import { fetchAlertHistory } from "@/util/alertHistory";
 import { attachAlertImageUrls } from "@/util/alertImageUrls";
+import { logAlertExportQueued } from "@/util/alertReviewLog";
 import { buildAlertThumbnailUrl } from "@/util/alertThumbnailToken";
 import { pushToExportQueue } from "@/util/cache";
 import { AuraApiError } from "@/util/errors";
@@ -453,6 +455,25 @@ alertsRouter.post("/:alertId/share/email", zValidator("param", z.object({ alertI
     }
 
     await pushToExportQueue(process.env.DA_REDIS_ALERT_EMAIL_EXPORT_QUEUE ?? "alert_email_export", "email", alertId);
+    // Fire-and-forget: a history-log failure must not fail the already-queued export.
+    logAlertExportQueued(existing, "email", user.userId, user.username).catch((err: unknown) => {
+      logger.warn("Failed to log email export to alert history", err);
+    });
+    void logVmsUserActivity(
+      {
+        actionType: ActionType.AlertEmailExport,
+        byUserId: user.userId,
+        byUsername: user.username,
+        orgId: existing.orgId,
+        siteId: existing.siteId,
+        siteName: existing.siteName,
+        sensorId: existing.sensorId,
+        sensorIdStr: existing.sensorIdStr,
+        sensorHumanName: existing.sensorHumanName,
+        activityDetail: { alertId },
+      },
+      logger,
+    );
     return c.json({ queued: true });
   } catch (err) {
     logger.error(err);
@@ -475,6 +496,25 @@ alertsRouter.post("/:alertId/share/telegram", zValidator("param", z.object({ ale
     }
 
     await pushToExportQueue(process.env.DA_REDIS_ALERT_TELEGRAM_EXPORT_QUEUE ?? "alert_telegram_export", "telegram", alertId);
+    logAlertExportQueued(existing, "telegram", user.userId, user.username).catch((err: unknown) => {
+      logger.warn("Failed to log telegram export to alert history", err);
+    });
+
+    void logVmsUserActivity(
+      {
+        actionType: ActionType.AlertTelegramExport,
+        byUserId: user.userId,
+        byUsername: user.username,
+        orgId: existing.orgId,
+        siteId: existing.siteId,
+        siteName: existing.siteName,
+        sensorId: existing.sensorId,
+        sensorIdStr: existing.sensorIdStr,
+        sensorHumanName: existing.sensorHumanName,
+        activityDetail: { alertId },
+      },
+      logger,
+    );
     return c.json({ queued: true });
   } catch (err) {
     logger.error(err);
@@ -508,7 +548,12 @@ alertsRouter.post("/:alertId/escalate-to-aura", zValidator("param", z.object({ a
         existing.index,
         // Persist the initial status too, else the poller re-detects NULL -> "created" and duplicates the log entry.
         { auraCalloutTag: String(callout.id), auraCalloutStatus: callout.status },
-        { username: user.username, userId: user.userId, content: auraStatusReviewLog(String(callout.id), AuraCalloutStatus.Created) },
+        {
+          username: user.username,
+          userId: user.userId,
+          content: auraStatusReviewLog(String(callout.id), AuraCalloutStatus.Created),
+          reviewStatus: existing.reviewStatus,
+        },
       );
     } catch (err) {
       // createCallout has already succeeded at this point, so whatever failed here was only local

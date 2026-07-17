@@ -28,7 +28,7 @@ export enum AlertType {
 
 export const AlertTypeEnum = z.enum(Object.values(AlertType));
 
-const ReviewLogEntrySchema = z.object({
+export const ReviewLogEntrySchema = z.object({
   entryType: z.string(),
   content: z.string().optional(),
   created: zEpochDate,

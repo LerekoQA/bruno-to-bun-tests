@@ -4,9 +4,11 @@ import { z } from "zod";
 
 import { getSensorById, getSensorListBySiteIds, updateSensorMuteUntil } from "@/db/queries/sensors";
 import { getSiteMetaBySiteId } from "@/db/queries/sites";
+import { logVmsUserActivity } from "@/elastic/userActivity";
 import { authorizeMute, authorizeUnmute } from "@/guards/muteRole";
 import { canVmsAccessSensor, canVmsAccessSites } from "@/guards/vmsAccess";
 import type { VmsValidatedVariables } from "@/middleware/decodeVmsUser";
+import { ActionType } from "@/models/elastic/userActivity";
 import { broadcast } from "@/realtime/broadcast";
 import { logger as baseLogger } from "@/util/logger";
 import { getMuteEventData } from "@/util/realtime";
@@ -73,7 +75,7 @@ sensorsRouter.put(
   zValidator("param", z.object({ sensorId: z.coerce.number().int().positive() })),
   zValidator("json", z.object({ duration: z.number().int().positive() })),
   async c => {
-    const { userId } = c.get("user");
+    const { userId, username } = c.get("user");
     const { orgIds } = c.get("claims");
     const { sensorId } = c.req.valid("param");
     const { duration } = c.req.valid("json");
@@ -96,6 +98,19 @@ sensorsRouter.put(
         return c.json({ errorMessage: "Sensor not found" }, 404);
       }
       broadcast(getMuteEventData(updated.siteId, userId, muteUntil, sensorId));
+      void logVmsUserActivity(
+        {
+          actionType: ActionType.Mute,
+          byUserId: userId,
+          byUsername: username,
+          sensorId,
+          sensorIdStr: updated.sensorIdStr,
+          sensorHumanName: updated.humanName,
+          siteId: updated.siteId,
+          activityDetail: { muteUntil: muteUntil.toISOString() },
+        },
+        logger,
+      );
       return c.json({ muted: true, muteExpiry: muteUntil.toISOString() });
     } catch (err) {
       logger.error(err);
@@ -105,7 +120,7 @@ sensorsRouter.put(
 );
 
 sensorsRouter.put("/:sensorId/unmute", zValidator("param", z.object({ sensorId: z.coerce.number().int().positive() })), async c => {
-  const { userId } = c.get("user");
+  const { userId, username } = c.get("user");
   const { orgIds } = c.get("claims");
   const { sensorId } = c.req.valid("param");
 
@@ -124,6 +139,19 @@ sensorsRouter.put("/:sensorId/unmute", zValidator("param", z.object({ sensorId: 
       return c.json({ errorMessage: "Sensor not found" }, 404);
     }
     broadcast(getMuteEventData(updated.siteId, userId, null, sensorId));
+    void logVmsUserActivity(
+      {
+        actionType: ActionType.Unmute,
+        byUserId: userId,
+        byUsername: username,
+        sensorId,
+        sensorIdStr: updated.sensorIdStr,
+        sensorHumanName: updated.humanName,
+        siteId: updated.siteId,
+        activityDetail: {},
+      },
+      logger,
+    );
     return c.json({ muted: false });
   } catch (err) {
     logger.error(err);

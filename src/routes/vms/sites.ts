@@ -8,13 +8,14 @@ import { createSiteNote, getSiteNotes } from "@/db/queries/siteNotes";
 import { getSiteDetails, getSiteMetaBySiteId, getVmsSites } from "@/db/queries/sites";
 import { siteNoteCreateDtoSchema } from "@/db/schemas/siteNotes";
 import { escalateUnreviewedSiteAlerts } from "@/elastic/alert";
-import { logBulkUpdateAlertsActivity } from "@/elastic/userActivity";
+import { logBulkUpdateAlertsActivity, logVmsUserActivity } from "@/elastic/userActivity";
 import { authorizeMute, authorizeUnmute } from "@/guards/muteRole";
 import { canVmsAccessSites } from "@/guards/vmsAccess";
 import { hasWebRole } from "@/guards/webRole";
 import type { VmsValidatedVariables } from "@/middleware/decodeVmsUser";
 import type { ModelId } from "@/models/common/modelId";
 import { ReviewStatus } from "@/models/elastic/event";
+import { ActionType } from "@/models/elastic/userActivity";
 import { ServerEventType } from "@/models/realtime/event.model";
 import { UserRole } from "@/models/user/userRole.enum";
 import { type BroadcastEvent, broadcast } from "@/realtime/broadcast";
@@ -200,12 +201,36 @@ sitesRouter.get("/:siteId/sop", zValidator("param", z.object({ siteId: zQueryId 
   }
 });
 
+function logSiteMuteActivity(
+  affected: { id: ModelId; sensorIdStr: string; humanName: string }[],
+  siteId: ModelId,
+  byUserId: number,
+  byUsername: string,
+  muteUntil: Date | null,
+) {
+  for (const sensor of affected) {
+    void logVmsUserActivity(
+      {
+        actionType: muteUntil ? ActionType.Mute : ActionType.Unmute,
+        byUserId,
+        byUsername,
+        sensorId: sensor.id,
+        sensorIdStr: sensor.sensorIdStr,
+        sensorHumanName: sensor.humanName,
+        siteId,
+        activityDetail: muteUntil ? { muteUntil: muteUntil.toISOString() } : {},
+      },
+      logger,
+    );
+  }
+}
+
 sitesRouter.put(
   "/:siteId/mute",
   zValidator("param", z.object({ siteId: zQueryId })),
   zValidator("json", z.object({ duration: z.number().int().positive() })),
   async c => {
-    const { userId } = c.get("user");
+    const { userId, username } = c.get("user");
     const { orgIds } = c.get("claims");
     const { siteId } = c.req.valid("param");
     const { duration } = c.req.valid("json");
@@ -225,6 +250,7 @@ sitesRouter.put(
       const muteUntil = new Date(Date.now() + duration * 1000);
       const updated = await updateSiteSensorsMuteUntil(siteId, muteUntil);
       broadcast(getMuteEventData(siteId, userId, muteUntil));
+      logSiteMuteActivity(updated, siteId, userId, username, muteUntil);
       return c.json({ muted: true, muteExpiry: muteUntil.toISOString(), sensorsAffected: updated.length });
     } catch (err) {
       logger.error(err);
@@ -234,7 +260,7 @@ sitesRouter.put(
 );
 
 sitesRouter.put("/:siteId/unmute", zValidator("param", z.object({ siteId: zQueryId })), async c => {
-  const { userId } = c.get("user");
+  const { userId, username } = c.get("user");
   const { orgIds } = c.get("claims");
   const { siteId } = c.req.valid("param");
 
@@ -250,6 +276,7 @@ sitesRouter.put("/:siteId/unmute", zValidator("param", z.object({ siteId: zQuery
 
     const updated = await updateSiteSensorsMuteUntil(siteId, null);
     broadcast(getMuteEventData(siteId, userId, null));
+    logSiteMuteActivity(updated, siteId, userId, username, null);
     return c.json({ muted: false, sensorsAffected: updated.length });
   } catch (err) {
     logger.error(err);
