@@ -1,5 +1,6 @@
 import ky, { type KyInstance } from "ky";
 import z from "zod";
+
 import {
   type CreateDdnsKeyParams,
   type CreateDdnsKeyResult,

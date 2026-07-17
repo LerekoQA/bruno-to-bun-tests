@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { ModelIdSchema } from "./common/modelId";
 
 // Discriminator shared with the frontend's HistoryItemType (alerting-gui-v3 alerts.schema.ts).

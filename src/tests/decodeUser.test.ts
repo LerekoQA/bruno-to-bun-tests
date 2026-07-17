@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+
 import { Hono } from "hono";
 import { sign } from "hono/jwt";
 import type { JWTPayload } from "hono/utils/jwt/types";

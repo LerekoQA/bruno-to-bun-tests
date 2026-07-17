@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { normalizeDetections } from "../util/timescaleDetections";
 
 describe("normalizeDetections", () => {

@@ -1,5 +1,6 @@
 import type { estypes } from "@elastic/elasticsearch";
 import { z } from "zod";
+
 import { setAlertAuraCallout, setAlertSuppressionAtomic } from "../db/queries/timescale/alert";
 import { setImproveAccuracyFlag } from "../db/queries/timescale/eventFlags";
 import { appendAlertReviewLog, insertReviews, type ReviewLogEntry as TimescaleReviewLogEntry } from "../db/queries/timescale/eventReview";
@@ -12,7 +13,7 @@ import type { EventListBaseFilters } from "../util/events";
 import { logger as baseLogger } from "../util/logger";
 import { isUuidV7 } from "../util/uuidv7";
 import { getSchemaKeys } from "../util/zodHelpers";
-import { elasticClient } from "./index";
+import { elasticClient } from ".";
 import { buildCommonFilters, type OffsetCursor, searchCollapsedByTrackId } from "./queries";
 import { mapElasticHits } from "./util";
 

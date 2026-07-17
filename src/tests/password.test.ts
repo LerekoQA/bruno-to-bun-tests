@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { sanitizeUrl } from "../util/password";
 
 describe("sanitizeUrl", () => {

@@ -1,10 +1,12 @@
 import { and, arrayOverlaps, eq, inArray, sql } from "drizzle-orm";
 import type { Logger } from "winston";
+
 import type { ModelId } from "@/models/common/modelId";
 import type { VmsSite } from "@/models/vms/site";
 import { anyTrue } from "@/util/promises";
 import { buildSiteDetailsMeta, extractSiteDetailsMeta } from "@/util/siteDetails";
-import { db } from "../index";
+
+import { db } from "..";
 import { alertEndPoints } from "../schemas/alertEndPoints";
 import { alertWebUserEndPoint } from "../schemas/alertWebUserEndPoint";
 import { billingRates } from "../schemas/billingRates";

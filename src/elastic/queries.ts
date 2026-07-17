@@ -6,7 +6,7 @@ import type { ModelId } from "../models/common/modelId";
 import type { EventListBaseFilters } from "../util/events";
 import { logger } from "../util/logger";
 import { getSchemaKeys } from "../util/zodHelpers";
-import { elasticClient } from "./index";
+import { elasticClient } from ".";
 import { mapElasticHits } from "./util";
 
 export type OffsetCursor = { offset: number };

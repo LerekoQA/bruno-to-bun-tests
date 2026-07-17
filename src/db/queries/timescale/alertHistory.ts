@@ -1,9 +1,11 @@
 import { and, between, inArray } from "drizzle-orm";
+
 import { alert } from "@/db/schemas/timescale/alert";
 import { inference } from "@/db/schemas/timescale/inference";
 import { timescale } from "@/db/timescale";
 import type { AlertHistoryDetection } from "@/models/alertHistory";
 import { normalizeDetections } from "@/util/timescaleDetections";
+
 import { childIdBounds } from "./idBounds";
 
 function childBounds(minId: string, maxId: string) {

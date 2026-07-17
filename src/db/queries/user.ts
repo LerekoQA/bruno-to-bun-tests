@@ -1,8 +1,10 @@
 import { eq } from "drizzle-orm";
+
 import type { ModelId } from "@/models/common/modelId";
 import { redis } from "@/util/cache";
 import { ONE_DAY } from "@/util/time";
-import { db } from "../index";
+
+import { db } from "..";
 import { alertWebUserRole } from "../schemas/alertWebUserRole";
 import { userOrgRoles } from "../schemas/userOrgRoles";
 import { defaultReturningUserColumns, users } from "../schemas/users";

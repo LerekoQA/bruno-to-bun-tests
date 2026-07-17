@@ -1,5 +1,6 @@
 import { relations } from "drizzle-orm";
 import { jsonb, pgTable, serial, text, timestamp, varchar } from "drizzle-orm/pg-core";
+
 import { userOrgRoles } from "./userOrgRoles";
 
 export const roles = pgTable("role", {

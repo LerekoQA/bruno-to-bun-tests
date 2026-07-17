@@ -1,10 +1,12 @@
 import * as Sentry from "@sentry/bun";
 import { Hono } from "hono";
 import { except } from "hono/combine";
+
 import { requireWebAlertsRole } from "@/guards/webRole";
 import { checkWsTicket } from "@/middleware/checkWsTicket";
 import { decodeVmsUser } from "@/middleware/decodeVmsUser";
 import { apiPrefix } from "@/util/config";
+
 import alertsRouter from "./alerts";
 import alertThumbnailRouter from "./alertThumbnail";
 import authRouter from "./auth";

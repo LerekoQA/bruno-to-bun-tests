@@ -1,4 +1,5 @@
 import { randomUUIDv7 } from "bun";
+
 import { userActivity } from "@/db/schemas/timescale/userActivity";
 import { timescale } from "@/db/timescale";
 import type { ModelId } from "@/models/common/modelId";

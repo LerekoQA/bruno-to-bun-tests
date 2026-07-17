@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+
 import ky, { type KyInstance, type Options } from "ky";
 
 import { logger as baseLogger } from "../util/logger";

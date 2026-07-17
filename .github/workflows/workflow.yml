@@ -27,6 +27,8 @@ jobs:
         run: bun run check:format
       - name: Run lint check
         run: bun run check:lint
+      - name: Run import organization check
+        run: bun run check:imports
       - name: Run type check
         run: bun run check:types
 

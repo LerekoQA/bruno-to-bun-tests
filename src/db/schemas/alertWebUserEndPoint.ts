@@ -1,4 +1,5 @@
 import { integer, jsonb, pgTable, serial, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+
 import { alertEndPoints } from "./alertEndPoints";
 import { users } from "./users";
 

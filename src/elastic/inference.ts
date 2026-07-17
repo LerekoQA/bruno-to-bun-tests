@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { setImproveAccuracyFlag } from "../db/queries/timescale/eventFlags";
 import { FlaggableType } from "../db/schemas/timescale/eventFlags";
 import { type InferenceItem, InferenceItemSchema } from "../models/elastic/inference";
@@ -6,7 +7,7 @@ import { convertCase } from "../util/cases";
 import { logger as baseLogger } from "../util/logger";
 import { isUuidV7 } from "../util/uuidv7";
 import { getSchemaKeys } from "../util/zodHelpers";
-import { elasticClient } from "./index";
+import { elasticClient } from ".";
 import { mapElasticHits } from "./util";
 
 const logger = baseLogger.child({ label: "ELASTIC-INFERENCE" });

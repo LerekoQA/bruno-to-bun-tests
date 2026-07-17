@@ -1,7 +1,8 @@
 import { and, desc, eq, gte, lte, type SQL } from "drizzle-orm";
 
 import type { ModelId } from "@/models/common/modelId";
-import { db } from "../index";
+
+import { db } from "..";
 import { siteNoteReturnColumns, siteNotes } from "../schemas/siteNotes";
 
 export async function getSiteNotes(siteId: ModelId, window?: { startDate?: Date; endDate?: Date }) {

@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+
 import { ModelIdSchema } from "../common/modelId";
 
 // Canonical VMS alert list item: the exact shape GET /vms/alerts/escalated and /unreviewed return

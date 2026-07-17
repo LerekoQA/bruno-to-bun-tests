@@ -1,5 +1,6 @@
 import type { estypes } from "@elastic/elasticsearch";
 import { format } from "date-fns";
+
 import { convertCase } from "../util/cases";
 
 export function getIndexName(alias: string, date?: Date) {

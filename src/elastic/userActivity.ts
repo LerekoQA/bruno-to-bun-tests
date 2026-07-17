@@ -1,5 +1,7 @@
 import type { Logger } from "winston";
+
 import packageDef from "~/package.json";
+
 import { getUserById } from "../db/queries/user";
 import {
   ActionType,
@@ -15,7 +17,7 @@ import {
   type UserActivityOptions,
 } from "../models/elastic/userActivity";
 import { convertCase } from "../util/cases";
-import { indexUserActivity } from "./index";
+import { indexUserActivity } from ".";
 
 const SYSTEM_NAME = packageDef.name;
 

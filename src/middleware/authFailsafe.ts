@@ -1,4 +1,5 @@
 import { createMiddleware } from "hono/factory";
+
 import { logger as baseLogger } from "../util/logger";
 import type { ValidatedVariables } from "./decodeUser";
 

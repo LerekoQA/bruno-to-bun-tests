@@ -1,4 +1,5 @@
 import { createMiddleware } from "hono/factory";
+
 import { WsQuerySchema } from "../models/realtime/query.model";
 import { redeemTicket, type TicketPayload } from "../realtime/tickets";
 import { logger as baseLogger } from "../util/logger";

@@ -1,5 +1,6 @@
 import { relations } from "drizzle-orm";
 import { integer, jsonb, pgTable, serial, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+
 import { roles } from "./roles";
 import { users } from "./users";
 

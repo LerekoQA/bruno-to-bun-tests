@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+
 import { timeSchema } from "./time";
 
 export const scheduleSchema = z

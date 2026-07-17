@@ -1,4 +1,5 @@
 import ky, { type KyInstance } from "ky";
+
 import type { CameraScanParams, TunnelRole } from "../models/wireguard/schema";
 import { afterResponse, beforeRequest } from "../util/hook";
 import { logger as baseLogger } from "../util/logger";

@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/bun";
 import { type Context, Hono } from "hono";
 import { upgradeWebSocket } from "hono/bun";
 import type { WSEvents } from "hono/ws";
+
 import { getAccessibleSiteIds } from "@/db/queries/sites";
 import type { WsContextVariables } from "@/middleware/checkWsTicket";
 import type { VmsValidatedVariables } from "@/middleware/decodeVmsUser";

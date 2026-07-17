@@ -1,4 +1,5 @@
 import { integer, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+
 import { sites } from "./sites";
 
 export type DynDnsStatus = "pending" | "active" | "failed" | "deprovisioned";

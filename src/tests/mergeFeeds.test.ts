@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { type AlertChangeRow, mergeFeeds } from "../db/queries/timescale/alert";
 
 const row = (id: string, reviewId: string | null = null): AlertChangeRow =>

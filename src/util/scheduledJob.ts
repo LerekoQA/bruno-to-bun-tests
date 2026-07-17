@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/bun";
+
 import { getActiveHostnameCountSnapshotsBySubOrg } from "../db/queries/dyndnsConfigQueries";
 import { insertUsageSnapshots } from "../db/queries/usageSnapshotQueries";
 import { logger as baseLogger } from "./logger";

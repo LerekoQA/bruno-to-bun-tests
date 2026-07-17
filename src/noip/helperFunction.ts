@@ -1,8 +1,10 @@
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { SchemaValidationError } from "ky";
-import { errorTitle } from "../util/errorHelper";
-import { ApiError } from "../util/errors";
-import { logger } from "../util/logger";
+
+import { errorTitle } from "@/util/errorHelper";
+import { ApiError } from "@/util/errors";
+import { logger } from "@/util/logger";
+
 import type { NoIpClient } from "./no_ip_client";
 
 export async function ensureZone(

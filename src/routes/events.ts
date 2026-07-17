@@ -1,6 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
+
 import { orgHasFeature } from "../db/queries/feature";
 import { getUserById } from "../db/queries/user";
 import { getEventById } from "../elastic/event";

@@ -1,5 +1,7 @@
-import * as Sentry from "@sentry/bun";
 import type { RedisClient } from "bun";
+
+import * as Sentry from "@sentry/bun";
+
 import { type ServerEventModel, ServerEventSchema } from "../models/realtime/event.model";
 import type { Topic } from "../models/realtime/topic.model";
 import { redis } from "../util/cache";

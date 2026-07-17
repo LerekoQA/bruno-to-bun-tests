@@ -7,10 +7,12 @@
     "dev": "bun run --hot src/index.ts",
     "check:format": "bunx biome format",
     "check:lint": "bunx biome lint",
+    "check:imports": "bunx biome check --formatter-enabled=false --linter-enabled=false",
     "check:types": "tsc --noEmit",
-    "check:all": "bun run check:format && bun run check:lint && bun run check:types",
+    "check:all": "bun run check:format && bun run check:lint && bun run check:imports && bun run check:types",
     "reformat": "bunx biome format --write",
     "lint": "bunx biome lint --fix",
+    "fix:imports": "bunx biome check --formatter-enabled=false --linter-enabled=false --write",
     "bruno": "cd bruno; bunx -bun @usebruno/cli  run --env local",
     "test": "bun test",
     "prepare": "husky || true"

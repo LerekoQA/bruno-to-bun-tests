@@ -4,7 +4,8 @@ import type { ModelId } from "@/models/common/modelId";
 import type { FeatureFlag } from "@/models/feature";
 import { checkCacheOrQuery, DEFAULT_CACHE_PREFIX } from "@/util/cache";
 import { logger as baseLogger } from "@/util/logger";
-import { db } from "../index";
+
+import { db } from "..";
 import { feature } from "../schemas/feature";
 import { featureRestriction } from "../schemas/featureRestriction";
 import { orgAncestryScope } from "../utils";

@@ -4,7 +4,7 @@ import { VideoSchema } from "../models/elastic/video";
 import { convertCase } from "../util/cases";
 import { logger } from "../util/logger";
 import { getSchemaKeys } from "../util/zodHelpers";
-import { elasticClient } from "./index";
+import { elasticClient } from ".";
 
 export async function getVideoByTrackId(trackId: string, createdRange: { gte: number; lte?: number }) {
   const conditions: estypes.QueryDslQueryContainer[] = [{ match: { track_id: trackId } }, { range: { created: createdRange } }];

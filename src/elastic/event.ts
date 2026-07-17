@@ -5,7 +5,7 @@ import { DeepAlertEventSchema, type EventListItem, EventListItemSchema } from ".
 import { convertCase } from "../util/cases";
 import type { EventListBaseFilters } from "../util/events";
 import { getSchemaKeys } from "../util/zodHelpers";
-import { elasticClient } from "./index";
+import { elasticClient } from ".";
 import { buildCommonFilters } from "./queries";
 import { mapElasticHits } from "./util";
 

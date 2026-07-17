@@ -1,5 +1,7 @@
 import type { ServerWebSocket } from "bun";
+
 import type { WSContext } from "hono/ws";
+
 import type { ModelId } from "../models/common/modelId";
 import type { ServerEventType, UserContextState } from "../models/realtime/event.model";
 import type { Topic } from "../models/realtime/topic.model";

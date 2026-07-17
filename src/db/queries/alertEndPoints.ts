@@ -1,5 +1,6 @@
 import { and, eq, exists } from "drizzle-orm";
-import { db } from "../index";
+
+import { db } from "..";
 import { alertEndPoints } from "../schemas/alertEndPoints";
 import { sites } from "../schemas/sites";
 

@@ -7,6 +7,7 @@
 // Never writes — only reads `site.meta.aura` and runs it through getAuraConfig.
 
 import { sql } from "drizzle-orm";
+
 import { getAuraConfig } from "../src/aura";
 import { db } from "../src/db";
 import { isEncrypted } from "../src/util/secretCrypto";

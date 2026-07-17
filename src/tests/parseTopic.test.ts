@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { TopicKind } from "../models/realtime/topic.model";
 import { parseTopic } from "../realtime/topics";
 

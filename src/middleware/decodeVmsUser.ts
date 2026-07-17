@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/bun";
 import { createMiddleware } from "hono/factory";
 import type { JwtVariables } from "hono/jwt";
+
 import type { VmsUserClaimsModel, VmsUserModel } from "../models/user/vmsUser.model";
 import { VmsJwtDataSchema } from "../models/user/vmsUser.model";
 import { logger as baseLogger } from "../util/logger";

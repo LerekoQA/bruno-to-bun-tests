@@ -1,5 +1,7 @@
 import { z } from "@hono/zod-openapi";
+
 import type { WithOldFields } from "@/util/types";
+
 import type { ExclusionZone } from "../sensorExclusionZones";
 import type { UserRole } from "../user/userRole.enum";
 

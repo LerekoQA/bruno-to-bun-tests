@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { zEventAnnotation } from "./annotations";
 
 const shareEventBaseDtoSchema = z.object({

@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+
 import ky, { isHTTPError, type KyInstance } from "ky";
+
 import {
   type AuraAuthResponse,
   AuraAuthResponseSchema,

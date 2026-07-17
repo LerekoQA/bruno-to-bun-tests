@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { extractSensorSop, extractSiteSop } from "../util/sop";
 
 describe("extractSensorSop", () => {

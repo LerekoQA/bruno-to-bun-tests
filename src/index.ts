@@ -9,7 +9,9 @@ import { cors } from "hono/cors";
 import { logger as honoLogger } from "hono/logger";
 import { prettyJSON } from "hono/pretty-json";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+
 import packageDef from "~/package.json";
+
 import { startAuraCalloutPoller } from "./aura/calloutPoller";
 import { checkDbConnection } from "./db";
 import { checkTimescaleConnection } from "./db/timescale";

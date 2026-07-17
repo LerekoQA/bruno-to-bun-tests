@@ -2,7 +2,8 @@ import { and, eq, inArray } from "drizzle-orm";
 
 import type { ModelId } from "@/models/common/modelId";
 import type { UserRole } from "@/models/user/userRole.enum";
-import { db } from "../index";
+
+import { db } from "..";
 import { alertWebUserRole } from "../schemas/alertWebUserRole";
 import { roles } from "../schemas/roles";
 import { getRoleIdMapping } from "./roles";

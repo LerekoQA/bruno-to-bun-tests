@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/bun";
+
 import { getOpenAuraCallouts, type OpenAuraCallout } from "../db/queries/timescale/alert";
 import { getAlertIndexesByIds, updateAlertAuraCallout } from "../elastic/alert";
 import type { ModelId } from "../models/common/modelId";
@@ -6,8 +7,8 @@ import { redis } from "../util/cache";
 import { positiveEnv } from "../util/config";
 import { logger as baseLogger } from "../util/logger";
 import { ONE_DAY_MS } from "../util/time";
+import { getAuraClient } from ".";
 import { auraStatusReviewLog } from "./calloutStatus";
-import { getAuraClient } from "./index";
 
 const logger = baseLogger.child({ label: "AURA-POLLER" });
 

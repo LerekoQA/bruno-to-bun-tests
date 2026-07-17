@@ -2,7 +2,9 @@ import { z } from "@hono/zod-openapi";
 import { relations } from "drizzle-orm";
 import { boolean, jsonb, pgTable, serial, text, timestamp, varchar } from "drizzle-orm/pg-core";
 import { createSchemaFactory } from "drizzle-zod";
+
 import { ModelIdSchema } from "@/models/common/modelId";
+
 import { userOrgRoles } from "./userOrgRoles";
 
 export const users = pgTable("deepalert_user", {

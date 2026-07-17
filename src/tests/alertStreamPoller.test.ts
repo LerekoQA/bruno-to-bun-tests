@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import type { AlertChangeRow } from "../db/queries/timescale/alert";
 import { pushChanges, summarizePushed } from "../realtime/alertStream/poller";
 
