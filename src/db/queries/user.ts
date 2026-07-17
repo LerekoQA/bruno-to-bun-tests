@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
-import type { ModelId } from "../../models/common/modelId";
-import { redis } from "../../util/cache";
-import { ONE_DAY } from "../../util/time";
+import type { ModelId } from "@/models/common/modelId";
+import { redis } from "@/util/cache";
+import { ONE_DAY } from "@/util/time";
 import { db } from "../index";
 import { alertWebUserRole } from "../schemas/alertWebUserRole";
 import { userOrgRoles } from "../schemas/userOrgRoles";

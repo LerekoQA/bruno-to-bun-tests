@@ -2,11 +2,11 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { canVmsAccessSites } from "../../guards/vmsAccess";
-import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
-import { logger as baseLogger } from "../../util/logger";
-import { buildEventDetailFromTimescale, fetchEventDetailCoreFromTimescale } from "../../util/timescaleEventDetail";
-import { isUuidV7 } from "../../util/uuidv7";
+import { canVmsAccessSites } from "@/guards/vmsAccess";
+import type { VmsValidatedVariables } from "@/middleware/decodeVmsUser";
+import { logger as baseLogger } from "@/util/logger";
+import { buildEventDetailFromTimescale, fetchEventDetailCoreFromTimescale } from "@/util/timescaleEventDetail";
+import { isUuidV7 } from "@/util/uuidv7";
 
 const logger = baseLogger.child({ label: "VMS-EVENTS-ROUTER" });
 const eventsRouter = new Hono<{ Variables: VmsValidatedVariables }>();

@@ -1,9 +1,16 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-
-import { ActionType } from "../../../models/elastic/userActivity";
-import type { ExclusionZone } from "../../../models/sensorExclusionZones";
-import { getAlertImageUrlByKey } from "../../../s3";
+import { db } from "@/db";
+import { orgs } from "@/db/schemas/orgs";
+import { sensors } from "@/db/schemas/sensors";
+import { sites } from "@/db/schemas/sites";
+import { jobCard } from "@/db/schemas/timescale/jobCard";
+import { tideoResult } from "@/db/schemas/timescale/tideoResult";
+import { userActivity } from "@/db/schemas/timescale/userActivity";
+import { timescale } from "@/db/timescale";
+import { ActionType } from "@/models/elastic/userActivity";
+import type { ExclusionZone } from "@/models/sensorExclusionZones";
+import { getAlertImageUrlByKey } from "@/s3";
 import {
   type JobCard,
   JobCardPriority,
@@ -13,17 +20,9 @@ import {
   ZoneCategory,
   ZoneSchema,
   ZoneType,
-} from "../../../sceneiq/models/jobCardList";
-import { extractSensorSop } from "../../../util/sop";
-import { uuidv7ToMs } from "../../../util/uuidv7";
-import { db } from "../..";
-import { orgs } from "../../schemas/orgs";
-import { sensors } from "../../schemas/sensors";
-import { sites } from "../../schemas/sites";
-import { jobCard } from "../../schemas/timescale/jobCard";
-import { tideoResult } from "../../schemas/timescale/tideoResult";
-import { userActivity } from "../../schemas/timescale/userActivity";
-import { timescale } from "../../timescale";
+} from "@/sceneiq/models/jobCardList";
+import { extractSensorSop } from "@/util/sop";
+import { uuidv7ToMs } from "@/util/uuidv7";
 import { decodeExclusionZones } from "../sensors";
 import { getSiteMetaBySiteIds } from "../sites";
 

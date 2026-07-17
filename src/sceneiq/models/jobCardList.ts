@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { zQueryId } from "../../util/zodHelpers";
+import { zQueryId } from "@/util/zodHelpers";
 
 export enum JobCardStatus {
   Active = "active",

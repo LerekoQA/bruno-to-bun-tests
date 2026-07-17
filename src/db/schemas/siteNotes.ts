@@ -1,8 +1,8 @@
 import { z } from "@hono/zod-openapi";
 import { relations } from "drizzle-orm";
 import { index, integer, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
-import { ModelIdSchema } from "../../models/common/modelId";
-import { boundedString } from "../../models/common/string";
+import { ModelIdSchema } from "@/models/common/modelId";
+import { boundedString } from "@/models/common/string";
 import { sensors } from "./sensors";
 import { sites } from "./sites";
 import { users } from "./users";

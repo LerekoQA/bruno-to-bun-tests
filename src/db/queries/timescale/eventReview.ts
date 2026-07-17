@@ -1,11 +1,10 @@
 import { randomUUIDv7 } from "bun";
 import { inArray, sql } from "drizzle-orm";
-
-import type { ModelId } from "../../../models/common/modelId";
-import { ReviewStatus } from "../../../models/elastic/event";
-import { escalatedAlerts } from "../../schemas/timescale/escalatedAlerts";
-import { eventReview, ReviewableType } from "../../schemas/timescale/eventReview";
-import { timescale } from "../../timescale";
+import { escalatedAlerts } from "@/db/schemas/timescale/escalatedAlerts";
+import { eventReview, ReviewableType } from "@/db/schemas/timescale/eventReview";
+import { timescale } from "@/db/timescale";
+import type { ModelId } from "@/models/common/modelId";
+import { ReviewStatus } from "@/models/elastic/event";
 import { getLatestReviewByAlertIds } from "./eventDetail";
 
 export interface ReviewLogEntry {

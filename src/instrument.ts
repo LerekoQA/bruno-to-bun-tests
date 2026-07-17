@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/bun";
-import packageDef from "../package.json";
+import packageDef from "~/package.json";
 
 // Deployed containers set NODE_ENV=production (Dockerfile) and DA_ENVIRONMENT to the helmfile
 // environment name. Local dev has neither, so Sentry stays a no-op locally.

@@ -2,11 +2,11 @@ import { zValidator } from "@hono/zod-validator";
 import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 
-import { db } from "../../db";
-import { users } from "../../db/schemas/users";
-import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
-import { UserPreferencesSchema } from "../../models/vms/userPreferences";
-import { logger as baseLogger } from "../../util/logger";
+import { db } from "@/db";
+import { users } from "@/db/schemas/users";
+import type { VmsValidatedVariables } from "@/middleware/decodeVmsUser";
+import { UserPreferencesSchema } from "@/models/vms/userPreferences";
+import { logger as baseLogger } from "@/util/logger";
 
 const logger = baseLogger.child({ label: "VMS-PREFERENCES" });
 

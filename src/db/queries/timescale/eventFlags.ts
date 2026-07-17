@@ -1,9 +1,8 @@
 import { randomUUIDv7 } from "bun";
 import { and, eq, gte } from "drizzle-orm";
-
-import type { ModelId } from "../../../models/common/modelId";
-import { eventFlags } from "../../schemas/timescale/eventFlags";
-import { timescale } from "../../timescale";
+import { eventFlags } from "@/db/schemas/timescale/eventFlags";
+import { timescale } from "@/db/timescale";
+import type { ModelId } from "@/models/common/modelId";
 
 export const IMPROVE_ACCURACY_FLAG = "improve_accuracy";
 

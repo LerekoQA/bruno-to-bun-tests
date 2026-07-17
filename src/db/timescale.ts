@@ -1,7 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import { drizzle } from "drizzle-orm/postgres-js";
 
-import packageDef from "../../package.json";
+import packageDef from "~/package.json";
 import { createConnectionCheck } from "./connectionCheck";
 import { alert } from "./schemas/timescale/alert";
 import { escalatedAlerts } from "./schemas/timescale/escalatedAlerts";

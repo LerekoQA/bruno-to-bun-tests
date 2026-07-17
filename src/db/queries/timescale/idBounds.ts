@@ -1,4 +1,4 @@
-import { uuidv7LowerBound, uuidv7ToMs, uuidv7UpperBound } from "../../../util/uuidv7";
+import { uuidv7LowerBound, uuidv7ToMs, uuidv7UpperBound } from "@/util/uuidv7";
 
 // Alerts/inferences/videos are written shortly after their event; this leeway widens the id-range
 // chunk bound on the child hypertables so a child written into the adjacent chunk is still matched.

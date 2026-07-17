@@ -1,7 +1,7 @@
-import type { AlertChangeRow } from "../../db/queries/timescale/alert";
-import { ReviewStatus } from "../../models/elastic/event";
-import type { StreamAlertRow } from "../../models/realtime/alert.model";
-import { uuidv7ToMs } from "../../util/uuidv7";
+import type { AlertChangeRow } from "@/db/queries/timescale/alert";
+import { ReviewStatus } from "@/models/elastic/event";
+import type { StreamAlertRow } from "@/models/realtime/alert.model";
+import { uuidv7ToMs } from "@/util/uuidv7";
 
 // Project a merged change row into the stream payload: derive `created` from the id, default a missing
 // review status to "unreviewed", drop the dedup-only fields (reviewId/flagId), and carry lastUpdatedBy

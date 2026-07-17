@@ -85,7 +85,10 @@ class FakeRedis {
 }
 
 const fakeRedis = new FakeRedis();
-mock.module("../util/cache", () => ({ redis: fakeRedis }));
+// Keep the real module's other exports intact - replacing them breaks later
+// test files in the same run that import from util/cache
+const actualCache = await import("../util/cache");
+mock.module("../util/cache", () => ({ ...actualCache, redis: fakeRedis }));
 
 const { REFRESH_TOKEN_PREFIX, REFRESH_TOKEN_USER_PREFIX, lookupRefreshToken, revokeRefreshToken, storeRefreshToken } = await import(
   "../util/cache/refreshTokenStore"

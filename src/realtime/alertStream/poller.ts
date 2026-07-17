@@ -1,8 +1,8 @@
 import * as Sentry from "@sentry/bun";
 import type { RedisClient } from "bun";
-import { type AlertChangeRow, ChangeFeed, classifyFeed, fetchAlertChangesSince } from "../../db/queries/timescale/alert";
-import { redis } from "../../util/cache";
-import { logger as baseLogger } from "../../util/logger";
+import { type AlertChangeRow, ChangeFeed, classifyFeed, fetchAlertChangesSince } from "@/db/queries/timescale/alert";
+import { redis } from "@/util/cache";
+import { logger as baseLogger } from "@/util/logger";
 import { DEDUP_TTL_SECONDS, OVERLAP_WINDOW_MS, POLL_INTERVAL_MS, STREAM_KEY, STREAM_MAX_LEN } from "./config";
 import { dedupKey, toStreamAlertRow } from "./streamPayload";
 

@@ -37,6 +37,17 @@
         "useKeyWithClickEvents": "off"
       },
       "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "patterns": [
+              {
+                "group": ["../../**", "../.."],
+                "message": "Deep relative imports are not allowed. Use the @/ alias (see tsconfig paths) instead."
+              }
+            ]
+          }
+        },
         "useBlockStatements": "error",
         "noParameterAssign": "error",
         "useAsConstAssertion": "error",

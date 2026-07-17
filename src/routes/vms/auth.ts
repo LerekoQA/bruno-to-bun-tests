@@ -6,18 +6,18 @@ import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { sign } from "hono/jwt";
 
-import { db } from "../../db";
-import { userHasAnyVmsSite } from "../../db/queries/sites";
-import { alertWebUserOrg } from "../../db/schemas/alertWebUserOrg";
-import { alertWebUserRole } from "../../db/schemas/alertWebUserRole";
-import { orgs } from "../../db/schemas/orgs";
-import { roles } from "../../db/schemas/roles";
-import { users } from "../../db/schemas/users";
-import { lookupRefreshToken, revokeAllRefreshTokens, revokeRefreshToken, storeRefreshToken } from "../../util/cache/refreshTokenStore";
-import { apiPrefix } from "../../util/config";
-import { logger as baseLogger } from "../../util/logger";
-import { FIVE_MINUTES, ONE_DAY } from "../../util/time";
-import { verifyPassword } from "../../util/verifyPassword";
+import { db } from "@/db";
+import { userHasAnyVmsSite } from "@/db/queries/sites";
+import { alertWebUserOrg } from "@/db/schemas/alertWebUserOrg";
+import { alertWebUserRole } from "@/db/schemas/alertWebUserRole";
+import { orgs } from "@/db/schemas/orgs";
+import { roles } from "@/db/schemas/roles";
+import { users } from "@/db/schemas/users";
+import { lookupRefreshToken, revokeAllRefreshTokens, revokeRefreshToken, storeRefreshToken } from "@/util/cache/refreshTokenStore";
+import { apiPrefix } from "@/util/config";
+import { logger as baseLogger } from "@/util/logger";
+import { FIVE_MINUTES, ONE_DAY } from "@/util/time";
+import { verifyPassword } from "@/util/verifyPassword";
 
 const logger = baseLogger.child({ label: "VMS-AUTH" });
 
@@ -29,7 +29,7 @@ const REFRESH_TOKEN_COOKIE = "da_vms_refresh_token";
 const HAS_SESSION_COOKIE = "da_vms_has_session";
 const REFRESH_TOKEN_COOKIE_PATH = `${apiPrefix}/vms/auth`;
 
-import type { VmsUserClaimsModel, VmsUserModel } from "../../models/user/vmsUser.model";
+import type { VmsUserClaimsModel, VmsUserModel } from "@/models/user/vmsUser.model";
 
 /** Build the JWT identity and claims for a given user ID by querying the DB */
 async function buildTokenPayload(userId: number) {

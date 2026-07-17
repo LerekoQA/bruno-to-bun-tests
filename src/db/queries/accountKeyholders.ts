@@ -1,6 +1,6 @@
 import { and, asc, between, eq, max, sql } from "drizzle-orm";
 
-import type { ModelId } from "../../models/common/modelId";
+import type { ModelId } from "@/models/common/modelId";
 import { db } from "../index";
 import {
   type AccountKeyholderCreateDto,

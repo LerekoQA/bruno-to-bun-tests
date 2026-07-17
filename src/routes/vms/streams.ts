@@ -2,12 +2,12 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { getSensorById, getSensorsByIds } from "../../db/queries/sensors";
-import { canVmsAccessSensor } from "../../guards/vmsAccess";
-import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
-import { ModelIdSchema } from "../../models/common/modelId";
-import { fetchSensorStream } from "../../streaming/client";
-import { zQueryId } from "../../util/zodHelpers";
+import { getSensorById, getSensorsByIds } from "@/db/queries/sensors";
+import { canVmsAccessSensor } from "@/guards/vmsAccess";
+import type { VmsValidatedVariables } from "@/middleware/decodeVmsUser";
+import { ModelIdSchema } from "@/models/common/modelId";
+import { fetchSensorStream } from "@/streaming/client";
+import { zQueryId } from "@/util/zodHelpers";
 
 const streamsRouter = new Hono<{ Variables: VmsValidatedVariables }>();
 

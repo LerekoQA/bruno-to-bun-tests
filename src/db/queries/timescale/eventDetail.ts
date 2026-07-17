@@ -1,12 +1,12 @@
 import { and, between, desc, eq, gte, inArray } from "drizzle-orm";
-import { uuidv7LowerBound, uuidv7ToMs } from "../../../util/uuidv7";
-import { type AlertRow, alert } from "../../schemas/timescale/alert";
-import { type EventRow, event } from "../../schemas/timescale/event";
-import { type EventFlagRow, eventFlags, type FlaggableType } from "../../schemas/timescale/eventFlags";
-import { type EventReviewRow, eventReview, ReviewableType } from "../../schemas/timescale/eventReview";
-import { type InferenceRow, inference } from "../../schemas/timescale/inference";
-import { type VideoRow, video } from "../../schemas/timescale/video";
-import { timescale } from "../../timescale";
+import { type AlertRow, alert } from "@/db/schemas/timescale/alert";
+import { type EventRow, event } from "@/db/schemas/timescale/event";
+import { type EventFlagRow, eventFlags, type FlaggableType } from "@/db/schemas/timescale/eventFlags";
+import { type EventReviewRow, eventReview, ReviewableType } from "@/db/schemas/timescale/eventReview";
+import { type InferenceRow, inference } from "@/db/schemas/timescale/inference";
+import { type VideoRow, video } from "@/db/schemas/timescale/video";
+import { timescale } from "@/db/timescale";
+import { uuidv7LowerBound, uuidv7ToMs } from "@/util/uuidv7";
 import { IMPROVE_ACCURACY_FLAG } from "./eventFlags";
 import { childIdBounds, SECONDARY_ID_SKEW_MS } from "./idBounds";
 

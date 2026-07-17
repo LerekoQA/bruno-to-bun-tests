@@ -2,16 +2,16 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { getSensorById, getSensorListBySiteIds, updateSensorMuteUntil } from "../../db/queries/sensors";
-import { getSiteMetaBySiteId } from "../../db/queries/sites";
-import { authorizeMute, authorizeUnmute } from "../../guards/muteRole";
-import { canVmsAccessSensor, canVmsAccessSites } from "../../guards/vmsAccess";
-import type { VmsValidatedVariables } from "../../middleware/decodeVmsUser";
-import { broadcast } from "../../realtime/broadcast";
-import { logger as baseLogger } from "../../util/logger";
-import { getMuteEventData } from "../../util/realtime";
-import { extractSensorSop } from "../../util/sop";
-import { zQueryArray, zQueryBool, zQueryId, zQueryValidator } from "../../util/zodHelpers";
+import { getSensorById, getSensorListBySiteIds, updateSensorMuteUntil } from "@/db/queries/sensors";
+import { getSiteMetaBySiteId } from "@/db/queries/sites";
+import { authorizeMute, authorizeUnmute } from "@/guards/muteRole";
+import { canVmsAccessSensor, canVmsAccessSites } from "@/guards/vmsAccess";
+import type { VmsValidatedVariables } from "@/middleware/decodeVmsUser";
+import { broadcast } from "@/realtime/broadcast";
+import { logger as baseLogger } from "@/util/logger";
+import { getMuteEventData } from "@/util/realtime";
+import { extractSensorSop } from "@/util/sop";
+import { zQueryArray, zQueryBool, zQueryId, zQueryValidator } from "@/util/zodHelpers";
 
 const logger = baseLogger.child({ label: "VMS-SENSORS" });
 

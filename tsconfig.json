@@ -9,6 +9,13 @@
     "allowJs": true,
     "types": ["bun"],
 
+    // Path aliases
+    "paths": {
+      "@/*": ["./src/*"],
+      "*": ["./src/*"],
+      "~/package.json": ["./package.json"]
+    },
+
     // Bundler mode
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,

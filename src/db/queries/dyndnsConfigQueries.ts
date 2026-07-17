@@ -1,5 +1,5 @@
 import { and, countDistinct, eq, type SQL } from "drizzle-orm";
-import type { ModelId } from "../../models/common/modelId";
+import type { ModelId } from "@/models/common/modelId";
 import { db } from "../index";
 import { type DynDnsStatus, dynDnsConfig } from "../schemas/dyndnsConfiguration";
 import { orgs } from "../schemas/orgs";

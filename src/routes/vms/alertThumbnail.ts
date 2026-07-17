@@ -6,10 +6,10 @@ import { verify } from "hono/jwt";
 import sharp from "sharp";
 import { z } from "zod";
 
-import { alertsS3Client, secondaryAlertsS3Client } from "../../s3";
-import { logger as baseLogger } from "../../util/logger";
-import { ONE_DAY } from "../../util/time";
-import { zQueryValidator } from "../../util/zodHelpers";
+import { alertsS3Client, secondaryAlertsS3Client } from "@/s3";
+import { logger as baseLogger } from "@/util/logger";
+import { ONE_DAY } from "@/util/time";
+import { zQueryValidator } from "@/util/zodHelpers";
 
 sharp.cache(false);
 

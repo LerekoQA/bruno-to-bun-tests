@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import type { ModelId } from "../../models/common/modelId";
+import type { ModelId } from "@/models/common/modelId";
 import { db } from "../index";
 import { hubs } from "../schemas/hubs";
 

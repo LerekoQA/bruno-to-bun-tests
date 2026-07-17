@@ -1,10 +1,9 @@
 import { and, desc, gte, inArray } from "drizzle-orm";
-
-import type { ModelId } from "../../../models/common/modelId";
-import { buildSensorHealthMap, type SensorHealthStatus } from "../../../models/sensorHealth";
-import { uuidv7LowerBound } from "../../../util/uuidv7";
-import { siteHealth } from "../../schemas/timescale/siteHealth";
-import { timescale } from "../../timescale";
+import { siteHealth } from "@/db/schemas/timescale/siteHealth";
+import { timescale } from "@/db/timescale";
+import type { ModelId } from "@/models/common/modelId";
+import { buildSensorHealthMap, type SensorHealthStatus } from "@/models/sensorHealth";
+import { uuidv7LowerBound } from "@/util/uuidv7";
 
 // Health checks land ~every minute; a site with nothing in this window contributes no sensor statuses
 // (its sensors fall back to `unknown`). Doubles as the chunk-pruning bound (id >= uuidv7LowerBound(now

@@ -1,7 +1,7 @@
 import { and, eq, or, type SQL, sql } from "drizzle-orm";
 
-import type { ModelId } from "../../models/common/modelId";
-import { SearchEntityType, type SearchResult } from "../../models/search";
+import type { ModelId } from "@/models/common/modelId";
+import { SearchEntityType, type SearchResult } from "@/models/search";
 import { db } from "../index";
 import { hubs } from "../schemas/hubs";
 import { orgs } from "../schemas/orgs";

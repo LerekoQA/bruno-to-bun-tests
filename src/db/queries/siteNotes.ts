@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, lte, type SQL } from "drizzle-orm";
 
-import type { ModelId } from "../../models/common/modelId";
+import type { ModelId } from "@/models/common/modelId";
 import { db } from "../index";
 import { siteNoteReturnColumns, siteNotes } from "../schemas/siteNotes";
 

@@ -1,5 +1,5 @@
 import type { Logger } from "winston";
-import packageDef from "../../package.json";
+import packageDef from "~/package.json";
 import { getUserById } from "../db/queries/user";
 import {
   ActionType,

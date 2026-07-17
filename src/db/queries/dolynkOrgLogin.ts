@@ -1,7 +1,7 @@
 import { eq, or } from "drizzle-orm";
-import { ROOT_ORG_ID } from "../../guards/shared";
-import type { ModelId } from "../../models/common/modelId";
-import type { DolynkLoginRow } from "../../monitoringRequests/dolynkGroups";
+import { ROOT_ORG_ID } from "@/guards/shared";
+import type { ModelId } from "@/models/common/modelId";
+import type { DolynkLoginRow } from "@/monitoringRequests/dolynkGroups";
 import { db } from "../index";
 import { dolynkOrgLogin } from "../schemas/dolynkOrgLogin";
 import { orgs } from "../schemas/orgs";

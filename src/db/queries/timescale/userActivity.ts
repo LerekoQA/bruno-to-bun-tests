@@ -1,8 +1,7 @@
 import { randomUUIDv7 } from "bun";
-
-import type { ModelId } from "../../../models/common/modelId";
-import { userActivity } from "../../schemas/timescale/userActivity";
-import { timescale } from "../../timescale";
+import { userActivity } from "@/db/schemas/timescale/userActivity";
+import { timescale } from "@/db/timescale";
+import type { ModelId } from "@/models/common/modelId";
 
 export interface InsertUserActivityParams {
   byUserId: ModelId;
