@@ -5,7 +5,8 @@
     "site": "read",
     "sensor": "read",
     "event": "read",
-    "hub": "read"
+    "hub": "read",
+    "job-card": "read"
   },
   "org_admin": {
     "user": ["read", "create", "update"],
@@ -14,7 +15,8 @@
     "sensor": "read",
     "event": "read",
     "hub": "read",
-    "dyndns": "*"
+    "dyndns": "*",
+    "job-card": "read"
   },
   "site_admin": {
     "user": ["read", "create", "update"],
@@ -22,7 +24,8 @@
     "site": "*",
     "sensor": "*",
     "hub": "*",
-    "dyndns": "*"
+    "dyndns": "*",
+    "job-card": "*"
   },
   "sys_admin": {
     "user": "*",
@@ -31,7 +34,8 @@
     "sensor": "*",
     "event": "*",
     "hub": "*",
-    "dyndns": "*"
+    "dyndns": "*",
+    "job-card": "*"
   },
   "support": {
     "user": "read",
@@ -39,7 +43,8 @@
     "site": "read",
     "sensor": "read",
     "event": "read",
-    "hub": "read"
+    "hub": "read",
+    "job-card": "read"
   },
   "default": {
     "user": "read",
@@ -47,7 +52,8 @@
     "site": "read",
     "sensor": "read",
     "event": "read",
-    "hub": "read"
+    "hub": "read",
+    "job-card": "read"
   },
   "move_site": {
     "user": "read",

@@ -28,9 +28,7 @@ import {
 const logger = baseLogger.child({ label: "SCENEIQ-ROUTER" });
 const jobCardsRouter = new Hono<{ Variables: ValidatedVariables }>();
 
-// Phase 1 is read-only: one request returns the full flat job card incl. polygons.
-// Operator write endpoints (status / audit / zone-save) are next phase.
-jobCardsRouter.get("/", zQueryValidator(JobCardListQuerySchema), checkPermissions([Resource.Event, Permissions.Read]), async c => {
+jobCardsRouter.get("/", zQueryValidator(JobCardListQuerySchema), checkPermissions([Resource.JobCard, Permissions.Read]), async c => {
   const { orgId, mock } = c.req.valid("query");
   addLogContext(c, { orgId });
 
@@ -62,7 +60,7 @@ jobCardsRouter.post(
   "/:id/action",
   zValidator("param", z.object({ id: z.string() })),
   zValidator("json", JobCardActionRequestSchema),
-  checkPermissions([Resource.Event, Permissions.Update]),
+  checkPermissions([Resource.JobCard, Permissions.Update]),
   async c => {
     const { id } = c.req.valid("param");
     const action = c.req.valid("json");

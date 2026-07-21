@@ -21,6 +21,7 @@ export enum Resource {
   Event = "event",
   Hub = "hub",
   DynDns = "dyndns",
+  JobCard = "job-card",
 }
 
 // Some schemas for validating the permissions map
