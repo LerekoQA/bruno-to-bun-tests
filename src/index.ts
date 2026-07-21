@@ -165,8 +165,11 @@ setInterval(() => {
 const server = Bun.serve({
   port: +(process.env.DA_API_PORT || 3000),
   fetch: app.fetch,
-  websocket,
-  idleTimeout: 120, // seconds — Bun auto-pings WS connections, so this is a hard upper bound on truly-dead sockets
+  // Bun auto-pings WS connections at roughly half the idleTimeout, so 40s means a ping every 20s of idle.
+  // That keeps traffic flowing well inside the nginx ingress 60s proxy-read/send-timeout, which
+  // otherwise kills quiet sockets within a minute.
+  websocket: { ...websocket, idleTimeout: 40 },
+  idleTimeout: 120, // seconds — HTTP connection idle timeout
 });
 
 // Live-alert pipeline needs the server handle for server.publish / server.subscriberCount.

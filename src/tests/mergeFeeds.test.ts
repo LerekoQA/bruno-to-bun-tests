@@ -48,11 +48,19 @@ describe("mergeFeeds", () => {
     expect(merged[0]?.reviewId).toBe("00000000-0005-7000-8000-000000000000");
   });
   test("a flagged row (no review) outranks a bare created row for the same alert", () => {
-    // The created feed no longer carries review/flag ids; a same-window flag-only change must still win.
+    // The created feed carries no flag ids; a same-window flag-only change must still win.
     const flagged: AlertChangeRow = { ...row("a"), flagId: "00000000-00f1-7000-8000-000000000000" };
     const merged = mergeFeeds([row("a")], [], [flagged]);
     expect(merged).toHaveLength(1);
     expect(merged[0]?.flagId).toBe("00000000-00f1-7000-8000-000000000000");
+  });
+  test("on an activityKey tie the review-carrying row wins regardless of feed order", () => {
+    // Ghost-alert regression: a post-review last_updated bump gives the bare row and the reviewed row
+    // the same activityKey; the reviewed row must win even from a later source position.
+    const bare: AlertChangeRow = { ...row("a"), lastUpdated: new Date(9) };
+    const reviewed: AlertChangeRow = { ...row("a", "00000000-0005-7000-8000-000000000000"), lastUpdated: new Date(9) };
+    expect(mergeFeeds([bare], [reviewed])[0]?.reviewId).toBe("00000000-0005-7000-8000-000000000000");
+    expect(mergeFeeds([reviewed], [bare])[0]?.reviewId).toBe("00000000-0005-7000-8000-000000000000");
   });
   test("keeps distinct alerts", () => {
     expect(mergeFeeds([row("a"), row("b")], [row("c")])).toHaveLength(3);

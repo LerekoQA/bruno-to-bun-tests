@@ -1,6 +1,7 @@
 import { randomUUIDv7 } from "bun";
 
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, notExists, notInArray, or, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import { TERMINAL_AURA_STATUSES } from "@/aura/calloutStatus";
 import { type AlertRow, alert, vmsAlertListColumns } from "@/db/schemas/timescale/alert";
@@ -287,15 +288,38 @@ export function classifyFeed(row: AlertChangeRow): ChangeFeed {
 // condition; a list narrows each feed's alert scan/probe to those sites in SQL.
 const siteScope = (siteIds?: ModelId[]) => (siteIds?.length ? inArray(alert.siteId, siteIds) : undefined);
 
-// Created feed: alerts created since `since` (id >= sinceBound prunes chunks). New alerts are
-// unreviewed/unflagged, so we skip the event_review/event_flags laterals
-async function fetchCreatedSince(sinceBound: string, siteIds?: ModelId[]): Promise<AlertChangeRow[]> {
+// Latest review for the correlated alert, as a one-row lateral shared by the change feeds. `idBound`
+// keeps the event_review probe chunk-pruned: a window constant or a correlated alert-id column.
+const latestReviewFor = (reviewableId: AnyPgColumn, idBound: AnyPgColumn | string) =>
+  timescale
+    .select({ id: eventReview.id, reviewStatus: eventReview.reviewStatus, reviewUserId: reviewActorUserId().as("review_user_id") })
+    .from(eventReview)
+    .where(
+      and(eq(eventReview.reviewableType, ReviewableType.Alert), eq(eventReview.reviewableId, reviewableId), gte(eventReview.id, idBound)),
+    )
+    .orderBy(desc(eventReview.id))
+    .limit(1)
+    .as("r");
+
+// Created feed: alerts created since `since` (id >= sinceBound prunes chunks). Carries the latest
+// review so an already-reviewed alert never streams as unreviewed. `reviewBound` is sinceBound widened
+// by SECONDARY_ID_SKEW_MS — in-window alerts can only have reviews at/after their creation.
+async function fetchCreatedSince(sinceBound: string, reviewBound: string, siteIds?: ModelId[]): Promise<AlertChangeRow[]> {
+  const r = latestReviewFor(alert.id, reviewBound);
+
   const rows = await timescale
-    .select({ ...vmsAlertListColumns(), lastUpdated: alert.lastUpdated })
+    .select({
+      ...vmsAlertListColumns(),
+      lastUpdated: alert.lastUpdated,
+      reviewId: r.id,
+      reviewStatus: r.reviewStatus,
+      reviewUserId: r.reviewUserId,
+    })
     .from(alert)
+    .leftJoinLateral(r, sql`true`)
     .where(and(gte(alert.id, sinceBound), siteScope(siteIds)));
 
-  return rows.map(row => ({ ...row, reviewId: null, reviewStatus: null, flagId: null, lastUpdatedBy: null }));
+  return rows.map(({ reviewUserId, ...row }) => ({ ...row, flagId: null, lastUpdatedBy: reviewUserId }));
 }
 
 // Reviewed feed: alerts reviewed since `since`. Drives off the recent event_review slice, probing the
@@ -330,21 +354,8 @@ async function fetchFlaggedSince(sinceBound: string, backBound: string, siteIds?
     .where(and(eq(alert.id, eventFlags.flaggableId), gte(alert.id, backBound), siteScope(siteIds)))
     .as("a");
 
-  const r = timescale
-    .select({ id: eventReview.id, reviewStatus: eventReview.reviewStatus })
-    .from(eventReview)
-    .where(
-      and(
-        eq(eventReview.reviewableType, ReviewableType.Alert),
-        eq(eventReview.reviewableId, eventFlags.flaggableId),
-        // Reviews land well after their alert, so bound the search at the alert's own id — keeps chunk
-        // pruning tight per probe.
-        gte(eventReview.id, eventFlags.flaggableId),
-      ),
-    )
-    .orderBy(desc(eventReview.id))
-    .limit(1)
-    .as("r");
+  // Bounded at the alert's own id — reviews land after their alert, so this keeps the probe tight.
+  const r = latestReviewFor(eventFlags.flaggableId, eventFlags.flaggableId);
 
   const rows = await timescale
     .select({
@@ -366,15 +377,7 @@ async function fetchFlaggedSince(sinceBound: string, backBound: string, siteIds?
 // Bounded to the last 24h (id >= backBound) so chunk pruning still applies
 // the last_updated filter alone wouldn't prune (it's not the partition column).
 async function fetchUpdatedSince(since: Date, backBound: string, siteIds?: ModelId[]): Promise<AlertChangeRow[]> {
-  const r = timescale
-    .select({ id: eventReview.id, reviewStatus: eventReview.reviewStatus, reviewUserId: reviewActorUserId().as("review_user_id") })
-    .from(eventReview)
-    .where(
-      and(eq(eventReview.reviewableType, ReviewableType.Alert), eq(eventReview.reviewableId, alert.id), gte(eventReview.id, backBound)),
-    )
-    .orderBy(desc(eventReview.id))
-    .limit(1)
-    .as("r");
+  const r = latestReviewFor(alert.id, backBound);
 
   const rows = await timescale
     .select({
@@ -400,10 +403,11 @@ export async function fetchAlertChangesSince(since: Date, siteIds?: ModelId[]): 
   const sinceMs = since.getTime();
   const sinceBound = uuidv7LowerBound(sinceMs);
   const backBound = uuidv7LowerBound(Date.now() - ONE_DAY_MS);
+  const reviewBound = uuidv7LowerBound(sinceMs - SECONDARY_ID_SKEW_MS);
   // All feeds share the poll-window lower bound; `since` is already widened by OVERLAP_WINDOW_MS in the
   // poller.
   const [created, reviewed, flagged, updated] = await Promise.all([
-    fetchCreatedSince(sinceBound, siteIds),
+    fetchCreatedSince(sinceBound, reviewBound, siteIds),
     fetchReviewedSince(sinceBound, backBound, siteIds),
     fetchFlaggedSince(sinceBound, backBound, siteIds),
     fetchUpdatedSince(since, backBound, siteIds),
@@ -420,13 +424,21 @@ function activityKey(row: AlertChangeRow): number {
 }
 
 // Merge the feeds by alert id, keeping the row with the greatest activityKey — so an alert created and
-// reviewed/flagged in the same window streams with its real status, not "unreviewed".
+// reviewed/flagged in the same window streams with its real status, not "unreviewed". Keys tie when two
+// feeds surface the same alert off the same last_updated bump; prefer the review-carrying row so the
+// alert's status can't regress to unreviewed on a coin flip of feed order.
 export function mergeFeeds(...sources: AlertChangeRow[][]): AlertChangeRow[] {
   const byId = new Map<string, AlertChangeRow>();
   for (const source of sources) {
     for (const row of source) {
       const existing = byId.get(row.id);
-      if (!existing || activityKey(row) > activityKey(existing)) {
+      if (!existing) {
+        byId.set(row.id, row);
+        continue;
+      }
+      const key = activityKey(row);
+      const existingKey = activityKey(existing);
+      if (key > existingKey || (key === existingKey && row.reviewId && !existing.reviewId)) {
         byId.set(row.id, row);
       }
     }
