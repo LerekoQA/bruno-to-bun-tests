@@ -24,6 +24,7 @@ export default defineConfig({
     "sensor",
     "site",
     "site_note",
+    "telegram_bot",
     "usage_snapshots",
     "user_org_role",
     "wireguard",

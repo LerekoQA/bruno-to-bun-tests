@@ -4,6 +4,17 @@ import { logger } from "./logger";
 
 export const apiPrefix = process.env.DA_API_BASE_PATH || "/api/v2.0";
 
+// Base-URL env var; trailing slashes are tolerated for now but logged so the
+// deployment config gets cleaned up.
+export const baseUrlEnv = (name: string, fallback: string): string => {
+  const value = process.env[name] || fallback;
+  if (value.endsWith("/")) {
+    logger.warn(`${name}="${value}" has a trailing slash; update the deployment config to remove it`);
+    return value.replace(/\/+$/, "");
+  }
+  return value;
+};
+
 // Positive-number env var; falls back for unset or invalid (NaN/zero/negative) values.
 export const positiveEnv = (name: string, fallback: number): number =>
   z.coerce

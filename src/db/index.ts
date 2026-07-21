@@ -20,6 +20,7 @@ import { roles, rolesRelations } from "./schemas/roles";
 import { sensors, sensorsRelations } from "./schemas/sensors";
 import { siteNotes, siteNotesRelations } from "./schemas/siteNotes";
 import { sites, sitesRelations } from "./schemas/sites";
+import { telegramBots, telegramBotsRelations } from "./schemas/telegramBots";
 import { usageSnapshots } from "./schemas/usageSnapshots";
 import { userOrgRoles, userOrgRolesRelations } from "./schemas/userOrgRoles";
 import { users, usersRelations } from "./schemas/users";
@@ -64,6 +65,8 @@ export const db = drizzle(url.toString(), {
     dynDnsConfig,
     dolynkOrgLogin,
     provisioningEvent,
+    telegramBots,
+    telegramBotsRelations,
     usageSnapshots,
   },
 });

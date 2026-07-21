@@ -92,6 +92,11 @@ declare module "bun" {
     DA_DOLYNK_ENCRYPTION_KEY?: string;
     DA_DOLYNK_ENCRYPTION_KEY_SECRET_NAME?: string;
 
+    // Telegram
+    DA_TELEGRAM_API_BASE_URL?: string;
+    DA_TELEGRAM_ENCRYPTION_KEY?: string;
+    DA_TELEGRAM_ENCRYPTION_KEY_SECRET_NAME?: string;
+
     // DeepAPI
     DA_DEEPAPI_BASE_URL?: string;
     DA_DEEPAPI_TOKEN?: string;
