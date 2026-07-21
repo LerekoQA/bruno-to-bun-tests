@@ -348,14 +348,15 @@ alertsRouter.put(
     const { alertIds, status, note } = c.req.valid("json");
 
     try {
-      if (!hasWebRole(roles, UserRole.WebBulkActions)) {
-        return c.json({ errorMessage: "Forbidden: web_bulk_actions role required" }, 403);
-      }
-      if (status === ReviewStatus.Done && !hasWebRole(roles, UserRole.WebBulkDismissAction)) {
-        return c.json({ errorMessage: "Forbidden: web_bulk_dismiss_action role required" }, 403);
+      if (status === ReviewStatus.Done) {
+        if (!hasWebRole(roles, UserRole.WebBulkDismissAction)) {
+          return c.json({ errorMessage: `Forbidden: ${UserRole.WebBulkDismissAction} role required` }, 403);
+        }
+      } else if (!hasWebRole(roles, UserRole.WebBulkActions)) {
+        return c.json({ errorMessage: `Forbidden: ${UserRole.WebBulkActions} role required` }, 403);
       }
       if (status === ReviewStatus.EscalateAll && !hasWebRole(roles, UserRole.WebAlertEscalations)) {
-        return c.json({ errorMessage: "Forbidden: web_alert_escalations role required" }, 403);
+        return c.json({ errorMessage: `Forbidden: ${UserRole.WebAlertEscalations} role required` }, 403);
       }
 
       const alerts = await getAlertsByIds(alertIds);

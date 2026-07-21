@@ -84,6 +84,11 @@
     "org": "read",
     "site": "read"
   },
+  "web_bulk_dismiss_action": {
+    "user": "read",
+    "org": "read",
+    "site": "read"
+  },
   "web_mute_one_hour": {
     "user": "read",
     "org": "read",

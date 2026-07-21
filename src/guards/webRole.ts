@@ -12,7 +12,7 @@ export const requireWebAlertsRole = createMiddleware<{ Variables: VmsValidatedVa
   const { claims } = c.var;
 
   if (!hasWebRole(claims.roles, Role.WebAlerts)) {
-    return c.json({ errorMessage: "Forbidden: web_alerts role required" }, 403);
+    return c.json({ errorMessage: `Forbidden: ${Role.WebAlerts} role required` }, 403);
   }
 
   await next();
