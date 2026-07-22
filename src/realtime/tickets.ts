@@ -1,31 +1,43 @@
-import type { ModelId } from "../models/common/modelId";
-import { TTLMap } from "../util/ttlMap";
+import { z } from "zod";
 
-const TICKET_TTL_MS = 30_000;
+import { ModelIdSchema } from "../models/common/modelId";
+import { redis } from "../util/cache";
 
-export interface TicketPayload {
-  userId: ModelId;
-  orgIds: ModelId[];
-  firstName: string;
-  lastName: string;
+export const WS_TICKET_PREFIX = "vms_ws_tickets";
+export const TICKET_TTL_SECONDS = 30;
+
+export const TicketPayloadSchema = z.object({
+  userId: ModelIdSchema,
+  orgIds: z.array(ModelIdSchema),
+  firstName: z.string(),
+  lastName: z.string(),
   // Access token's exp (unix seconds) at /ticket time — seeds the WS re-auth watchdog at connect.
-  tokenExp?: number;
-}
+  tokenExp: z.number().optional(),
+});
 
-const tickets = new TTLMap<string, TicketPayload>(TICKET_TTL_MS);
+export type TicketPayload = z.infer<typeof TicketPayloadSchema>;
 
-export function issueTicket(payload: TicketPayload): string {
+// Issue a temporary ticket, stored in Redis for cross-replica redemption
+export async function issueTicket(payload: TicketPayload): Promise<string> {
   const ticket = crypto.randomUUID();
-  tickets.set(ticket, payload);
+  await redis.set(`${WS_TICKET_PREFIX}:${ticket}`, JSON.stringify(payload), "EX", TICKET_TTL_SECONDS);
   return ticket;
 }
 
-export function redeemTicket(ticket: string): TicketPayload | null {
-  const payload = tickets.get(ticket);
-  if (!payload) {
+// Redeem and parse ticket from Redis
+export async function redeemTicket(ticket: string): Promise<TicketPayload | null> {
+  const data = await redis.getdel(`${WS_TICKET_PREFIX}:${ticket}`);
+  if (!data) {
     return null;
   }
 
-  tickets.delete(ticket);
-  return payload;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(data);
+  } catch {
+    return null;
+  }
+
+  const result = TicketPayloadSchema.safeParse(parsed);
+  return result.success ? result.data : null;
 }

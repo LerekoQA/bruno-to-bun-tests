@@ -22,7 +22,7 @@ export const checkWsTicket = createMiddleware<{ Variables: WsContextVariables }>
     return c.json({ errorMessage: "Missing or malformed ticket or tabId" }, 401);
   }
 
-  const payload = redeemTicket(parsed.data.ticket);
+  const payload = await redeemTicket(parsed.data.ticket);
   if (!payload) {
     ticketLogger.warn("ws upgrade rejected: ticket invalid or expired");
     return c.json({ errorMessage: "Invalid or expired ticket" }, 401);

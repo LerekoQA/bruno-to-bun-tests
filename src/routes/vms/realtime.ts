@@ -17,14 +17,14 @@ const logger = baseLogger.child({ label: "REALTIME-ROUTES" });
 
 const realtimeRouter = new Hono<{ Variables: VmsValidatedVariables }>();
 
-realtimeRouter.get("/ticket", c => {
+realtimeRouter.get("/ticket", async c => {
   const user = c.get("user");
   const claims = c.get("claims");
   // Carry the access token's exp so the WS seeds its re-auth watchdog with the real deadline at connect.
   const jwtPayload = c.get("jwtPayload");
   const tokenExp = typeof jwtPayload?.exp === "number" ? jwtPayload.exp : undefined;
 
-  const ticket = issueTicket({
+  const ticket = await issueTicket({
     userId: user.userId,
     firstName: user.firstName,
     lastName: user.lastName,
