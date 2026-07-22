@@ -24,6 +24,7 @@ const vmsRouter = new Hono();
 const unauthedPaths = [
   `${apiPrefix}/vms/auth/login`,
   `${apiPrefix}/vms/auth/refresh`,
+  `${apiPrefix}/vms/auth/logout`,
   `${apiPrefix}/vms/alerts/thumbnail`,
   `${apiPrefix}/vms/ws`,
 ];
