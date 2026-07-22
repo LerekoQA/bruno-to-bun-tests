@@ -18,7 +18,7 @@ import { uuidv7LowerBound, uuidv7ToMs } from "@/util/uuidv7";
 
 import { getSensorNamesByIds } from "../sensors";
 import { IMPROVE_ACCURACY_FLAG } from "./eventFlags";
-import { SECONDARY_ID_SKEW_MS } from "./idBounds";
+import { ID_CLOCK_SKEW_MS } from "./idBounds";
 
 const ESCALATED_LOOKBACK_DAYS = +(process.env.DA_ESCALATED_LOOKBACK_DAYS || 63);
 const MAX_ESCALATED_LIMIT = 1000;
@@ -159,7 +159,8 @@ export async function getEscalatedAlerts(siteIds: ModelId[], limit: number, star
     .limit(cappedLimit)
     .as("ea");
 
-  // Lateral probe: the matching alert row, fetched by PK one driver row at a time.
+  // Lateral probe: the matching alert row by PK per driver row. ORDER BY + LIMIT 1 is a no-op on a
+  // PK match but flips the planner to ChunkAppend with runtime chunk exclusion.
   const alertColumns = vmsAlertListColumns();
   const a = timescale
     .select(alertColumns)
@@ -173,6 +174,8 @@ export async function getEscalatedAlerts(siteIds: ModelId[], limit: number, star
         gte(alert.id, boundaryId),
       ),
     )
+    .orderBy(desc(alert.id))
+    .limit(1)
     .as("a");
 
   const rows = await timescale
@@ -205,7 +208,7 @@ export async function getUnreviewedAlerts(siteIds: ModelId[], limit: number, sta
   const cappedLimit = clamp(Math.floor(limit), 1, MAX_UNREVIEWED_LIMIT);
   const sinceMs = startTime ?? Date.now() - UNREVIEWED_LOOKBACK_HOURS * ONE_HOUR_MS;
   const boundaryId = uuidv7LowerBound(sinceMs);
-  const reviewBoundaryId = uuidv7LowerBound(sinceMs - SECONDARY_ID_SKEW_MS);
+  const reviewBoundaryId = uuidv7LowerBound(sinceMs - ID_CLOCK_SKEW_MS);
 
   const alertColumns = vmsAlertListColumns();
   const rows = await timescale
@@ -303,7 +306,7 @@ const latestReviewFor = (reviewableId: AnyPgColumn, idBound: AnyPgColumn | strin
 
 // Created feed: alerts created since `since` (id >= sinceBound prunes chunks). Carries the latest
 // review so an already-reviewed alert never streams as unreviewed. `reviewBound` is sinceBound widened
-// by SECONDARY_ID_SKEW_MS — in-window alerts can only have reviews at/after their creation.
+// by ID_CLOCK_SKEW_MS — in-window alerts can only have reviews at/after their creation.
 async function fetchCreatedSince(sinceBound: string, reviewBound: string, siteIds?: ModelId[]): Promise<AlertChangeRow[]> {
   const r = latestReviewFor(alert.id, reviewBound);
 
@@ -403,7 +406,7 @@ export async function fetchAlertChangesSince(since: Date, siteIds?: ModelId[]): 
   const sinceMs = since.getTime();
   const sinceBound = uuidv7LowerBound(sinceMs);
   const backBound = uuidv7LowerBound(Date.now() - ONE_DAY_MS);
-  const reviewBound = uuidv7LowerBound(sinceMs - SECONDARY_ID_SKEW_MS);
+  const reviewBound = uuidv7LowerBound(sinceMs - ID_CLOCK_SKEW_MS);
   // All feeds share the poll-window lower bound; `since` is already widened by OVERLAP_WINDOW_MS in the
   // poller.
   const [created, reviewed, flagged, updated] = await Promise.all([

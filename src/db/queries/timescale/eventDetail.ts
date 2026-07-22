@@ -10,7 +10,7 @@ import { timescale } from "@/db/timescale";
 import { uuidv7LowerBound, uuidv7ToMs } from "@/util/uuidv7";
 
 import { IMPROVE_ACCURACY_FLAG } from "./eventFlags";
-import { childIdBounds, SECONDARY_ID_SKEW_MS } from "./idBounds";
+import { childIdBounds, ID_CLOCK_SKEW_MS } from "./idBounds";
 
 export async function getEventByIdTs(id: string): Promise<EventRow | null> {
   const rows = await timescale.select().from(event).where(eq(event.id, id)).limit(1);
@@ -29,32 +29,59 @@ export async function getInferenceByIdTs(id: string): Promise<InferenceRow | nul
   return rows[0] ?? null;
 }
 
-export async function getAlertsForEvent(eventId: string): Promise<AlertRow[]> {
+// The event's org/site/sensor, which the child hypertables (alert/inference/video) all inherit and
+// compress segmentby — filtering on them lets compressed chunks prune to a single segment.
+export type EventScope = Pick<EventRow, "orgId" | "siteId" | "sensorId">;
+
+export async function getAlertsForEvent(eventId: string, scope: EventScope): Promise<AlertRow[]> {
   const { lower, upper } = childIdBounds(eventId);
   return timescale
     .select()
     .from(alert)
-    .where(and(eq(alert.eventId, eventId), between(alert.id, lower, upper)))
+    .where(
+      and(
+        eq(alert.eventId, eventId),
+        eq(alert.orgId, scope.orgId),
+        eq(alert.siteId, scope.siteId),
+        eq(alert.sensorId, scope.sensorId),
+        between(alert.id, lower, upper),
+      ),
+    )
     .orderBy(desc(alert.id));
 }
 
-export async function getInferencesForEvent(eventId: string): Promise<InferenceRow[]> {
+export async function getInferencesForEvent(eventId: string, scope: EventScope): Promise<InferenceRow[]> {
   const { lower, upper } = childIdBounds(eventId);
   return timescale
     .select()
     .from(inference)
-    .where(and(eq(inference.eventId, eventId), between(inference.id, lower, upper)))
+    .where(
+      and(
+        eq(inference.eventId, eventId),
+        eq(inference.orgId, scope.orgId),
+        eq(inference.siteId, scope.siteId),
+        eq(inference.sensorId, scope.sensorId),
+        between(inference.id, lower, upper),
+      ),
+    )
     .orderBy(desc(inference.id));
 }
 
-// Most-recent video clip for an event. video.id >= event.id always, so a lower id bound prunes
-// earlier chunks; no upper bound is needed.
-export async function getVideoForEvent(eventId: string): Promise<VideoRow | null> {
-  const { lower } = childIdBounds(eventId);
+// Most-recent video clip for an event. id bounds and the scope filters help with chunk exclusion.
+export async function getVideoForEvent(eventId: string, scope: EventScope): Promise<VideoRow | null> {
+  const { lower, upper } = childIdBounds(eventId);
   const rows = await timescale
     .select()
     .from(video)
-    .where(and(eq(video.eventId, eventId), gte(video.id, lower)))
+    .where(
+      and(
+        eq(video.eventId, eventId),
+        eq(video.orgId, scope.orgId),
+        eq(video.siteId, scope.siteId),
+        eq(video.sensorId, scope.sensorId),
+        between(video.id, lower, upper),
+      ),
+    )
     .orderBy(desc(video.id))
     .limit(1);
   return rows[0] ?? null;
@@ -67,7 +94,7 @@ export async function getLatestReviewByAlertIds(alertIds: string[]): Promise<Map
   }
   // Reviews land after their alert; lower-bound the id range so TimescaleDB prunes earlier chunks
   // (mirrors getLatestImproveFlagsByIds and the list path's escalation join).
-  const minMs = Math.min(...alertIds.map(uuidv7ToMs)) - SECONDARY_ID_SKEW_MS;
+  const minMs = Math.min(...alertIds.map(uuidv7ToMs)) - ID_CLOCK_SKEW_MS;
   const rows = await timescale
     .select()
     .from(eventReview)
@@ -94,7 +121,7 @@ export async function getLatestImproveFlagsByIds(type: FlaggableType, ids: strin
   if (!ids.length) {
     return new Map();
   }
-  const minMs = Math.min(...ids.map(uuidv7ToMs)) - SECONDARY_ID_SKEW_MS;
+  const minMs = Math.min(...ids.map(uuidv7ToMs)) - ID_CLOCK_SKEW_MS;
   const rows = await timescale
     .select()
     .from(eventFlags)

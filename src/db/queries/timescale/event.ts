@@ -27,10 +27,10 @@ import { timescale } from "@/db/timescale";
 import type { ModelId } from "@/models/common/modelId";
 import { SortOrder } from "@/models/common/sort";
 import { ReviewStatus } from "@/models/elastic/event";
-import { uuidv7LowerBound, uuidv7ToMs, uuidv7UpperBound } from "@/util/uuidv7";
+import { uuidv7LowerBound, uuidv7UpperBound } from "@/util/uuidv7";
 
 import { IMPROVE_ACCURACY_FLAG } from "./eventFlags";
-import { CHILD_ID_LEEWAY_MS, SECONDARY_ID_SKEW_MS } from "./idBounds";
+import { childIdRangeBounds, childIdWindowBounds, ID_CLOCK_SKEW_MS } from "./idBounds";
 
 export type ListEventsParams = {
   orgIds?: ModelId[];
@@ -89,11 +89,9 @@ export async function listEvents(
   if (params.alert !== undefined) {
     filterConditions.push(eq(event.alert, params.alert));
   }
-  // Bounds for the joins: alert/inferences are created roughly at the same time as events, but
-  // flags/reviews can land later (lower bound only).
-  const childLower = uuidv7LowerBound(params.startTime - CHILD_ID_LEEWAY_MS);
-  const childUpper = uuidv7UpperBound(params.endTime + CHILD_ID_LEEWAY_MS);
-  const secondaryLower = uuidv7LowerBound(params.startTime - SECONDARY_ID_SKEW_MS);
+  // Join bounds: children get both edges; flags/reviews can land much later (lower bound only).
+  const { lower: childLower, upper: childUpper } = childIdWindowBounds(params.startTime, params.endTime);
+  const secondaryLower = uuidv7LowerBound(params.startTime - ID_CLOCK_SKEW_MS);
 
   // Empty filter arrays mean "no filter"; collapse them to undefined once so a single truthiness
   // check both gates each predicate and narrows the array to string[] for the builders below.
@@ -341,8 +339,7 @@ export async function getAlertsByEventIds(
     return new Map<string, AlertListRow[]>();
   }
 
-  const lower = uuidv7LowerBound(uuidv7ToMs(bounds.minId) - CHILD_ID_LEEWAY_MS);
-  const upper = uuidv7UpperBound(uuidv7ToMs(bounds.maxId) + CHILD_ID_LEEWAY_MS);
+  const { lower, upper } = childIdRangeBounds(bounds.minId, bounds.maxId);
 
   // The alert's most-recent improve-accuracy flag row (in event_flags, same DB; insert=flag,
   // delete=unflag). LIMIT 1 so duplicate flag rows don't multiply alerts (duplicates can occur —

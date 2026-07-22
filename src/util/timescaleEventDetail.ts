@@ -131,29 +131,29 @@ export function mapInferenceRowToDetail(row: InferenceRow, ctx: { trackId: strin
   };
 }
 
-export type EventDetailCore = { event: EventRow; alertRows: AlertRow[]; inferenceRows: InferenceRow[] };
-
-// First (cheap) phase: the event row plus its alert/inference rows. All three key off the same
-// UUID, so they fetch together. Returns null when the event doesn't exist. The caller authorizes
-// on `core.event.orgId` BEFORE calling buildEventDetailFromTimescale, so the expensive enrichment
-// (names, reviews, flags, video, S3 presigning) never runs for a forbidden request.
-export async function fetchEventDetailCoreFromTimescale(id: string): Promise<EventDetailCore | null> {
-  const [event, alertRows, inferenceRows] = await Promise.all([getEventByIdTs(id), getAlertsForEvent(id), getInferencesForEvent(id)]);
-  return event ? { event, alertRows, inferenceRows } : null;
-}
-
-// Second phase: enrich the core into the full detail payload (event + full alerts/inferences +
-// video clip URL). Run only after the caller has authorized access to the event's org.
-export async function buildEventDetailFromTimescale({ event, alertRows, inferenceRows }: EventDetailCore) {
-  const alertIds = alertRows.map(a => a.id);
-  const inferenceIds = inferenceRows.map(i => i.id);
-  const [siteRows, sensorRows, reviews, alertFlags, inferenceFlags, video] = await Promise.all([
+// Assemble the full detail payload (event + full alerts/inferences + video clip URL) from an
+// already-fetched event row. Callers fetch the event, authorize against it, and only then call
+// this — so none of the child queries or enrichment runs for a missing or forbidden event.
+export async function buildEventDetailFromTimescale(event: EventRow) {
+  const [alertRows, inferenceRows, siteRows, sensorRows, video] = await Promise.all([
+    getAlertsForEvent(event.id, event),
+    getInferencesForEvent(event.id, event),
     getSiteNamesByIds([event.siteId], true),
     getSensorNamesByIds([event.sensorId], true),
-    getLatestReviewByAlertIds(alertIds),
-    getLatestImproveFlagsByIds(FlaggableType.Alert, alertIds),
-    getLatestImproveFlagsByIds(FlaggableType.Inference, inferenceIds),
-    event.alert ? getVideoForEvent(event.id) : undefined,
+    event.alert ? getVideoForEvent(event.id, event) : undefined,
+  ]);
+
+  // Second wave: keyed off the alert/inference ids from the first.
+  const [reviews, alertFlags, inferenceFlags] = await Promise.all([
+    getLatestReviewByAlertIds(alertRows.map(a => a.id)),
+    getLatestImproveFlagsByIds(
+      FlaggableType.Alert,
+      alertRows.map(a => a.id),
+    ),
+    getLatestImproveFlagsByIds(
+      FlaggableType.Inference,
+      inferenceRows.map(i => i.id),
+    ),
   ]);
 
   const sensor = sensorRows[0];

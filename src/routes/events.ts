@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import { orgHasFeature } from "../db/queries/feature";
+import { getEventByIdTs } from "../db/queries/timescale/eventDetail";
 import { getUserById } from "../db/queries/user";
 import { getEventById } from "../elastic/event";
 import { crossMatchDocuments } from "../elastic/queries";
@@ -27,7 +28,6 @@ import { logger as baseLogger } from "../util/logger";
 import { ONE_HOUR_MS } from "../util/time";
 import {
   buildEventDetailFromTimescale,
-  fetchEventDetailCoreFromTimescale,
   resolveSharedEventFromTimescale,
   resolveSharedImageUrlFromTimescale,
 } from "../util/timescaleEventDetail";
@@ -142,15 +142,16 @@ eventRouter.get(
 
     try {
       if (id.isUuid) {
-        const core = await fetchEventDetailCoreFromTimescale(id.value);
-        if (!core) {
+        const event = await getEventByIdTs(id.value);
+        if (!event) {
           return c.json({ errorMessage: "Event not found" }, 404);
         }
-        // Authorize before the expensive enrichment (names/reviews/flags/video + presigning).
-        if (!(await canAccessOrg(core.event.orgId, c))) {
+        // Authorize before the child queries and enrichment (alerts/inferences/names/reviews/
+        // flags/video + presigning).
+        if (!(await canAccessOrg(event.orgId, c))) {
           return c.json({ errorMessage: "Forbidden" }, 403);
         }
-        return c.json(await buildEventDetailFromTimescale(core));
+        return c.json(await buildEventDetailFromTimescale(event));
       }
 
       const event = await getEventById(id.value);

@@ -6,11 +6,7 @@ import { timescale } from "@/db/timescale";
 import type { AlertHistoryDetection } from "@/models/alertHistory";
 import { normalizeDetections } from "@/util/timescaleDetections";
 
-import { childIdBounds } from "./idBounds";
-
-function childBounds(minId: string, maxId: string) {
-  return { lower: childIdBounds(minId).lower, upper: childIdBounds(maxId).upper };
-}
+import { childIdRangeBounds } from "./idBounds";
 
 export async function getAlertDetectionsByEventIds(
   eventIds: string[],
@@ -20,7 +16,7 @@ export async function getAlertDetectionsByEventIds(
     return new Map();
   }
 
-  const { lower, upper } = childBounds(bounds.minId, bounds.maxId);
+  const { lower, upper } = childIdRangeBounds(bounds.minId, bounds.maxId);
   const rows = await timescale
     .select({ eventId: alert.eventId, probability: alert.probability, classLabel: alert.classLabel })
     .from(alert)
@@ -48,7 +44,7 @@ export async function getRepresentativeDetectionsByEventIds(
   if (!eventIds.length) {
     return new Map();
   }
-  const { lower, upper } = childBounds(bounds.minId, bounds.maxId);
+  const { lower, upper } = childIdRangeBounds(bounds.minId, bounds.maxId);
   const rows = await timescale
     .select({ eventId: inference.eventId, objectDetections: inference.objectDetections })
     .from(inference)
