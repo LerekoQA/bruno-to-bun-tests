@@ -1,0 +1,19 @@
+name: Snyk Security
+
+on:
+  push:
+    branches:
+      - dev
+      - preprod
+      - main
+      - "release-*"
+  workflow_dispatch:
+
+jobs:
+  snyk:
+    uses: deepalertai/global_actions/.github/workflows/snyk_security.yml@main
+    with:
+      ecosystem: bun
+    secrets:
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+      SNYK_SLACK_WEBHOOK_URL: ${{ secrets.SNYK_SLACK_WEBHOOK_URL }}
