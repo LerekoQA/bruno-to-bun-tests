@@ -36,13 +36,15 @@ async function checkBillingRate(siteId: number) {
 
 async function withWireguard(
   c: Context<{ Variables: ValidatedVariables }>,
-  siteId: number,
+  siteId: number | null,
   fn: (client: WireguardClient) => Promise<Response>,
 ): Promise<Response> {
   try {
-    const siteAccess = await canAccessSite(siteId, c);
-    if (!siteAccess) {
-      throw new ForbiddenError("Forbidden");
+    if (siteId !== null) {
+      const siteAccess = await canAccessSite(siteId, c);
+      if (!siteAccess) {
+        throw new ForbiddenError("Forbidden");
+      }
     }
 
     const client = getWireguardClient();
@@ -65,12 +67,24 @@ async function withWireguard(
 
 const siteIdParamSchema = z.object({ siteId: zQueryId });
 
+const peerBodySchema = z.object({
+  siteId: ModelIdSchema,
+  deviceType: z.string(),
+  tunnelRole: TunnelRoleSchema.default(TunnelRole.Primary),
+  // Alt subnet name from GET /wireguard/subnets; omit to use the main subnet.
+  subnet: z.string().optional(),
+});
+
 const wireguardDeviceSchema = z.object({
   device_type: z.enum(["mikrotik", "teltonika"]),
   ip: z.string(),
   username: z.string(),
   port: z.number().optional(),
   use_https: z.boolean().default(false),
+});
+
+wireguardRouter.get("/subnets", checkPermissions([Resource.Site, Permissions.Read]), async c => {
+  return withWireguard(c, null, client => client.listSubnets());
 });
 
 wireguardRouter.get("/:siteId", zValidator("param", siteIdParamSchema), checkPermissions([Resource.Site, Permissions.Read]), async c => {
@@ -168,34 +182,24 @@ wireguardRouter.put(
   },
 );
 
-wireguardRouter.post(
-  "/",
-  zValidator("json", z.object({ siteId: ModelIdSchema, deviceType: z.string(), tunnelRole: TunnelRoleSchema.default(TunnelRole.Primary) })),
-  checkPermissions([Resource.Site, Permissions.Update]),
-  async c => {
-    const { siteId, deviceType, tunnelRole } = c.req.valid("json");
-    addLogContext(c, { siteId });
+wireguardRouter.post("/", zValidator("json", peerBodySchema), checkPermissions([Resource.Site, Permissions.Update]), async c => {
+  const { siteId, deviceType, tunnelRole, subnet } = c.req.valid("json");
+  addLogContext(c, { siteId });
 
-    const validBilling = await checkBillingRate(siteId);
-    logger.debug("Billing rate check", { siteId, validBilling });
-    if (!validBilling) {
-      return c.json({ errorMessage: "Invalid billing rate data origin" }, 400);
-    }
+  const validBilling = await checkBillingRate(siteId);
+  logger.debug("Billing rate check", { siteId, validBilling });
+  if (!validBilling) {
+    return c.json({ errorMessage: "Invalid billing rate data origin" }, 400);
+  }
 
-    return withWireguard(c, siteId, client => client.createPeer(siteId, deviceType, tunnelRole));
-  },
-);
+  return withWireguard(c, siteId, client => client.createPeer(siteId, deviceType, tunnelRole, subnet));
+});
 
-wireguardRouter.patch(
-  "/",
-  zValidator("json", z.object({ siteId: ModelIdSchema, deviceType: z.string(), tunnelRole: TunnelRoleSchema.default(TunnelRole.Primary) })),
-  checkPermissions([Resource.Site, Permissions.Update]),
-  async c => {
-    const { siteId, deviceType, tunnelRole } = c.req.valid("json");
-    addLogContext(c, { siteId });
-    return withWireguard(c, siteId, client => client.patchPeer(siteId, deviceType, tunnelRole));
-  },
-);
+wireguardRouter.patch("/", zValidator("json", peerBodySchema), checkPermissions([Resource.Site, Permissions.Update]), async c => {
+  const { siteId, deviceType, tunnelRole, subnet } = c.req.valid("json");
+  addLogContext(c, { siteId });
+  return withWireguard(c, siteId, client => client.patchPeer(siteId, deviceType, tunnelRole, subnet));
+});
 
 wireguardRouter.delete(
   "/:siteId",

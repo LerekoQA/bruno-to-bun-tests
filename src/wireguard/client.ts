@@ -26,16 +26,20 @@ export class WireguardClient {
     return this.api.get(`peers/${siteId}`);
   }
 
+  listSubnets() {
+    return this.api.get("peers/subnets");
+  }
+
   checkRouter(siteId: number, password: string) {
     return this.api.post(`peers/${siteId}/check-router`, { json: { password } });
   }
 
-  createPeer(siteId: number, deviceType: string, tunnelRole: TunnelRole) {
-    return this.api.post("peers", { json: { siteId, deviceType, tunnelRole } });
+  createPeer(siteId: number, deviceType: string, tunnelRole: TunnelRole, subnet?: string) {
+    return this.api.post("peers", { json: { siteId, deviceType, tunnelRole, subnet } });
   }
 
-  patchPeer(siteId: number, deviceType: string, tunnelRole: TunnelRole) {
-    return this.api.patch("peers", { json: { siteId, deviceType, tunnelRole } });
+  patchPeer(siteId: number, deviceType: string, tunnelRole: TunnelRole, subnet?: string) {
+    return this.api.patch("peers", { json: { siteId, deviceType, tunnelRole, subnet } });
   }
 
   deletePeer(siteId: number) {
