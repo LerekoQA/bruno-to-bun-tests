@@ -61,6 +61,10 @@ app.onError((err, c) => {
   if (err instanceof ApiError) {
     return c.json({ error: err.message }, err.status as ContentfulStatusCode);
   }
+  baseLogger.error(`Unhandled error on ${c.req.method} ${c.req.path}: ${err.message}`, {
+    stack: err.stack,
+    cause: String(err.cause ?? ""),
+  });
   return c.json({ error: "Internal server error" }, 500);
 });
 

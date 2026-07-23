@@ -7,6 +7,7 @@ import { db } from "../index";
 import { alertEndPoints } from "../schemas/alertEndPoints";
 import { sites } from "../schemas/sites";
 import { telegramBots } from "../schemas/telegramBots";
+import { arrayRemoveNulls } from "../utils";
 
 // alert_end_point.meta->>'bot_id' as text — works whether the GUI stores the
 // bot id as a JSON number or string.
@@ -20,11 +21,14 @@ export async function getBotsForOrg(orgId: ModelId) {
 // (site.orgTree is self + ancestors, null-padded, root omitted — so ROOT_ORG_ID
 // is added explicitly: root-owned bots are usable by every site).
 export async function getBotsForSite(siteId: ModelId) {
-  const [site] = await db.select({ orgId: sites.orgId, orgTree: sites.orgTree }).from(sites).where(eq(sites.id, siteId));
+  const [site] = await db
+    .select({ orgId: sites.orgId, orgTree: arrayRemoveNulls(sites.orgTree) })
+    .from(sites)
+    .where(eq(sites.id, siteId));
   if (!site) {
     return null;
   }
-  const orgIds = [...new Set([site.orgId, ROOT_ORG_ID, ...site.orgTree.filter((id): id is number => id !== null)])];
+  const orgIds = [...new Set([site.orgId, ROOT_ORG_ID, ...site.orgTree])];
   return db
     .select()
     .from(telegramBots)
