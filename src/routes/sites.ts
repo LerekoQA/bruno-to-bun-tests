@@ -1,7 +1,9 @@
 import { z } from "@hono/zod-openapi";
 import { zValidator } from "@hono/zod-validator";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 
+import { db } from "../db";
 import {
   createAccountKeyholder,
   deleteAccountKeyholder,
@@ -17,12 +19,15 @@ import {
   accountKeyholderUpdateDtoSchema,
 } from "../db/schemas/accountKeyholders";
 import { siteDetailsUpdateDtoSchema } from "../db/schemas/sites";
+import { wireguard } from "../db/schemas/wireguard";
 import { canAccessSite } from "../guards/siteAccess";
+import { getInternalApiClient } from "../internalApi/client";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { Permissions, Resource } from "../models/user/permissions";
 import { addLogContext, logger as baseLogger } from "../util/logger";
 import { zQueryId } from "../util/zodHelpers";
+import { getWireguardClient } from "../wireguard/client";
 
 const logger = baseLogger.child({ label: "SITE-ROUTER" });
 const sitesRouter = new Hono<{ Variables: ValidatedVariables }>();
@@ -275,6 +280,54 @@ sitesRouter.delete(
     } catch (err) {
       logger.error(`Failed to delete key account holder siteId=${siteId} accountKeyholderId=${accountKeyholderId}:`, err);
       return c.json({ errorMessage: "Failed to delete key account holder" }, 500);
+    }
+  },
+);
+
+const cameraLoginSchema = z.object({
+  ip: z.ipv4(),
+  brand: z.string(),
+  username: z.string(),
+  password: z.string(),
+});
+
+async function isWireguardSite(siteId: number) {
+  const [row] = await db.select({ id: wireguard.id }).from(wireguard).where(eq(wireguard.siteId, siteId));
+  return !!row;
+}
+
+sitesRouter.post(
+  "/:siteId/login",
+  zValidator("param", z.object({ siteId: zQueryId })),
+  zValidator("json", cameraLoginSchema),
+  checkPermissions([Resource.Site, Permissions.Update]),
+  async c => {
+    const { siteId } = c.req.valid("param");
+    const payload = c.req.valid("json");
+    addLogContext(c, { siteId });
+
+    const siteAccess = await canAccessSite(siteId, c);
+    if (!siteAccess) {
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    try {
+      if (await isWireguardSite(siteId)) {
+        const client = getWireguardClient();
+        if (!client) {
+          return c.json({ errorMessage: "WireGuard server is not configured" }, 501);
+        }
+        return await client.cameraLogin(siteId, payload);
+      }
+
+      const client = getInternalApiClient();
+      if (!client) {
+        return c.json({ errorMessage: "Internal API is not configured" }, 501);
+      }
+      return await client.cameraLogin(payload);
+    } catch (error) {
+      logger.error(error);
+      return c.json({ errorMessage: "Internal Server Error" }, 500);
     }
   },
 );
