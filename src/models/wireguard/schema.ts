@@ -19,3 +19,5 @@ export enum TunnelRole {
 }
 
 export const TunnelRoleSchema = z.enum(TunnelRole);
+
+export const cameraLoginResponseSchema = z.object({ success: z.boolean(), reason: z.string().optional() });

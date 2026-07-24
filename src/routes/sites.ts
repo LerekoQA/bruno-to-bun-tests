@@ -24,7 +24,9 @@ import { canAccessSite } from "../guards/siteAccess";
 import { getInternalApiClient } from "../internalApi/client";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
+import { internalApiLoginResponseSchema } from "../models/internalApi/schema";
 import { Permissions, Resource } from "../models/user/permissions";
+import { cameraLoginResponseSchema } from "../models/wireguard/schema";
 import { addLogContext, logger as baseLogger } from "../util/logger";
 import { zQueryId } from "../util/zodHelpers";
 import { getWireguardClient } from "../wireguard/client";
@@ -317,14 +319,18 @@ sitesRouter.post(
         if (!client) {
           return c.json({ errorMessage: "WireGuard server is not configured" }, 501);
         }
-        return await client.cameraLogin(siteId, payload);
+        const res = await client.cameraLogin(siteId, payload);
+        const body = cameraLoginResponseSchema.parse(await res.json());
+        return c.json({ ok: body.success, error: body.reason || undefined });
       }
 
       const client = getInternalApiClient();
       if (!client) {
         return c.json({ errorMessage: "Internal API is not configured" }, 501);
       }
-      return await client.cameraLogin(payload);
+      const res = await client.cameraLogin(payload);
+      const body = internalApiLoginResponseSchema.parse(await res.json());
+      return c.json({ ok: body.ok, error: body.error || undefined });
     } catch (error) {
       logger.error(error);
       return c.json({ errorMessage: "Internal Server Error" }, 500);
