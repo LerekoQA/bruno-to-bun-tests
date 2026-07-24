@@ -10,7 +10,8 @@ const environment = process.env.DA_ENVIRONMENT;
 // Health checks (hit every 10s by the container HEALTHCHECK) plus docs/test routes are high-volume,
 // low-value transactions. The span name at sampling time is "<METHOD> <pathname>" (bunServerIntegration).
 const UNSAMPLED_PATHS = ["/public/alive", "/public/doc", "/public/ui", "/public/debug-sentry"];
-const baseSampleRate = environment === "production" ? 0.1 : 1.0;
+// Full-rate tracing while Command is under UAT — restore the 0.1 production rate once it stabilises.
+const baseSampleRate = 1.0;
 
 if (process.env.NODE_ENV === "production" && environment !== undefined && SENTRY_ENVIRONMENTS.includes(environment)) {
   Sentry.init({

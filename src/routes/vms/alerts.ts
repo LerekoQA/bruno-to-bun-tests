@@ -1,4 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
+import * as Sentry from "@sentry/bun";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -6,7 +7,7 @@ import { getAuraClient } from "@/aura";
 import { AuraCalloutStatus, auraStatusReviewLog } from "@/aura/calloutStatus";
 import { getAccessibleSiteIds } from "@/db/queries/sites";
 import { fetchAlertChangesSince, getEscalatedAlerts, getUnreviewedAlerts } from "@/db/queries/timescale/alert";
-import { getAlertByIdTs } from "@/db/queries/timescale/eventDetail";
+import { getAlertByIdTs, getLatestReviewByAlertIds } from "@/db/queries/timescale/eventDetail";
 import {
   bulkUpdateAlertsStatus,
   getAlertById,
@@ -22,6 +23,7 @@ import { canVmsAccessSites } from "@/guards/vmsAccess";
 import { hasWebRole } from "@/guards/webRole";
 import type { VmsValidatedVariables } from "@/middleware/decodeVmsUser";
 import type { ModelId } from "@/models/common/modelId";
+import { ReviewLogEntrySchema } from "@/models/elastic/alert";
 import { ReviewStatus } from "@/models/elastic/event";
 import { ActionType } from "@/models/elastic/userActivity";
 import { UserRole } from "@/models/user/userRole.enum";
@@ -237,7 +239,7 @@ alertsRouter.get(
   },
 );
 
-// TODO: still served from Elastic
+// Content/media served from Elastic; review state comes from Timescale so it matches the queue feeds.
 alertsRouter.get("/:alertId", zValidator("param", z.object({ alertId: z.string() })), async c => {
   const { userId } = c.get("user");
   const { orgIds } = c.get("claims");
@@ -254,11 +256,27 @@ alertsRouter.get("/:alertId", zValidator("param", z.object({ alertId: z.string()
       return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
-    const video = await getVideoByAlertId(alertId, { gte: alert.created });
-
     const { filePath, vaFilename, vfFilename, s3Bucket, ...rest } = alert;
+    const fromTs = isUuidV7(alertId);
+    const [video, review] = await Promise.all([
+      getVideoByAlertId(alertId, { gte: alert.created }),
+      fromTs ? getLatestReviewByAlertIds([alertId]).then(m => m.get(alertId)) : undefined,
+    ]);
+    // Review state comes from Timescale event_review — the same store the queue feeds read — so the
+    // detail's dismiss affordance can't contradict the list when Elastic lags the dual-write. No review
+    // row means unreviewed (matching the queue anti-join); legacy non-UUIDv7 alerts keep their ES fields.
+    const reviewOverride = fromTs
+      ? {
+          reviewStatus: review?.reviewStatus ?? ReviewStatus.Unreviewed,
+          reviewUserId: review?.reviewUserId ?? undefined,
+          reviewUsername: review?.reviewUsername ?? undefined,
+          reviewLogs: z.array(ReviewLogEntrySchema).safeParse(review?.reviewLogs ?? []).data ?? [],
+        }
+      : {};
+
     return c.json({
       ...rest,
+      ...reviewOverride,
       imageUrl: getAlertImageUrl(filePath, vaFilename, s3Bucket),
       videoUrl: getAlertVideoUrl(filePath, s3Bucket, video?.videoFilename),
       videoWidth: video?.videoWidth,
@@ -337,7 +355,8 @@ alertsRouter.put(
   zValidator(
     "json",
     z.object({
-      alertIds: z.array(z.string().min(1)).min(1),
+      // The site can empty out between render and click — tolerate an empty list as a no-op instead of 400.
+      alertIds: z.array(z.string().min(1)),
       status: z.enum(bulkActionableStatuses),
       note: z.string().trim().min(1),
     }),
@@ -359,11 +378,12 @@ alertsRouter.put(
         return c.json({ errorMessage: `Forbidden: ${UserRole.WebAlertEscalations} role required` }, 403);
       }
 
+      // Bulk dismiss runs over a live queue, so some ids will already have left the index by the time
+      // this lands. Action the alerts that exist rather than failing the whole batch on a 404 — that just
+      // makes the group reappear on the operator. Ids not found are simply absent from `updatedAlertIds`.
       const alerts = await getAlertsByIds(alertIds);
-      if (alerts.length !== alertIds.length) {
-        const found = new Set(alerts.map(a => a.id));
-        const missingIds = alertIds.filter(id => !found.has(id));
-        return c.json({ errorMessage: "Some alerts were not found", missingIds }, 404);
+      if (alerts.length === 0) {
+        return c.json({ succeeded: 0, failed: 0, updatedAlertIds: [] });
       }
 
       const siteIds = Array.from(new Set(alerts.map(a => a.siteId)));
@@ -388,12 +408,9 @@ alertsRouter.put(
       );
 
       const failedSet = new Set(failedIds);
-      return c.json({
-        succeeded,
-        failed,
-        updatedAlertIds: alerts.map(a => a.id).filter(id => !failedSet.has(id)),
-      });
+      return c.json({ succeeded, failed, updatedAlertIds: alerts.map(a => a.id).filter(id => !failedSet.has(id)) });
     } catch (err) {
+      Sentry.captureException(err);
       logger.error(err);
       return c.json({ errorMessage: "Failed to bulk-update alert status" }, 500);
     }

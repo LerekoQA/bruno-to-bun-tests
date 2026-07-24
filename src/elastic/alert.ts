@@ -178,7 +178,7 @@ export async function getAlertsByIds(ids: string[]): Promise<Alert[]> {
     _source: getSchemaKeys(AlertSchema, true),
   });
 
-  return z.array(AlertSchema).parse(mapElasticHits(res.hits.hits));
+  return z.array(AlertSchema).parse(mapElasticHits(res.hits.hits).map(withAlertTrackIdFallback));
 }
 
 // Backing ES index per alert id, from hit metadata only — no _source fetch.
