@@ -22,7 +22,7 @@ export class InternalApiClient {
     });
   }
 
-  cameraLogin(payload: { ip: string; brand: string; username: string; password: string }) {
+  cameraLogin(payload: { ip: string; brand: string; username: string; password: string; path?: string }) {
     return this.api.post("rtsp/login-check", { json: payload });
   }
 }

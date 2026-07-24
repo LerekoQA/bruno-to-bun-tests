@@ -291,6 +291,8 @@ const cameraLoginSchema = z.object({
   brand: z.string(),
   username: z.string(),
   password: z.string(),
+  // RTSP path to DESCRIBE (direct sites only); some cameras drop DESCRIBE on "/"
+  path: z.string().optional(),
 });
 
 async function isWireguardSite(siteId: number) {
