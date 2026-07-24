@@ -8,11 +8,14 @@ import { db } from "../db";
 import { getSensorsBySensorIdStrs } from "../db/queries/sensors";
 import { billingRates } from "../db/schemas/billingRates";
 import { dataOrigin } from "../db/schemas/dataOrigin";
+import { orgs } from "../db/schemas/orgs";
 import { sites } from "../db/schemas/sites";
+import { indexUserActivity } from "../elastic";
 import { canAccessSite, canAccessSites } from "../guards/siteAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { ModelIdSchema } from "../models/common/modelId";
+import { ActionType } from "../models/elastic/userActivity";
 import { Permissions, Resource } from "../models/user/permissions";
 import { cameraScanSchema, TunnelRole, TunnelRoleSchema } from "../models/wireguard/schema";
 import { ForbiddenError, NotFoundError } from "../util/errors";
@@ -63,6 +66,31 @@ async function withWireguard(
     logger.error(err);
     return c.json({ errorMessage: "Internal server error" }, 500);
   }
+}
+
+function logWireguardActivity(c: Context<{ Variables: ValidatedVariables }>, siteId: number, activityDetail: Record<string, unknown>) {
+  db.select({ siteName: sites.name, orgId: sites.orgId, orgName: orgs.name })
+    .from(sites)
+    .leftJoin(orgs, eq(sites.orgId, orgs.id))
+    .where(eq(sites.id, siteId))
+    .then(([site]) =>
+      indexUserActivity(
+        {
+          actionType: ActionType.WireguardAction,
+          byUserId: c.var.user.userId,
+          byUsername: c.var.user.username,
+          byEntryOrgId: c.var.user.entryOrgId,
+          orgId: site?.orgId ?? undefined,
+          orgName: site?.orgName ?? undefined,
+          siteId,
+          siteName: site?.siteName,
+          created: new Date().toISOString(),
+          strActivityDetail: JSON.stringify(activityDetail),
+        },
+        activityDetail,
+      ),
+    )
+    .catch(err => logger.warn("Failed to log wireguard activity:", err));
 }
 
 const siteIdParamSchema = z.object({ siteId: zQueryId });
@@ -192,13 +220,25 @@ wireguardRouter.post("/", zValidator("json", peerBodySchema), checkPermissions([
     return c.json({ errorMessage: "Invalid billing rate data origin" }, 400);
   }
 
-  return withWireguard(c, siteId, client => client.createPeer(siteId, deviceType, tunnelRole, subnet));
+  return withWireguard(c, siteId, async client => {
+    const res = await client.createPeer(siteId, deviceType, tunnelRole, subnet);
+    if (res.ok) {
+      logWireguardActivity(c, siteId, { action: "create_peer", deviceType, tunnelRole, subnet });
+    }
+    return res;
+  });
 });
 
 wireguardRouter.patch("/", zValidator("json", peerBodySchema), checkPermissions([Resource.Site, Permissions.Update]), async c => {
   const { siteId, deviceType, tunnelRole, subnet } = c.req.valid("json");
   addLogContext(c, { siteId });
-  return withWireguard(c, siteId, client => client.patchPeer(siteId, deviceType, tunnelRole, subnet));
+  return withWireguard(c, siteId, async client => {
+    const res = await client.patchPeer(siteId, deviceType, tunnelRole, subnet);
+    if (res.ok) {
+      logWireguardActivity(c, siteId, { action: "patch_peer", deviceType, tunnelRole, subnet });
+    }
+    return res;
+  });
 });
 
 wireguardRouter.delete(
@@ -208,7 +248,13 @@ wireguardRouter.delete(
   async c => {
     const { siteId } = c.req.valid("param");
     addLogContext(c, { siteId });
-    return withWireguard(c, siteId, client => client.deletePeer(siteId));
+    return withWireguard(c, siteId, async client => {
+      const res = await client.deletePeer(siteId);
+      if (res.ok) {
+        logWireguardActivity(c, siteId, { action: "delete_peer" });
+      }
+      return res;
+    });
   },
 );
 
@@ -230,7 +276,14 @@ wireguardRouter.put(
   async c => {
     const { siteId } = c.req.valid("param");
     addLogContext(c, { siteId });
-    return withWireguard(c, siteId, client => client.setVxlanIp(siteId, c.req.valid("json").vxlan_ip));
+    const { vxlan_ip: vxlanIp } = c.req.valid("json");
+    return withWireguard(c, siteId, async client => {
+      const res = await client.setVxlanIp(siteId, vxlanIp);
+      if (res.ok) {
+        logWireguardActivity(c, siteId, { action: "set_vxlan_ip", vxlanIp });
+      }
+      return res;
+    });
   },
 );
 
@@ -271,7 +324,14 @@ wireguardRouter.post(
         return c.json({ errorMessage: "WireGuard server is not configured" }, 501);
       }
 
-      return await client.pushSmtp(sensorIdStrs);
+      const res = await client.pushSmtp(sensorIdStrs);
+      if (res.ok) {
+        for (const sid of siteIds) {
+          const siteSensorIdStrs = found.filter(s => s.siteId === sid).map(s => s.sensorIdStr);
+          logWireguardActivity(c, sid, { action: "push_smtp", sensorIdStrs: siteSensorIdStrs });
+        }
+      }
+      return res;
     } catch (err) {
       if (err instanceof ForbiddenError) {
         return c.json({ errorMessage: err.message }, 403);

@@ -10,6 +10,7 @@ export enum ActionType {
   EditUser = "edit_user",
   DeleteUser = "delete_user",
   DdnsProvision = "ddns_provision",
+  WireguardAction = "wireguard_action",
   BulkUpdateAlerts = "bulk_update_alerts",
   // Matches the "edit_sensor" action_type the legacy V1 system already writes.
   EditSensor = "edit_sensor",
