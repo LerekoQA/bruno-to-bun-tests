@@ -156,18 +156,15 @@ export async function searchAlertTrackIds(
 }
 
 export async function getAlertById(id: string) {
-  const res = await elasticClient.search({
-    index: process.env.DA_ALERTS_ALIAS,
-    query: { term: { _id: id } },
-    size: 1,
-    _source: getSchemaKeys(AlertSchema, true),
-  });
-
-  const alerts = z.array(AlertSchema).parse(mapElasticHits(res.hits.hits).map(withAlertTrackIdFallback));
+  const alerts = await getAlertsByIds([id], AlertSchema);
   return alerts?.[0];
 }
 
-export async function getAlertsByIds(ids: string[]): Promise<Alert[]> {
+// Fetches only the _source fields the given schema declares, so callers that need a slice of an
+// alert (the bulk review path, say) don't pay for a full document.
+export async function getAlertsByIds(ids: string[]): Promise<Alert[]>;
+export async function getAlertsByIds<T extends z.ZodObject<z.ZodRawShape>>(ids: string[], schema: T): Promise<z.infer<T>[]>;
+export async function getAlertsByIds(ids: string[], schema: z.ZodObject<z.ZodRawShape> = AlertSchema) {
   if (ids.length === 0) {
     return [];
   }
@@ -175,10 +172,10 @@ export async function getAlertsByIds(ids: string[]): Promise<Alert[]> {
     index: process.env.DA_ALERTS_ALIAS,
     query: { ids: { values: ids } },
     size: ids.length,
-    _source: getSchemaKeys(AlertSchema, true),
+    _source: getSchemaKeys(schema, true),
   });
 
-  return z.array(AlertSchema).parse(mapElasticHits(res.hits.hits).map(withAlertTrackIdFallback));
+  return z.array(schema).parse(mapElasticHits(res.hits.hits).map(withAlertTrackIdFallback));
 }
 
 // Backing ES index per alert id, from hit metadata only — no _source fetch.

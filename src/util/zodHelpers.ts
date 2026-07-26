@@ -42,6 +42,15 @@ export const zQueryNumber = z.preprocess(val => {
 
 export const zEpochDate = z.union([z.string().transform(s => new Date(s).getTime()), z.number()]);
 
+// Inverse of zQueryNumber: ES keyword mappings accept a JSON number and hand it straight back in `_source`,
+// so a writer that skips str() leaves a number where we expect a string.
+export const zLenientString = z.preprocess(val => {
+  if (typeof val === "number") {
+    return String(val);
+  }
+  return val;
+}, z.string());
+
 const trackIdRegex = /^(?<sensorIdStr>\S+)_(?<timeString>\d{8}_\d{6}\.\d+)_\S+_(track|cross_camera)_(?<trackNum>\d+)$/;
 const trackIdTimestampFormat = "yyyyMMdd_HHmmss.SSSSSS";
 

@@ -12,6 +12,7 @@ import {
   bulkUpdateAlertsStatus,
   getAlertById,
   getAlertsByIds,
+  ReviewableAlertSchema,
   searchAlerts,
   updateAlertAuraCallout,
   updateAlertImproveAccuracyFlag,
@@ -381,7 +382,7 @@ alertsRouter.put(
       // Bulk dismiss runs over a live queue, so some ids will already have left the index by the time
       // this lands. Action the alerts that exist rather than failing the whole batch on a 404 — that just
       // makes the group reappear on the operator. Ids not found are simply absent from `updatedAlertIds`.
-      const alerts = await getAlertsByIds(alertIds);
+      const alerts = await getAlertsByIds(alertIds, ReviewableAlertSchema);
       if (alerts.length === 0) {
         return c.json({ succeeded: 0, failed: 0, updatedAlertIds: [] });
       }

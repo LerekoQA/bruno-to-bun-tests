@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { zEpochDate } from "@/util/zodHelpers";
+import { zEpochDate, zLenientString } from "@/util/zodHelpers";
 
 import { ModelIdSchema } from "../common/modelId";
 
@@ -52,7 +52,8 @@ export const AlertSchema = z.object({
   alertImageWidth: z.int(),
   alertType: z.string(), // TODO: Enum
   auraCalloutStatus: z.string().optional(),
-  auraCalloutTag: z.string().optional(),
+  // The python alerting_rest_server writes the raw numeric AURA callout id.
+  auraCalloutTag: zLenientString.optional(),
   classLabel: z.string().optional(),
   created: zEpochDate,
   dataOrigin: z.string().optional(),
