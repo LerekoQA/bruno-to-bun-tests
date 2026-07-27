@@ -99,6 +99,26 @@ function sceneImageUrl(s3Key: string | null, s3Bucket: string | null): string | 
   return s3Key && s3Bucket ? getAlertImageUrlByKey(s3Key, s3Bucket) : null;
 }
 
+// Full display card for a single id plus the S3 coordinates needed to embed the
+// scene image (PDF export).
+export async function getJobCardById(
+  id: string,
+): Promise<{ card: JobCard; orgId: number; s3Key: string | null; s3Bucket: string | null } | null> {
+  const [row] = await timescale
+    .select({ orgId: jobCard.orgId, s3Key: jobCard.s3Key, s3Bucket: jobCard.s3Bucket })
+    .from(jobCard)
+    .where(eq(jobCard.id, id))
+    .limit(1);
+  if (!row) {
+    return null;
+  }
+  const card = (await listJobCards(row.orgId)).find(c => c.id === id);
+  if (!card) {
+    return null;
+  }
+  return { card, orgId: row.orgId, s3Key: row.s3Key, s3Bucket: row.s3Bucket };
+}
+
 // Only the fields the action write path needs, not listJobCards' full display shape.
 export async function getJobCardForAction(id: string) {
   const [card] = await timescale.select().from(jobCard).where(eq(jobCard.id, id)).limit(1);

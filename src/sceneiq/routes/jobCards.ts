@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import { getSensorByEntityId, updateSensorExclusionZones } from "@/db/queries/sensors";
-import { getJobCardForAction, listJobCards, updateJobCardStatus } from "@/db/queries/timescale/jobCard";
+import { getJobCardById, getJobCardForAction, listJobCards, updateJobCardStatus } from "@/db/queries/timescale/jobCard";
 import { getUserById } from "@/db/queries/user";
 import { logEditSensorActivity, logJobCardActionActivity } from "@/elastic/userActivity";
 import { canAccessOrg } from "@/guards/orgAccess";
@@ -11,6 +11,8 @@ import { checkPermissions } from "@/middleware/checkPermissions";
 import type { ValidatedVariables } from "@/middleware/decodeUser";
 import { MOCK_JOB_CARD_LIST } from "@/mock/sceneIqJobCards";
 import { Permissions, Resource } from "@/models/user/permissions";
+import { getAlertImageBytes } from "@/s3";
+import { buildJobCardPdf } from "@/sceneiq/pdf";
 import { addLogContext, logger as baseLogger } from "@/util/logger";
 import { zQueryValidator } from "@/util/zodHelpers";
 
@@ -52,6 +54,43 @@ jobCardsRouter.get("/", zQueryValidator(JobCardListQuerySchema), checkPermission
     return c.json({ errorMessage: "Failed to list job cards" }, 500);
   }
 });
+
+jobCardsRouter.get(
+  "/:id/pdf",
+  zValidator("param", z.object({ id: z.string() })),
+  checkPermissions([Resource.JobCard, Permissions.Read]),
+  async c => {
+    const { id } = c.req.valid("param");
+
+    try {
+      const result = await getJobCardById(id);
+      if (!result) {
+        return c.json({ errorMessage: "Job card not found" }, 404);
+      }
+      const { card, orgId, s3Key, s3Bucket } = result;
+      addLogContext(c, { orgId });
+
+      const orgAccess = await canAccessOrg(orgId, c);
+      if (!orgAccess) {
+        logger.warn(`Forbidden PDF access to job card ${id}`);
+        return c.json({ errorMessage: "Forbidden" }, 403);
+      }
+
+      const imageBytes = s3Key && s3Bucket ? await getAlertImageBytes(s3Key, s3Bucket) : null;
+      const pdf = await buildJobCardPdf(card, imageBytes);
+
+      return new Response(pdf, {
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="job-card-${id}.pdf"`,
+        },
+      });
+    } catch (err) {
+      logger.error(`Failed to generate job card PDF ${id}:`, err);
+      return c.json({ errorMessage: "Failed to generate job card PDF" }, 500);
+    }
+  },
+);
 
 // Apply/pause/reject all write job_card.status directly - the team has confirmed this
 // pipeline-owned Timescale hypertable is safe to update from here (see updateJobCardStatus).

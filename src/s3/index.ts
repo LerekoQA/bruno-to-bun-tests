@@ -41,6 +41,19 @@ export function getAlertImageUrlByKey(s3Key: string, s3Bucket: string): string {
   return alertsS3Client.presign(s3Key, { bucket: s3Bucket, expiresIn: ONE_WEEK });
 }
 
+export async function getAlertImageBytes(s3Key: string, s3Bucket: string): Promise<Uint8Array | null> {
+  try {
+    const file = alertsS3Client.file(s3Key, { bucket: s3Bucket });
+    if (!(await file.exists())) {
+      return null;
+    }
+    return await file.bytes();
+  } catch (err) {
+    logger.warn("Failed to read alert image bytes", { s3Key, s3Bucket, err });
+    return null;
+  }
+}
+
 export function getAlertVideoUrl(filePath: string, s3Bucket: string, vfFilename?: string): string | undefined {
   if (!vfFilename) {
     return undefined;
