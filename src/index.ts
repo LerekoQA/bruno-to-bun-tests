@@ -4,10 +4,10 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import * as Sentry from "@sentry/bun";
 import { websocket } from "hono/bun";
 import { except } from "hono/combine";
+import { compress } from "hono/compress";
 import { contextStorage } from "hono/context-storage";
 import { cors } from "hono/cors";
 import { logger as honoLogger } from "hono/logger";
-import { prettyJSON } from "hono/pretty-json";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 
 import packageDef from "~/package.json";
@@ -88,7 +88,7 @@ app.use("/*", async (c, next) => {
   await next();
 });
 
-app.use(honoLogger(customHonoLogFunction), prettyJSON());
+app.use(honoLogger(customHonoLogFunction), compress());
 
 // exclude a few public routes from the auth check (vms has its own middleware)
 // all /noip/* routes (including usage/*) use the global middleware

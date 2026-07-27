@@ -3,40 +3,12 @@ import { describe, expect, test } from "bun:test";
 import type { AlertChangeRow } from "../db/queries/timescale/alert";
 import { dedupKey, toStreamAlertRow } from "../realtime/alertStream/streamPayload";
 import { uuidv7ToMs } from "../util/uuidv7";
+import { alertChangeRow } from "./fixtures/alert";
 
 const ID = "0190aaaa-0000-7000-8000-000000000000";
 
-const changeRow = (over: Partial<AlertChangeRow> = {}): AlertChangeRow => ({
-  id: ID,
-  eventId: "",
-  lastUpdated: null,
-  reviewId: null,
-  reviewStatus: null,
-  flagId: null,
-  lastUpdatedBy: null,
-  classLabel: "person",
-  message: null,
-  shortMessage: null,
-  alertType: "object",
-  priority: null,
-  priorityReason: null,
-  recommendedAction: null,
-  observations: null,
-  probability: 0.9,
-  sensorId: 7,
-  siteId: 3,
-  orgId: 2,
-  alertImageHeight: 1080,
-  alertImageWidth: 1920,
-  timezoneStr: "UTC",
-  auraCalloutTag: null,
-  auraCalloutStatus: null,
-  suppressFlag: null,
-  filePath: "p",
-  vaFilename: "va.jpg",
-  s3Bucket: "bucket",
-  ...over,
-});
+const changeRow = (over: Partial<AlertChangeRow> = {}) =>
+  alertChangeRow({ id: ID, classLabel: "person", probability: 0.9, vaFilename: "va.jpg", s3Bucket: "bucket", ...over });
 
 describe("toStreamAlertRow", () => {
   test("derives created from the id (via uuidv7ToMs) and defaults reviewStatus to unreviewed", () => {

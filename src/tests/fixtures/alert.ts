@@ -1,0 +1,28 @@
+import type { AlertChangeRow } from "@/db/queries/timescale/alert";
+
+export const alertChangeRow = (over: Partial<AlertChangeRow> = {}): AlertChangeRow => ({
+  id: "0190aaaa-0000-7000-8000-000000000000",
+  eventId: "",
+  lastUpdated: null,
+  reviewId: null,
+  reviewStatus: null,
+  flagId: null,
+  lastUpdatedBy: null,
+  classLabel: null,
+  shortMessage: null,
+  alertType: "object",
+  priority: null,
+  priorityReason: null,
+  recommendedAction: null,
+  observations: null,
+  probability: null,
+  sensorId: 7,
+  siteId: 3,
+  orgId: 2,
+  auraCalloutTag: null,
+  auraCalloutStatus: null,
+  filePath: "p",
+  vaFilename: "v",
+  s3Bucket: "b",
+  ...over,
+});

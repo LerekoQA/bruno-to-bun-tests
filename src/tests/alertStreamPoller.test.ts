@@ -2,42 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import type { AlertChangeRow } from "../db/queries/timescale/alert";
 import { pushChanges, summarizePushed } from "../realtime/alertStream/poller";
+import { alertChangeRow } from "./fixtures/alert";
 
 const ID1 = "0190aaaa-0000-7000-8000-000000000001";
 const ID2 = "0190aaaa-0000-7000-8000-000000000002";
 const ID3 = "0190aaaa-0000-7000-8000-000000000003";
 
-const changeRow = (id: string, over: Partial<AlertChangeRow> = {}): AlertChangeRow =>
-  ({
-    id,
-    lastUpdated: null,
-    reviewId: null,
-    reviewStatus: null,
-    flagId: null,
-    lastUpdatedBy: null,
-    classLabel: null,
-    message: null,
-    shortMessage: null,
-    alertType: "object",
-    priority: null,
-    priorityReason: null,
-    recommendedAction: null,
-    observations: null,
-    probability: null,
-    sensorId: 7,
-    siteId: 3,
-    orgId: 2,
-    alertImageHeight: null,
-    alertImageWidth: null,
-    timezoneStr: null,
-    auraCalloutTag: null,
-    auraCalloutStatus: null,
-    suppressFlag: null,
-    filePath: "p",
-    vaFilename: "v",
-    s3Bucket: "b",
-    ...over,
-  }) as AlertChangeRow;
+const changeRow = (id: string, over: Partial<AlertChangeRow> = {}) => alertChangeRow({ id, ...over });
 
 // Stub Redis: SET returns "OK" for unseen keys (NX), null for seen; records XADD payloads.
 function stubRedis() {

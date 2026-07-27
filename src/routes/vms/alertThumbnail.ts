@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { z } from "zod";
 
 import { alertsS3Client, secondaryAlertsS3Client } from "@/s3";
+import { resolveThumbnailFilename, ThumbnailTokenPayloadSchema } from "@/util/alertThumbnailToken";
 import { logger as baseLogger } from "@/util/logger";
 import { ONE_DAY } from "@/util/time";
 import { zQueryValidator } from "@/util/zodHelpers";
@@ -22,13 +23,14 @@ const MAX_DIMENSION = 2048;
 
 const querySchema = z.object({
   token: z.string(),
+  f: z.string().optional(),
   width: z.coerce.number().int().positive().optional(),
   height: z.coerce.number().int().positive().optional(),
   quality: z.coerce.number().int().min(1).max(100).default(65),
 });
 
 alertThumbnailRouter.get("/", zQueryValidator(querySchema), async c => {
-  const { token, quality } = c.req.valid("query");
+  const { token, f, quality } = c.req.valid("query");
   const rawHeight = c.req.valid("query").height;
   const rawWidth = c.req.valid("query").width ?? (rawHeight ? undefined : 64);
 
@@ -36,16 +38,24 @@ alertThumbnailRouter.get("/", zQueryValidator(querySchema), async c => {
   const width = rawWidth === undefined ? undefined : Math.min(rawWidth, MAX_DIMENSION);
   const height = rawHeight === undefined ? undefined : Math.min(rawHeight, MAX_DIMENSION);
 
-  let payload: { file_path: string; va_filename: string; s3_bucket: string };
+  let decoded: unknown;
   try {
     const secret = process.env.DA_INFERENCE_IMAGE_JWT_SECRET;
-    const decoded = await verify(token, secret, "HS256");
-    payload = decoded as typeof payload;
+    decoded = await verify(token, secret, "HS256");
   } catch {
     return c.json({ errorMessage: "Invalid or expired token" }, 401);
   }
+  const payload = ThumbnailTokenPayloadSchema.safeParse(decoded);
+  if (!payload.success) {
+    return c.json({ errorMessage: "Invalid token payload" }, 401);
+  }
 
-  const s3Key = `${payload.file_path}/${payload.va_filename}`;
+  const vaFilename = resolveThumbnailFilename(payload.data, f);
+  if (!vaFilename) {
+    return c.json({ errorMessage: "Invalid or missing filename" }, 422);
+  }
+
+  const s3Key = `${payload.data.file_path}/${vaFilename}`;
 
   try {
     let s3File: S3File;
@@ -53,7 +63,7 @@ alertThumbnailRouter.get("/", zQueryValidator(querySchema), async c => {
     if (secondaryAlertsS3Client && process.env.DA_S3_ALERT_BUCKET_SECONDARY) {
       s3File = secondaryAlertsS3Client.file(s3Key, { bucket: process.env.DA_S3_ALERT_BUCKET_SECONDARY });
     } else {
-      s3File = alertsS3Client.file(s3Key, { bucket: payload.s3_bucket });
+      s3File = alertsS3Client.file(s3Key, { bucket: payload.data.s3_bucket });
     }
 
     // Start exists check in parallel with transform stream

@@ -10,7 +10,6 @@ const streamRow = (siteId: number): StreamAlertRow => ({
   created: 1,
   reviewStatus: "unreviewed",
   classLabel: null,
-  message: null,
   shortMessage: null,
   alertType: "object",
   priority: null,
@@ -21,12 +20,8 @@ const streamRow = (siteId: number): StreamAlertRow => ({
   sensorId: 7,
   siteId,
   orgId: 2,
-  alertImageHeight: null,
-  alertImageWidth: null,
-  timezoneStr: null,
   auraCalloutTag: null,
   auraCalloutStatus: null,
-  suppressFlag: null,
   filePath: "p",
   vaFilename: "v",
   s3Bucket: "b",
@@ -34,7 +29,7 @@ const streamRow = (siteId: number): StreamAlertRow => ({
 
 // enrich stub: drop storage fields, add fixed enriched fields (no network/db).
 const enrich = async (rows: StreamAlertRow[]): Promise<VmsAlert[]> =>
-  rows.map(({ filePath, vaFilename, s3Bucket, ...rest }) => ({ ...rest, sensorHumanName: "Cam", thumbnailUrl: "t", imageUrl: "i" }));
+  rows.map(({ filePath, vaFilename, s3Bucket, ...rest }) => ({ ...rest, sensorHumanName: "Cam", thumbnailUrl: "t" }));
 
 function stubServer(subscribed: Set<number>) {
   const published: { topic: string; data: string }[] = [];

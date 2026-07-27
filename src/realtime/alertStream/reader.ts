@@ -4,7 +4,7 @@ import { buildSensorNameMap } from "@/db/queries/timescale/alert";
 import { type StreamAlertRow, StreamAlertRowSchema } from "@/models/realtime/alert.model";
 import { ServerEventType } from "@/models/realtime/event.model";
 import type { VmsAlert } from "@/models/vms/alert.model";
-import { attachAlertImageUrls } from "@/util/alertImageUrls";
+import { attachAlertThumbnailUrls } from "@/util/alertThumbnailUrls";
 import { createRedisClient } from "@/util/cache";
 import { logger as baseLogger } from "@/util/logger";
 
@@ -19,11 +19,11 @@ export interface AlertServer {
   publish(topic: string, data: string): unknown;
 }
 
-// Add sensor names + signed image URLs (the expensive, per-instance work) and drop storage fields.
+// Add sensor names + signed thumbnail URLs (the expensive, per-instance work) and drop storage fields.
 export async function enrichSiteAlerts(rows: StreamAlertRow[]): Promise<VmsAlert[]> {
   const sensorNames = await buildSensorNameMap(rows);
   const withNames = rows.map(r => ({ ...r, sensorHumanName: sensorNames.get(r.sensorId) ?? null }));
-  return attachAlertImageUrls(withNames);
+  return attachAlertThumbnailUrls(withNames);
 }
 
 // Drop rows for sites with no local subscriber, enrich the survivors in a single pass (one sensor-name

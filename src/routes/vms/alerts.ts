@@ -33,9 +33,9 @@ import { enrichSiteAlerts } from "@/realtime/alertStream/reader";
 import { toStreamAlertRow } from "@/realtime/alertStream/streamPayload";
 import { getAlertImageUrl, getAlertVideoUrl } from "@/s3";
 import { fetchAlertHistory } from "@/util/alertHistory";
-import { attachAlertImageUrls } from "@/util/alertImageUrls";
 import { logAlertExportQueued } from "@/util/alertReviewLog";
 import { buildAlertThumbnailUrl } from "@/util/alertThumbnailToken";
+import { attachAlertThumbnailUrls } from "@/util/alertThumbnailUrls";
 import { pushToExportQueue } from "@/util/cache";
 import { AuraApiError } from "@/util/errors";
 import { logger as baseLogger } from "@/util/logger";
@@ -154,7 +154,7 @@ alertsRouter.get(
       }
 
       const rows = await getEscalatedAlerts(scopedSiteIds, limit, startTime);
-      const alerts: VmsAlert[] = await attachAlertImageUrls(rows);
+      const alerts: VmsAlert[] = await attachAlertThumbnailUrls(rows);
       return c.json({ totalAlerts: alerts.length, alerts });
     } catch (err) {
       logger.error(err);
@@ -187,7 +187,7 @@ alertsRouter.get(
       }
 
       const rows = await getUnreviewedAlerts(scopedSiteIds, limit, startTime);
-      const alerts: VmsAlert[] = await attachAlertImageUrls(rows);
+      const alerts: VmsAlert[] = await attachAlertThumbnailUrls(rows);
       return c.json({ totalAlerts: alerts.length, alerts });
     } catch (err) {
       logger.error(err);

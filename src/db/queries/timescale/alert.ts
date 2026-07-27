@@ -20,7 +20,7 @@ import { getSensorNamesByIds } from "../sensors";
 import { IMPROVE_ACCURACY_FLAG } from "./eventFlags";
 import { ID_CLOCK_SKEW_MS } from "./idBounds";
 
-const ESCALATED_LOOKBACK_DAYS = +(process.env.DA_ESCALATED_LOOKBACK_DAYS || 63);
+const ESCALATED_LOOKBACK_DAYS = +(process.env.DA_ESCALATED_LOOKBACK_DAYS || 60);
 const MAX_ESCALATED_LIMIT = 1000;
 
 const UNREVIEWED_LOOKBACK_HOURS = +(process.env.DA_UNREVIEWED_LOOKBACK_HOURS || 48);
@@ -30,7 +30,6 @@ export type EscalatedAlert = Pick<AlertRow, keyof ReturnType<typeof vmsAlertList
   created: number;
   reviewStatus: "escalated";
   sensorHumanName: string | null;
-  escalatedAt: number;
 };
 
 export type UnreviewedAlert = Pick<AlertRow, keyof ReturnType<typeof vmsAlertListColumns>> & {
@@ -148,7 +147,6 @@ export async function getEscalatedAlerts(siteIds: ModelId[], limit: number, star
   const ea = timescale
     .select({
       id: escalatedAlerts.id,
-      reviewId: escalatedAlerts.reviewId,
       orgId: escalatedAlerts.orgId,
       siteId: escalatedAlerts.siteId,
       sensorId: escalatedAlerts.sensorId,
@@ -161,9 +159,8 @@ export async function getEscalatedAlerts(siteIds: ModelId[], limit: number, star
 
   // Lateral probe: the matching alert row by PK per driver row. ORDER BY + LIMIT 1 is a no-op on a
   // PK match but flips the planner to ChunkAppend with runtime chunk exclusion.
-  const alertColumns = vmsAlertListColumns();
   const a = timescale
-    .select(alertColumns)
+    .select(vmsAlertListColumns())
     .from(alert)
     .where(
       and(
@@ -178,21 +175,16 @@ export async function getEscalatedAlerts(siteIds: ModelId[], limit: number, star
     .limit(1)
     .as("a");
 
-  const rows = await timescale
-    .select({ ...a._.selectedFields, escalatedReviewId: ea.reviewId })
-    .from(ea)
-    .crossJoinLateral(a)
-    .orderBy(desc(ea.id));
+  const rows = await timescale.select(a._.selectedFields).from(ea).crossJoinLateral(a).orderBy(desc(ea.id));
 
   const sensorNames = await buildSensorNameMap(rows);
 
-  return rows.map(({ escalatedReviewId, ...alertRow }) => ({
+  return rows.map(alertRow => ({
     ...alertRow,
     // Fields the /vms/alerts list shape adds on top of the raw alert row.
     created: uuidv7ToMs(alertRow.id),
     reviewStatus: "escalated" as const,
     sensorHumanName: sensorNames.get(alertRow.sensorId) ?? null,
-    escalatedAt: uuidv7ToMs(escalatedReviewId),
   }));
 }
 
@@ -210,9 +202,8 @@ export async function getUnreviewedAlerts(siteIds: ModelId[], limit: number, sta
   const boundaryId = uuidv7LowerBound(sinceMs);
   const reviewBoundaryId = uuidv7LowerBound(sinceMs - ID_CLOCK_SKEW_MS);
 
-  const alertColumns = vmsAlertListColumns();
   const rows = await timescale
-    .select(alertColumns)
+    .select(vmsAlertListColumns())
     .from(alert)
     .where(
       and(

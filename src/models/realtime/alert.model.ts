@@ -4,12 +4,10 @@ import { ModelIdSchema } from "../common/modelId";
 import { VmsAlertSchema } from "../vms/alert.model";
 
 // The Redis-stream wire payload: the canonical VMS alert minus the enriched/signed fields, plus the
-// raw storage fields the reader signs image URLs from. `escalatedAt` is not carried on the stream.
+// raw storage fields the reader signs the thumbnail URL from.
 export const StreamAlertRowSchema = VmsAlertSchema.omit({
   sensorHumanName: true,
   thumbnailUrl: true,
-  imageUrl: true,
-  escalatedAt: true,
 }).extend({
   filePath: z.string().nullable(),
   vaFilename: z.string().nullable(),
