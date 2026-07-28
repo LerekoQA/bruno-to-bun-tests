@@ -29,6 +29,21 @@ describe("buildAlertThumbnailUrl", () => {
     expect(typeof payload.exp).toBe("number");
   });
 
+  test("re-signs when the secret changes instead of using a stale cached key", async () => {
+    process.env.DA_INFERENCE_IMAGE_JWT_SECRET = "rotated-secret";
+    try {
+      const url = await buildAlertThumbnailUrl("to_view/CAM-9/20260727", "x.jpg", "alert-images");
+      const token = paramsOf(url).get("token");
+      if (!token) {
+        throw new Error("expected a token param");
+      }
+      const payload = await verify(token, "rotated-secret", "HS256");
+      expect(payload.file_path).toBe("to_view/CAM-9/20260727");
+    } finally {
+      process.env.DA_INFERENCE_IMAGE_JWT_SECRET = SECRET;
+    }
+  });
+
   test("alerts in the same directory share one token", async () => {
     const a = await buildAlertThumbnailUrl("to_view/CAM-1/20260727", "one.jpg", "alert-images");
     const b = await buildAlertThumbnailUrl("to_view/CAM-1/20260727", "two.jpg", "alert-images");

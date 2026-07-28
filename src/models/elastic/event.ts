@@ -3,6 +3,7 @@ import { z } from "zod";
 import { zEpochDate } from "@/util/zodHelpers";
 
 import { ModelIdSchema } from "../common/modelId";
+import { EventMediaSchema } from "../events/media";
 import { AlertListItemSchema } from "./alert";
 
 export enum EventType {
@@ -66,6 +67,10 @@ export const EventListItemSchema = DeepAlertEventSchema.pick({
   // UUIDv7 id, present only when the list is served from Timescale; the frontend
   // uses its presence to route the detail view by id instead of trackId.
   id: z.string().optional(),
+  // Org display name (Timescale path only); absent when served from Elasticsearch.
+  orgName: z.string().optional(),
+  // Opt-in media expansion (Timescale path only, `?includeMedia=true`) for the activity-images dialog.
+  media: EventMediaSchema.optional(),
 });
 
 export type EventListItem = z.infer<typeof EventListItemSchema>;

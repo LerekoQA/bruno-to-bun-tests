@@ -26,6 +26,7 @@ import analyticsRouter from "./routes/analytics";
 import dolynkRouter from "./routes/dolynk";
 import eventsRouter from "./routes/events";
 import inferencesRouter from "./routes/inferences";
+import mediaRouter from "./routes/media";
 import monitoringRequestsRouter from "./routes/monitoringRequests";
 import noipRouter from "./routes/noip";
 import orgsRouter from "./routes/orgs";
@@ -92,8 +93,11 @@ app.use(honoLogger(customHonoLogFunction), compress());
 
 // exclude a few public routes from the auth check (vms has its own middleware)
 // all /noip/* routes (including usage/*) use the global middleware
-app.use("/*", except([`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`, `${apiPrefix}/vms/*`], authFailsafe));
-app.use("/*", except([`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`, `${apiPrefix}/vms/*`], decodeUser));
+// The alert-thumbnail media route is token-authenticated (see src/routes/media) — the signed token
+// IS the auth, mirroring how vms/alerts/thumbnail is exempted below.
+const unauthedRoutes = [`${apiPrefix}/public/*`, `${apiPrefix}/analytics/*`, `${apiPrefix}/vms/*`, `${apiPrefix}/media/alert-thumbnail`];
+app.use("/*", except(unauthedRoutes, authFailsafe));
+app.use("/*", except(unauthedRoutes, decodeUser));
 
 app.get("/public/alive", async c => {
   const info = { name: packageDef.name, version: packageDef.version };
@@ -131,6 +135,7 @@ app.route("/alerts", alertsRouter);
 app.route("/inferences", inferencesRouter);
 app.route("/analytics", analyticsRouter);
 app.route("/vms", vmsRouter);
+app.route("/media", mediaRouter);
 app.route("/wireguard", wireguardRouter);
 app.route("/dolynk", dolynkRouter);
 app.route("/telegram", telegramRouter);

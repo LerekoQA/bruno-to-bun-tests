@@ -34,6 +34,17 @@ export async function getSubOrgs(orgId: ModelId, includeDisabled = true) {
   );
 }
 
+// Org display names by id. Can include disabled orgs so historical events on disabled orgs still resolve.
+export async function getOrgNamesByIds(ids: ModelId[], includeDisabled = false): Promise<{ id: ModelId; name: string }[]> {
+  if (!ids.length) {
+    return [];
+  }
+  return db
+    .select({ id: orgs.id, name: orgs.name })
+    .from(orgs)
+    .where(and(inArray(orgs.id, ids), includeDisabled ? undefined : eq(orgs.enabled, true)));
+}
+
 export async function isUserInOrg(userId: ModelId, parentOrgId: ModelId, includeSubOrgs: boolean) {
   if (includeSubOrgs) {
     // Select all roles for the user where the parent orgId is in the org tree

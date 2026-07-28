@@ -25,6 +25,7 @@ import { ForbiddenError, NotFoundError } from "../util/errors";
 import { fetchEvents, resolveEventImageUrl } from "../util/events";
 import { buildInferenceImageUrl } from "../util/inferenceImageToken";
 import { logger as baseLogger } from "../util/logger";
+import { requestOrigin } from "../util/requestOrigin";
 import { ONE_HOUR_MS } from "../util/time";
 import {
   buildEventDetailFromTimescale,
@@ -64,11 +65,24 @@ eventRouter.get(
       // Override the TimescaleQueries feature flag for this request (testing/cutover): true forces
       // Timescale, false forces Elasticsearch. When omitted, the org feature flag decides.
       useTimescale: zQueryBool.optional(),
+      // Opt-in media expansion for the activity-images dialog (Timescale path only).
+      includeMedia: zQueryBool.default(false),
+      mediaLimit: zQueryNumber.pipe(z.number().int().min(0).max(20)).default(4),
     }),
   ),
   checkPermissions([Resource.Event, Permissions.Read]),
   async c => {
-    const { orgId, limit, cursor, eventType, alertType, useTimescale: forceTimescale, ...filters } = c.req.valid("query");
+    const {
+      orgId,
+      limit,
+      cursor,
+      eventType,
+      alertType,
+      useTimescale: forceTimescale,
+      includeMedia,
+      mediaLimit,
+      ...filters
+    } = c.req.valid("query");
 
     const orgAccess = await canAccessOrg(orgId, c);
 
@@ -89,6 +103,9 @@ eventRouter.get(
         alertType,
         cursorId: tsCursor?.id,
         limit,
+        includeMedia,
+        mediaLimit,
+        origin: requestOrigin(c),
       });
       logger.debug(`Found ${events.length} timescale events in ${Math.round(performance.now() - fetchStart)}ms`);
 

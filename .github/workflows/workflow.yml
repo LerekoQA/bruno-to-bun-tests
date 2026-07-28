@@ -47,3 +47,8 @@ jobs:
           DA_ELASTIC_URL: http://localhost:9200
           DA_DB_CONNECTION_STRING: postgresql://postgres@localhost:5432/postgres
           DA_TIMESCALE_DB_CONNECTION_STRING: postgresql://postgres@localhost:5432/timescale
+          DA_S3_ALERT_URL: http://localhost:9000
+          DA_S3_ALERT_KEY: test-key
+          DA_S3_ALERT_SECRET: test-secret
+          DA_INFERENCE_IMAGE_JWT_SECRET: test-secret
+          DA_MANAGEMENT_SERVER_URL: https://manage.test
