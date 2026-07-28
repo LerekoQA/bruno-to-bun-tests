@@ -1,0 +1,34 @@
+meta {
+  name: list events - mediaLimit validation
+  type: http
+  tags: [
+    da5895
+  ]
+  seq: 11
+}
+
+get {
+  url: {{BASE_URL}}/events?orgId={{AUTOMATION_ORG_ID}}&eventType=alerted&includeMedia=true&mediaLimit=-1&limit=1&useTimescale=true
+  body: none
+  auth: inherit
+}
+
+params:query {
+  orgId: {{AUTOMATION_ORG_ID}}
+  eventType: alerted
+  includeMedia: true
+  mediaLimit: -1
+  limit: 1
+  useTimescale: true
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  # Events list — mediaLimit validation
+  `mediaLimit` is clamped to an integer 0..20 at the route schema; negative
+  values are rejected with 400 (a negative limit would otherwise invert the
+  image slice).
+}

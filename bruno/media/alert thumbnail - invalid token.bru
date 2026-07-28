@@ -1,0 +1,29 @@
+meta {
+  name: alert thumbnail - invalid token
+  type: http
+  tags: [
+    da5895
+  ]
+  seq: 1
+}
+
+get {
+  url: {{BASE_URL}}/media/alert-thumbnail?token=not-a-valid-token
+  body: none
+  auth: none
+}
+
+params:query {
+  token: not-a-valid-token
+}
+
+assert {
+  res.status: eq 401
+}
+
+docs {
+  # Alert thumbnail — invalid token
+  The generic alias is auth-exempted from session JWTs; the signed token in the
+  URL is the only credential. A bad token must be rejected by the route's own
+  verification (401), not fall through to an image response or a 404.
+}

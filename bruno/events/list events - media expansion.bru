@@ -1,0 +1,112 @@
+meta {
+  name: list events - media expansion
+  type: http
+  tags: [
+    da5895
+  ]
+  seq: 9
+}
+
+get {
+  url: {{BASE_URL}}/events?orgId={{AUTOMATION_ORG_ID}}&eventType=alerted&includeMedia=true&mediaLimit=4&limit=10&useTimescale=true&startTime={{mediaWindowStart}}
+  body: none
+  auth: inherit
+}
+
+params:query {
+  orgId: {{AUTOMATION_ORG_ID}}
+  eventType: alerted
+  includeMedia: true
+  mediaLimit: 4
+  limit: 10
+  useTimescale: true
+  startTime: {{mediaWindowStart}}
+}
+
+script:pre-request {
+  // v2 takes epoch MILLISECONDS. Widen to 24h so quiet hours still yield events.
+  // MEDIA_WINDOW_MS overrides the window (e.g. against a stale local DB clone).
+  const overrideMs = Number(bru.getEnvVar("MEDIA_WINDOW_MS"));
+  const windowMs = Number.isFinite(overrideMs) && overrideMs > 0 ? overrideMs : 24 * 60 * 60 * 1000;
+  bru.setVar("mediaWindowStart", Date.now() - windowMs);
+}
+
+assert {
+  res.status: eq 200
+  res.body.dataSource: eq timescale
+  res.body.events: isArray
+}
+
+tests {
+  test("events carry orgName", function() {
+    res.getBody().events.forEach(e => {
+      expect(e.orgName).to.be.a("string");
+    });
+  });
+
+  test("media images respect mediaLimit and totals", function() {
+    res.getBody().events.forEach(e => {
+      if (!e.media) return; // events may legitimately have no renderable images
+      expect(e.media.images).to.be.an("array");
+      expect(e.media.images.length).to.be.at.most(4);
+      expect(e.media.totalImages).to.be.at.least(e.media.images.length);
+    });
+  });
+
+  test("alert images carry an absolute alert-thumbnail URL; inference images do not", function() {
+    res.getBody().events.forEach(e => {
+      (e.media?.images ?? []).forEach(img => {
+        expect(img.type).to.be.oneOf(["alert", "inference"]);
+        expect(img.url).to.be.a("string");
+        if (img.type === "alert") {
+          expect(img.thumbnailUrl).to.be.a("string");
+          expect(img.thumbnailUrl).to.match(/^https?:\/\//);
+          expect(img.thumbnailUrl).to.include("/media/alert-thumbnail?token=");
+          expect(img.thumbnailUrl).to.include("width=");
+        } else {
+          expect(img).to.not.have.property("thumbnailUrl");
+        }
+      });
+    });
+  });
+
+  test("inference images carry normalized objectDetections when present", function() {
+    res.getBody().events.forEach(e => {
+      (e.media?.images ?? []).forEach(img => {
+        if (img.type !== "inference" || img.objectDetections === undefined) return;
+        expect(img.objectDetections).to.be.an("array");
+        img.objectDetections.forEach(d => {
+          expect(d.inferenceClass).to.be.a("string");
+          expect(d.inferenceProbability).to.be.a("number");
+          expect(d.x0).to.be.a("number");
+          expect(d.y1).to.be.a("number");
+        });
+      });
+    });
+  });
+}
+
+script:post-response {
+  // Hand the first alert thumbnail to the chained media/alert-thumbnail request.
+  // thumbnailUrl is absolute (built server-side from the request origin) — use it verbatim.
+  const events = res.getBody().events ?? [];
+  for (const e of events) {
+    const alertImg = (e.media?.images ?? []).find(i => i.type === "alert" && i.thumbnailUrl);
+    if (alertImg) {
+      bru.setVar("capturedAlertThumbnailUrl", alertImg.thumbnailUrl);
+      break;
+    }
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+docs {
+  # Events list — media expansion
+  Opt-in `includeMedia=true` returns per-event image URLs for the activity-events dialog:
+  capped image list (alerts before inference frames), absolute server-resized alert thumbnail URLs,
+  normalized detections on inference images, and `orgName` enrichment.
+}

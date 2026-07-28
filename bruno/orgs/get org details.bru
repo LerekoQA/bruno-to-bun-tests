@@ -4,10 +4,6 @@ meta {
   seq: 4
 }
 
-vars {
-   orgId: {{AUTOMATION_ORG_ID}}
-}
-
 get {
   url: {{BASE_URL}}/orgs/:orgId
   body: none
@@ -16,6 +12,10 @@ get {
 
 params:path {
   orgId: {{orgId}}
+}
+
+vars:pre-request {
+  orgId: {{AUTOMATION_ORG_ID}}
 }
 
 assert {

@@ -1,0 +1,45 @@
+meta {
+  name: list events - media omitted by default
+  type: http
+  tags: [
+    da5895
+  ]
+  seq: 10
+}
+
+get {
+  url: {{BASE_URL}}/events?orgId={{AUTOMATION_ORG_ID}}&eventType=alerted&limit=10&useTimescale=true
+  body: none
+  auth: inherit
+}
+
+params:query {
+  orgId: {{AUTOMATION_ORG_ID}}
+  eventType: alerted
+  limit: 10
+  useTimescale: true
+}
+
+assert {
+  res.status: eq 200
+  res.body.events: isArray
+}
+
+tests {
+  test("no event carries media when includeMedia is absent (back-compat)", function() {
+    res.getBody().events.forEach(e => {
+      expect(e).to.not.have.property("media");
+    });
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+docs {
+  # Events list — back-compat
+  Without `includeMedia=true` the response must be shaped exactly as before the
+  media expansion: no `media` key on any event.
+}

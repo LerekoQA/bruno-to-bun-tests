@@ -1,0 +1,49 @@
+meta {
+  name: alert thumbnail - from events media
+  type: http
+  tags: [
+    da5895
+  ]
+  seq: 2
+}
+
+get {
+  url: {{capturedAlertThumbnailUrl}}
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  // Chained from "list events - media expansion": skip when the window held no
+  // alert images to capture (data-dependent; not a failure).
+  if (!bru.hasVar("capturedAlertThumbnailUrl")) {
+    bru.runner.skipRequest();
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: eq image/jpeg
+}
+
+tests {
+  test("thumbnail is a small server-resized JPEG", function() {
+    const size = res.getSize();
+    expect(size.body).to.be.greaterThan(0);
+    // width=256 resize: a thumbnail should be far smaller than a full camera frame
+    expect(size.body).to.be.lessThan(200 * 1024);
+  });
+}
+
+settings {
+  encodeUrl: false
+  timeout: 0
+}
+
+docs {
+  # Alert thumbnail — end-to-end
+  Fetches a real thumbnail URL captured from the events media expansion:
+  token-authenticated, no session JWT, returns a resized JPEG. `encodeUrl`
+  is off because the captured URL is already fully encoded (re-encoding
+  would corrupt the JWT's base64url payload).
+}
