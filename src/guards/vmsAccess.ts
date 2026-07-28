@@ -1,10 +1,12 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, exists, inArray, or, sql } from "drizzle-orm";
 
 import { db } from "../db";
+import { hasEnabledWebEndPoint } from "../db/queries/alertEndPoints";
 import { isUserAccessibleByOrgs } from "../db/queries/org";
 import { siteAccessibleByDirectAssignment, siteAccessibleByOrg } from "../db/queries/sites";
 import { alertEndPoints } from "../db/schemas/alertEndPoints";
 import { alertWebUserEndPoint } from "../db/schemas/alertWebUserEndPoint";
+import { alertWebUserOrg } from "../db/schemas/alertWebUserOrg";
 import { sensors } from "../db/schemas/sensors";
 import { sites } from "../db/schemas/sites";
 import type { ModelId } from "../models/common/modelId";
@@ -74,11 +76,46 @@ export async function canVmsAccessSensor(sensorId: ModelId, userId: ModelId, org
   return anyTrue([viaOrg(), viaDirect()]);
 }
 
+// Correlated on the outer `sites` row — true when the user holds an enabled web endpoint on it.
+function siteDirectlyAssignedTo(userId: ModelId) {
+  return exists(
+    db
+      .select({ id: alertEndPoints.id })
+      .from(alertWebUserEndPoint)
+      .innerJoin(alertEndPoints, eq(alertWebUserEndPoint.endPointId, alertEndPoints.id))
+      .where(and(eq(alertEndPoints.siteId, sites.id), siteAccessibleByDirectAssignment(userId))),
+  );
+}
+
+// Presence already streams the userIds of everyone on a shared site topic. Granting profile reads
+// to that same population discloses nothing new, and disjoint users stay closed to id enumeration.
+async function sharesAccessibleSite(targetUserId: ModelId, requesterUserId: ModelId, requesterOrgIds: ModelId[]): Promise<boolean> {
+  // alert_web_user_org is what login builds claims.orgIds from
+  const targetOrgOverlap = and(
+    sql`${sites.orgTree} && ARRAY(SELECT ${alertWebUserOrg.orgId} FROM ${alertWebUserOrg} WHERE ${alertWebUserOrg.userId} = ${targetUserId})`,
+    hasEnabledWebEndPoint,
+  );
+
+  const [row] = await db
+    .select({ id: sites.id })
+    .from(sites)
+    .where(
+      and(
+        eq(sites.enabled, true),
+        or(requesterOrgIds.length ? siteAccessibleByOrg(requesterOrgIds) : sql`false`, siteDirectlyAssignedTo(requesterUserId)),
+        or(targetOrgOverlap, siteDirectlyAssignedTo(targetUserId)),
+      ),
+    )
+    .limit(1);
+
+  return !!row;
+}
+
 export async function canVmsAccessUser(targetUserId: ModelId, requesterUserId: ModelId, orgIds: ModelId[]): Promise<boolean> {
   // A user can always view their own details
   if (targetUserId === requesterUserId) {
     return true;
   }
 
-  return isUserAccessibleByOrgs(targetUserId, orgIds);
+  return anyTrue([isUserAccessibleByOrgs(targetUserId, orgIds), sharesAccessibleSite(targetUserId, requesterUserId, orgIds)]);
 }

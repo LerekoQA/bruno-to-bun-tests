@@ -112,23 +112,26 @@ export async function isUserUnderOrg(userId: ModelId, parentOrgId: ModelId) {
  * Users in sibling/cousin subtrees are not accessible, which prevents one client's data from
  * leaking to another while still allowing a user to see those who sit above them in the tree.
  *
- * Unlike the management API, root-org membership is NOT treated as universally accessible here, so a
- * requester only reaches the root tier if they are themselves a member of it.
+ * Root-org members are visible to every requester: root is each org's ancestor, but org_tree omits
+ * it and VMS logins refuse root claims, so tree math alone would resolve root staff for no one.
  * @todo to be refactored via BAC-106
  */
 export async function isUserAccessibleByOrgs(targetUserId: ModelId, requesterOrgIds: ModelId[]) {
   if (!requesterOrgIds.length) {
-    return false;
+    // Org-less (direct-assignment) requesters still resolve root staff.
+    const targetRootRoles = await db.$count(userOrgRoles, and(eq(userOrgRoles.userId, targetUserId), eq(userOrgRoles.orgId, ROOT_ORG_ID)));
+    return targetRootRoles > 0;
   }
 
   // The requester's own orgs plus every ancestor on their path to root. An org's orgTree already
-  // contains itself and its ancestors (the root org is omitted from the tree).
+  // contains itself and its ancestors (the root org is omitted from the tree), so root is seeded
+  // explicitly — it is an ancestor of every org.
   const requesterOrgs = await db
     .select({ orgTree: arrayRemoveNulls(orgs.orgTree) })
     .from(orgs)
     .where(inArray(orgs.id, requesterOrgIds));
 
-  const selfAndAncestorOrgIds = new Set<number>(requesterOrgIds);
+  const selfAndAncestorOrgIds = new Set<number>([ROOT_ORG_ID, ...requesterOrgIds]);
   for (const { orgTree } of requesterOrgs) {
     for (const orgId of orgTree) {
       selfAndAncestorOrgIds.add(orgId);
