@@ -2,6 +2,10 @@ import { sign } from "hono/jwt";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
 
+import { logger as baseLogger } from "../util/logger";
+
+const logger = baseLogger.child({ label: "STREAMING-CLIENT" });
+
 const STREAMING_SERVER_URL = process.env.DA_STREAMING_SERVER_URL;
 const STREAMING_JWT_SECRET = process.env.DA_STREAMING_JWT_SECRET;
 
@@ -35,6 +39,7 @@ export async function fetchSensorStream(sensor: SensorStreamRef): Promise<Sensor
     if (res.status >= 400 && res.status < 500) {
       return { ok: false, status: res.status as ContentfulStatusCode, message: body || "streaming service rejected request" };
     }
+    logger.warn(`streaming server ${res.status} for ${sensor.sensorIdStr}: ${body}`);
     return { ok: false, status: 502, message: "streaming service unavailable" };
   }
 

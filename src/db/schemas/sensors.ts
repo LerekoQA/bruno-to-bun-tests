@@ -60,7 +60,8 @@ export const defaultReturningSensorColumns = {
   tag: sensors.tag,
   parentSensorId: sensors.parentSensorId,
   sensorType: sensors.sensorType,
-  // True iff sensor.config->>'camera_rtsp_ip' parses as a valid IPv4 — mirrors the streaming
-  // server's StreamProxyHandler precondition, so the UI can disable "Watch live" up-front.
-  isRtspStreamable: sql<boolean>`((${sensors.config}->>'camera_rtsp_ip') ~ '^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}$') IS TRUE`,
+  // Cloud integrations (DoLynk, HikPartnerPro) stream via their platform;
+  // everything else needs a local RTSP IP so the
+  // streaming server has something to proxy. Lets the UI disable "Watch live" up-front.
+  isRtspStreamable: sql<boolean>`(${sensors.tag} LIKE 'dolynk:%' OR (${sensors.config}->>'camera_rtsp_ip') <> '') IS TRUE`,
 };
