@@ -3,7 +3,7 @@ import { and, desc, gte, inArray } from "drizzle-orm";
 import { siteHealth } from "@/db/schemas/timescale/siteHealth";
 import { timescale } from "@/db/timescale";
 import type { ModelId } from "@/models/common/modelId";
-import { buildSensorHealthMap, type SensorHealthStatus } from "@/models/sensorHealth";
+import { buildSensorHealthMap, type SensorHealthStatus, toSensorHealthStatus } from "@/models/sensorHealth";
 import { uuidv7LowerBound } from "@/util/uuidv7";
 
 // Health checks land ~every minute; a site with nothing in this window contributes no sensor statuses
@@ -37,4 +37,26 @@ export async function getSensorHealthBySiteIds(
     .orderBy(siteHealth.siteId, desc(siteHealth.id));
 
   return buildSensorHealthMap(rows.map(row => row.metrics));
+}
+
+// Site-level health for the given sites, from the pre-computed `overall_indicator` of the latest
+// site_health doc per site. Sites with no doc in the window are absent (fall back to `unknown` at
+// lookup time).
+export async function getSiteHealthBySiteIds(
+  siteIds: ModelId[],
+  windowMs: number = SITE_HEALTH_WINDOW_MS,
+): Promise<Map<ModelId, SensorHealthStatus>> {
+  if (!siteIds.length) {
+    return new Map();
+  }
+
+  const sinceBound = uuidv7LowerBound(Date.now() - windowMs);
+
+  const rows = await timescale
+    .selectDistinctOn([siteHealth.siteId], { siteId: siteHealth.siteId, overallIndicator: siteHealth.overallIndicator })
+    .from(siteHealth)
+    .where(and(inArray(siteHealth.siteId, siteIds), gte(siteHealth.id, sinceBound)))
+    .orderBy(siteHealth.siteId, desc(siteHealth.id));
+
+  return new Map(rows.map(row => [row.siteId, toSensorHealthStatus(row.overallIndicator)]));
 }

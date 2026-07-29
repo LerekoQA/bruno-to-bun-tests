@@ -6,6 +6,7 @@ import { getAccountKeyholders } from "@/db/queries/accountKeyholders";
 import { getSensorById, updateSiteSensorsMuteUntil } from "@/db/queries/sensors";
 import { createSiteNote, getSiteNotes } from "@/db/queries/siteNotes";
 import { getSiteDetails, getSiteMetaBySiteId, getVmsSites } from "@/db/queries/sites";
+import { getSiteHealthBySiteIds } from "@/db/queries/timescale/siteHealth";
 import { siteNoteCreateDtoSchema } from "@/db/schemas/siteNotes";
 import { escalateUnreviewedSiteAlerts } from "@/elastic/alert";
 import { logBulkUpdateAlertsActivity, logVmsUserActivity } from "@/elastic/userActivity";
@@ -17,6 +18,7 @@ import type { ModelId } from "@/models/common/modelId";
 import { ReviewStatus } from "@/models/elastic/event";
 import { ActionType } from "@/models/elastic/userActivity";
 import { ServerEventType } from "@/models/realtime/event.model";
+import { SensorHealthStatus } from "@/models/sensorHealth";
 import { UserRole } from "@/models/user/userRole.enum";
 import { type BroadcastEvent, broadcast } from "@/realtime/broadcast";
 import { siteTopic } from "@/realtime/topics";
@@ -26,7 +28,7 @@ import { logger as baseLogger } from "@/util/logger";
 import { getMuteEventData } from "@/util/realtime";
 import { extractSiteSop } from "@/util/sop";
 import { ONE_DAY } from "@/util/time";
-import { zQueryId } from "@/util/zodHelpers";
+import { zQueryBool, zQueryId, zQueryValidator } from "@/util/zodHelpers";
 
 const logger = baseLogger.child({ label: "VMS-SITES" });
 
@@ -57,16 +59,38 @@ const authorizeAutoEscalate = async (roles: string[], siteId: ModelId, userId: M
   return null;
 };
 
+// A Timescale read failure degrades to `unknown` for every site rather than failing the list.
+const fetchSiteHealthOrDefault = async (siteIds: ModelId[]): Promise<Map<ModelId, SensorHealthStatus>> => {
+  try {
+    return await getSiteHealthBySiteIds(siteIds);
+  } catch (error) {
+    logger.error("Failed to fetch site health; defaulting all sites to unknown", error);
+    return new Map();
+  }
+};
+
 const sitesRouter = new Hono<{ Variables: VmsValidatedVariables }>();
 
-sitesRouter.get("/", async c => {
+sitesRouter.get("/", zQueryValidator(z.object({ includeHealth: zQueryBool.optional() })), async c => {
   const { userId } = c.get("user");
   const { orgIds } = c.get("claims");
+  const { includeHealth } = c.req.valid("query");
 
   try {
     const sites = await getVmsSites(userId, orgIds);
-    const autoEscalated = await getAutoEscalatedUntil(sites.map(s => s.siteId));
-    return c.json({ sites: sites.map(s => ({ ...s, autoEscalatedUntil: autoEscalated.get(s.siteId) ?? null })) });
+    const siteIds = sites.map(s => s.siteId);
+    const [autoEscalated, healthBySite] = await Promise.all([
+      getAutoEscalatedUntil(siteIds),
+      includeHealth ? fetchSiteHealthOrDefault(siteIds) : null,
+    ]);
+
+    return c.json({
+      sites: sites.map(s => ({
+        ...s,
+        autoEscalatedUntil: autoEscalated.get(s.siteId) ?? null,
+        ...(healthBySite && { health: healthBySite.get(s.siteId) ?? SensorHealthStatus.Unknown }),
+      })),
+    });
   } catch (err) {
     logger.error(err);
     return c.json({ errorMessage: "Failed to fetch sites" }, 500);
