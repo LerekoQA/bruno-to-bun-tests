@@ -322,6 +322,10 @@ sitesRouter.post(
           return c.json({ errorMessage: "WireGuard server is not configured" }, 501);
         }
         const res = await client.cameraLogin(siteId, payload);
+        if (!res.ok) {
+          logger.error("WireGuard cameraLogin failed", { siteId, status: res.status, body: await res.text() });
+          return c.json({ errorMessage: "Camera login failed" }, 502);
+        }
         const body = cameraLoginResponseSchema.parse(await res.json());
         return c.json({ ok: body.success, error: body.reason || undefined });
       }
@@ -331,6 +335,10 @@ sitesRouter.post(
         return c.json({ errorMessage: "Internal API is not configured" }, 501);
       }
       const res = await client.cameraLogin(payload);
+      if (!res.ok) {
+        logger.error("Internal API cameraLogin failed", { siteId, status: res.status, body: await res.text() });
+        return c.json({ errorMessage: "Camera login failed" }, 502);
+      }
       const body = internalApiLoginResponseSchema.parse(await res.json());
       return c.json({ ok: body.ok, error: body.error || undefined });
     } catch (error) {
