@@ -24,6 +24,9 @@ export type AlertImageSource = z.infer<typeof alertImageSourceSchema>;
 export type InferenceImageSource = z.infer<typeof inferenceImageSourceSchema>;
 export type EventImageSource = AlertImageSource | InferenceImageSource;
 
+// urlSecondary is only ever populated for alert sources with a recorded, configured secondary bucket.
+export type ResolvedImageUrl = { url: string; urlSecondary?: string };
+
 export const shareEventDtoSchema = z.discriminatedUnion("imageSource", [
   shareEventBaseDtoSchema.merge(alertImageSourceSchema),
   shareEventBaseDtoSchema.merge(inferenceImageSourceSchema),

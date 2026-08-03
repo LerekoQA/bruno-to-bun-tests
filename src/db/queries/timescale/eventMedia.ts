@@ -25,6 +25,7 @@ export async function getAlertMediaByEventIds(
       filePath: alert.filePath,
       vaFilename: alert.vaFilename,
       s3Bucket: alert.s3Bucket,
+      s3BucketSecondary: alert.s3BucketSecondary,
       alertImageWidth: alert.alertImageWidth,
       alertImageHeight: alert.alertImageHeight,
     })

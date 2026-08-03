@@ -2,6 +2,25 @@ import { type Canvas, loadImage } from "canvas";
 import Konva from "konva";
 import "konva/canvas-backend";
 import { type EventAnnotation, Shape } from "../models/events/annotations";
+import { logger as baseLogger } from "./logger";
+
+const logger = baseLogger.child({ label: "ANNOTATE-IMAGE" });
+
+export async function withImageFallback<T>(
+  primaryUrl: string,
+  secondaryUrl: string | undefined,
+  build: (url: string) => Promise<T>,
+): Promise<T> {
+  try {
+    return await build(primaryUrl);
+  } catch (err) {
+    if (!secondaryUrl) {
+      throw err;
+    }
+    logger.warn("Primary image failed to load, falling back to secondary", { primaryUrl, err });
+    return build(secondaryUrl);
+  }
+}
 
 export async function buildAnnotatedImage(
   imageUrl: string,

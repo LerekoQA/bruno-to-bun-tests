@@ -18,8 +18,8 @@ import { InferenceItemSchema } from "../models/elastic/inference";
 import { shareEventDtoSchema } from "../models/events/share";
 import { DataSource, FeatureFlag } from "../models/feature";
 import { Permissions, Resource } from "../models/user/permissions";
-import { getAlertImageUrl, getAlertVideoUrl } from "../s3";
-import { buildAnnotatedImage } from "../util/annotateImage";
+import { getAlertImageUrl, getAlertVideoUrl, getSecondaryAlertImageUrl } from "../s3";
+import { buildAnnotatedImage, withImageFallback } from "../util/annotateImage";
 import { emailAnnotatedEvent } from "../util/email";
 import { ForbiddenError, NotFoundError } from "../util/errors";
 import { fetchEvents, resolveEventImageUrl } from "../util/events";
@@ -188,6 +188,9 @@ eventRouter.get(
       const alerts = alertsMap.get(event.trackId)?.map(alert => ({
         ...alert,
         mediaUrl: getAlertImageUrl(alert.filePath, alert.vaFilename, alert.s3Bucket),
+        mediaUrlSecondary: alert.s3BucketSecondary
+          ? getSecondaryAlertImageUrl(alert.filePath, alert.vaFilename, alert.s3BucketSecondary)
+          : null,
       }));
 
       const inferences = await Promise.all(
@@ -236,10 +239,12 @@ eventRouter.post(
 
       // Resolve the chosen image from the same store as the event: Timescale for UUIDv7 ids
       // (no ES dependency), Elasticsearch for legacy trackIds.
-      const imageUrl = id.isUuid
+      const image = id.isUuid
         ? await resolveSharedImageUrlFromTimescale(id.value, event.trackId, imageSource)
         : await resolveEventImageUrl(event.trackId, imageSource);
-      const annotatedImageBuffer = await buildAnnotatedImage(imageUrl, annotations, stageWidth, stageHeight);
+      const annotatedImageBuffer = await withImageFallback(image.url, image.urlSecondary, url =>
+        buildAnnotatedImage(url, annotations, stageWidth, stageHeight),
+      );
       const user = await getUserById(c.var.user.userId);
 
       await emailAnnotatedEvent({

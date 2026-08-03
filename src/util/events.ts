@@ -5,8 +5,8 @@ import { buildCommonFilters, cursorAfterWalking, type FlaggedSearchAfterCursor, 
 import type { ModelId } from "../models/common/modelId";
 import type { AlertType } from "../models/elastic/alert";
 import { type EventListItem, EventType, ReviewStatus } from "../models/elastic/event";
-import { type EventImageSource, EventImageSourceType } from "../models/events/share";
-import { getAlertImageUrl } from "../s3";
+import { type EventImageSource, EventImageSourceType, type ResolvedImageUrl } from "../models/events/share";
+import { getAlertImageUrl, getSecondaryAlertImageUrl } from "../s3";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { buildInferenceImageUrl } from "./inferenceImageToken";
 
@@ -242,7 +242,7 @@ export async function fetchEvents(
   return fetchEventsDirect(orgId, eventType ?? EventType.All, filters, pagination);
 }
 
-export async function resolveEventImageUrl(eventTrackId: string, imageSource: EventImageSource): Promise<string> {
+export async function resolveEventImageUrl(eventTrackId: string, imageSource: EventImageSource): Promise<ResolvedImageUrl> {
   if (imageSource.imageSource === EventImageSourceType.Inference) {
     const inference = await getInferenceById(imageSource.inferenceId);
 
@@ -254,7 +254,7 @@ export async function resolveEventImageUrl(eventTrackId: string, imageSource: Ev
       throw new ForbiddenError("Inference does not belong to this event");
     }
 
-    return buildInferenceImageUrl(
+    const url = await buildInferenceImageUrl(
       inference.trackId,
       inference.vfFilename,
       inference.startByte,
@@ -263,6 +263,7 @@ export async function resolveEventImageUrl(eventTrackId: string, imageSource: Ev
       inference.s3Url,
       inference.filePath,
     );
+    return { url };
   }
 
   const alert = await getAlertById(imageSource.alertId);
@@ -275,5 +276,10 @@ export async function resolveEventImageUrl(eventTrackId: string, imageSource: Ev
     throw new ForbiddenError("Alert does not belong to this event");
   }
 
-  return getAlertImageUrl(alert.filePath, alert.vaFilename, alert.s3Bucket);
+  return {
+    url: getAlertImageUrl(alert.filePath, alert.vaFilename, alert.s3Bucket),
+    urlSecondary: alert.s3BucketSecondary
+      ? (getSecondaryAlertImageUrl(alert.filePath, alert.vaFilename, alert.s3BucketSecondary) ?? undefined)
+      : undefined,
+  };
 }

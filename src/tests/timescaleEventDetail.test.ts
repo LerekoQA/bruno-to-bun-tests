@@ -42,6 +42,7 @@ const FeAlert = z.object({
   vaFilename: z.string(),
   vfFilename: z.string(),
   mediaUrl: z.string(),
+  mediaUrlSecondary: z.string().nullable(),
 });
 const FeInference = z.object({
   id: z.string(),
@@ -169,7 +170,7 @@ describe("mapEventRowToDetail", () => {
 
 describe("mapAlertRowToDetail", () => {
   test("satisfies the FE alert contract with null columns defaulted", () => {
-    const out = { ...mapAlertRowToDetail(alertRow(), { event: eventRow(), names }), mediaUrl: "http://m" };
+    const out = { ...mapAlertRowToDetail(alertRow(), { event: eventRow(), names }), mediaUrl: "http://m", mediaUrlSecondary: null };
     expect(FeAlert.parse(out)).toBeTruthy();
     expect(out.reviewStatus).toBe("unreviewed");
     expect(out.classLabel).toBe("");

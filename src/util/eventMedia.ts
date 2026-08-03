@@ -1,6 +1,6 @@
 import type { EventMedia, EventMediaImage } from "../models/events/media";
 import { EventImageSourceType } from "../models/events/share";
-import { getAlertImageUrl } from "../s3";
+import { getAlertImageUrl, getSecondaryAlertImageUrl } from "../s3";
 import { buildAlertThumbnailUrlAt } from "./alertThumbnailToken";
 import { apiPrefix } from "./config";
 import { buildInferenceImageUrlFromToken, signInferenceImageToken } from "./inferenceImageToken";
@@ -16,6 +16,7 @@ export type AlertMediaRow = {
   filePath: string | null;
   vaFilename: string | null;
   s3Bucket: string | null;
+  s3BucketSecondary: string | null;
   alertImageWidth: number | null;
   alertImageHeight: number | null;
 };
@@ -81,6 +82,9 @@ export async function buildEventMedia(selection: EventMediaSelection, trackId: s
       return {
         type: EventImageSourceType.Alert,
         url: getAlertImageUrl(a.filePath, a.vaFilename, a.s3Bucket),
+        urlSecondary: a.s3BucketSecondary
+          ? (getSecondaryAlertImageUrl(a.filePath, a.vaFilename, a.s3BucketSecondary) ?? undefined)
+          : undefined,
         // Absolute URL built from the request origin: the alert-thumbnail route lives on this
         // same server, so this is the correct base in every environment, and the GUI can use it verbatim.
         thumbnailUrl: `${origin}${thumbnailUrl}&width=${THUMBNAIL_WIDTH}`,

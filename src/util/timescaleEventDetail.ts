@@ -20,8 +20,8 @@ import type { EventReviewRow } from "../db/schemas/timescale/eventReview";
 import type { InferenceRow } from "../db/schemas/timescale/inference";
 import { ReviewLogEntrySchema } from "../models/elastic/alert";
 import { ReviewStatus } from "../models/elastic/event";
-import { type EventImageSource, EventImageSourceType } from "../models/events/share";
-import { getAlertImageUrl, getAlertVideoUrl } from "../s3";
+import { type EventImageSource, EventImageSourceType, type ResolvedImageUrl } from "../models/events/share";
+import { getAlertImageUrl, getAlertVideoUrl, getSecondaryAlertImageUrl } from "../s3";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { buildInferenceImageUrl } from "./inferenceImageToken";
 import { normalizeDetections } from "./timescaleDetections";
@@ -168,7 +168,11 @@ export async function buildEventDetailFromTimescale(event: EventRow) {
     // Only presign when the storage fields exist; null columns would otherwise presign an empty path.
     const mediaUrl =
       mapped.filePath && mapped.vaFilename && mapped.s3Bucket ? getAlertImageUrl(mapped.filePath, mapped.vaFilename, mapped.s3Bucket) : "";
-    return { ...mapped, mediaUrl };
+    const mediaUrlSecondary =
+      mapped.filePath && mapped.vaFilename && mapped.s3BucketSecondary
+        ? getSecondaryAlertImageUrl(mapped.filePath, mapped.vaFilename, mapped.s3BucketSecondary)
+        : null;
+    return { ...mapped, mediaUrl, mediaUrlSecondary };
   });
 
   const inferences = await Promise.all(
@@ -221,7 +225,7 @@ export async function resolveSharedImageUrlFromTimescale(
   eventId: string,
   eventTrackId: string,
   imageSource: EventImageSource,
-): Promise<string> {
+): Promise<ResolvedImageUrl> {
   if (imageSource.imageSource === EventImageSourceType.Inference) {
     const inference = await getInferenceByIdTs(imageSource.inferenceId);
     if (!inference) {
@@ -230,7 +234,7 @@ export async function resolveSharedImageUrlFromTimescale(
     if (inference.eventId !== eventId) {
       throw new ForbiddenError("Inference does not belong to this event");
     }
-    return buildInferenceImageUrl(
+    const url = await buildInferenceImageUrl(
       eventTrackId,
       inference.vfFilename ?? "",
       inference.startByte ?? 0,
@@ -239,6 +243,7 @@ export async function resolveSharedImageUrlFromTimescale(
       inference.s3Url ?? "",
       inference.filePath ?? "",
     );
+    return { url };
   }
 
   const alert = await getAlertByIdTs(imageSource.alertId);
@@ -248,5 +253,10 @@ export async function resolveSharedImageUrlFromTimescale(
   if (alert.eventId !== eventId) {
     throw new ForbiddenError("Alert does not belong to this event");
   }
-  return getAlertImageUrl(alert.filePath ?? "", alert.vaFilename ?? "", alert.s3Bucket ?? "");
+  return {
+    url: getAlertImageUrl(alert.filePath ?? "", alert.vaFilename ?? "", alert.s3Bucket ?? ""),
+    urlSecondary: alert.s3BucketSecondary
+      ? (getSecondaryAlertImageUrl(alert.filePath ?? "", alert.vaFilename ?? "", alert.s3BucketSecondary) ?? undefined)
+      : undefined,
+  };
 }

@@ -16,4 +16,5 @@ assert {
   res.body.id: eq {{vmsAlertId}}
   res.body.trackId: eq {{vmsTrackId}}
   res.body.imageUrl: isString
+  res.body.imageUrlSecondary: isDefined
 }

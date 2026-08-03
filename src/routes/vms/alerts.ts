@@ -31,7 +31,7 @@ import { UserRole } from "@/models/user/userRole.enum";
 import type { VmsAlert } from "@/models/vms/alert.model";
 import { enrichSiteAlerts } from "@/realtime/alertStream/reader";
 import { toStreamAlertRow } from "@/realtime/alertStream/streamPayload";
-import { getAlertImageUrl, getAlertVideoUrl } from "@/s3";
+import { getAlertImageUrl, getAlertVideoUrl, getSecondaryAlertImageUrl } from "@/s3";
 import { fetchAlertHistory } from "@/util/alertHistory";
 import { logAlertExportQueued } from "@/util/alertReviewLog";
 import { buildAlertThumbnailUrl } from "@/util/alertThumbnailToken";
@@ -114,7 +114,6 @@ alertsRouter.get(
         alerts.map(async ({ filePath, vaFilename, vfFilename, s3Bucket, ...rest }) => ({
           ...rest,
           thumbnailUrl: await buildAlertThumbnailUrl(filePath, vaFilename, s3Bucket),
-          imageUrl: getAlertImageUrl(filePath, vaFilename, s3Bucket),
         })),
       );
 
@@ -257,7 +256,7 @@ alertsRouter.get("/:alertId", zValidator("param", z.object({ alertId: z.string()
       return c.json({ errorMessage: "Forbidden" }, 403);
     }
 
-    const { filePath, vaFilename, vfFilename, s3Bucket, ...rest } = alert;
+    const { filePath, vaFilename, vfFilename, s3Bucket, s3BucketSecondary, ...rest } = alert;
     const fromTs = isUuidV7(alertId);
     const [video, review] = await Promise.all([
       getVideoByAlertId(alertId, { gte: alert.created }),
@@ -280,6 +279,7 @@ alertsRouter.get("/:alertId", zValidator("param", z.object({ alertId: z.string()
       ...reviewOverride,
       imageUrl: getAlertImageUrl(filePath, vaFilename, s3Bucket),
       videoUrl: getAlertVideoUrl(filePath, s3Bucket, video?.videoFilename),
+      imageUrlSecondary: s3BucketSecondary ? getSecondaryAlertImageUrl(filePath, vaFilename, s3BucketSecondary) : null,
       videoWidth: video?.videoWidth,
       videoHeight: video?.videoHeight,
     });

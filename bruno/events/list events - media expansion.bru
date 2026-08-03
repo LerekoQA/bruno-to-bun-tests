@@ -63,8 +63,13 @@ tests {
           expect(img.thumbnailUrl).to.match(/^https?:\/\//);
           expect(img.thumbnailUrl).to.include("/media/alert-thumbnail?token=");
           expect(img.thumbnailUrl).to.include("width=");
+          // urlSecondary is best-effort (only present when a secondary bucket is configured and recorded).
+          if (img.urlSecondary !== undefined) {
+            expect(img.urlSecondary).to.be.a("string");
+          }
         } else {
           expect(img).to.not.have.property("thumbnailUrl");
+          expect(img).to.not.have.property("urlSecondary");
         }
       });
     });

@@ -9,6 +9,7 @@ const alertRow = (id: string, over: Partial<AlertMediaRow> = {}): AlertMediaRow 
   filePath: "site/track",
   vaFilename: `${id}.jpg`,
   s3Bucket: "alerts-bucket",
+  s3BucketSecondary: null,
   alertImageWidth: 640,
   alertImageHeight: 480,
   ...over,
@@ -79,6 +80,7 @@ describe("buildEventMedia", () => {
     expect(media.images).toHaveLength(2);
     expect(media.images[0]).toMatchObject({ type: "alert", width: 640, height: 480 });
     expect(media.images[0]?.url).toContain("a1.jpg");
+    expect(media.images[0]?.urlSecondary).toBeUndefined();
     expect(media.images[1]?.type).toBe(EventImageSourceType.Inference);
     expect(media.images[1]?.url).toContain("/api/v1/inference_image?token=");
     // Inference thumbnails are deferred: re-adding emission requires re-adding the route + auth exemption.

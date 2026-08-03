@@ -41,6 +41,17 @@ export function getAlertImageUrlByKey(s3Key: string, s3Bucket: string): string {
   return alertsS3Client.presign(s3Key, { bucket: s3Bucket, expiresIn: ONE_WEEK });
 }
 
+export function getSecondaryAlertImageUrl(filePath: string, vaFilename: string, s3BucketSecondary: string): string | null {
+  if (!secondaryAlertsS3Client) {
+    return null;
+  }
+
+  return secondaryAlertsS3Client.presign(`${filePath}/${vaFilename}`, {
+    bucket: s3BucketSecondary,
+    expiresIn: ONE_WEEK,
+  });
+}
+
 export async function getAlertImageBytes(s3Key: string, s3Bucket: string): Promise<Uint8Array | null> {
   try {
     const file = alertsS3Client.file(s3Key, { bucket: s3Bucket });

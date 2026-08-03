@@ -130,6 +130,7 @@ describe("attachEventMedia", () => {
     filePath: "p",
     vaFilename: `${id}.jpg`,
     s3Bucket: "b",
+    s3BucketSecondary: null,
     alertImageWidth: 100,
     alertImageHeight: 50,
   });
