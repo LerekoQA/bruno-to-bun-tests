@@ -59,6 +59,7 @@ export const drawMetadataGrid = (ctx: PdfContext, card: JobCard, y: number): num
   cursor -= 30;
 
   cell(col1X, "Created", prettyDate(card.createdAt));
+  cell(col2X, "Priority", card.priority ? capitalize(card.priority) : "-");
   cursor -= 26;
 
   cell(col1X, "Card ID", card.id);
