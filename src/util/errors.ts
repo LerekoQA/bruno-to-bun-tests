@@ -1,3 +1,18 @@
+// Drizzle wraps the driver error as `cause`, so the SQLSTATE lives one level down.
+export function pgErrorCode(err: unknown): string | undefined {
+  let current = err;
+  while (typeof current === "object" && current !== null) {
+    if ("code" in current && typeof (current as { code: unknown }).code === "string") {
+      return (current as { code: string }).code;
+    }
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+export const isUniqueViolation = (err: unknown) => pgErrorCode(err) === "23505";
+export const isForeignKeyViolation = (err: unknown) => pgErrorCode(err) === "23503";
+
 export class NotFoundError extends Error {
   constructor(message: string) {
     super(message);

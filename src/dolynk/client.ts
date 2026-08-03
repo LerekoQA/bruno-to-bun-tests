@@ -5,7 +5,7 @@ import ky, { type KyInstance, type Options } from "ky";
 import { logger as baseLogger } from "../util/logger";
 import { makeSign } from "./utils";
 
-export { encryptDolynkPassword } from "./utils";
+export { encryptDolynkPassword, rsaEncryptDolynkPassword } from "./utils";
 
 const logger = baseLogger.child({ label: "DOLYNK-CLIENT" });
 
@@ -16,6 +16,8 @@ export const DOLYNK_ACTIVATION_STATUS = {
 } as const;
 
 export type DolynkDevice = { deviceId: string; deviceName?: string; activationStatus: number };
+
+export type DolynkCompany = { companyId: string; companyName: string; accountEmail: string; userName: string };
 
 type DolynkResponse<T> = { data: T; status: number; ok: boolean };
 
@@ -100,7 +102,7 @@ export class DolynkClient {
     }
   }
 
-  // ponytail: on network/parse failure returns ok:false with a { success, msg } body cast to T —
+  // On network/parse failure returns ok:false with a { success, msg } body cast to T —
   // every caller checks `!ok || !data.success` before trusting fields, so the cast is safe.
   private async post<T>(url: string, options?: Options): Promise<DolynkResponse<T>> {
     try {
@@ -135,6 +137,27 @@ export class DolynkClient {
     return this.post<{ data?: DolynkDevice[] }>("api-converter/device/getDeviceList", {
       json: { deviceTypes: [1] },
       headers: { UserAccessToken: userAccessToken },
+    });
+  }
+
+  async getPublicKey() {
+    return this.post<{ code: string; success: boolean; data: { publicKey?: string } | null; msg: string }>(
+      "api-converter/user/getPublicKey",
+    );
+  }
+
+  async getCompanyList() {
+    return this.post<{
+      code: string;
+      success: boolean;
+      data: { result?: DolynkCompany[] } | null;
+      msg: string;
+    }>("api-converter/message/getCompanyList");
+  }
+
+  async batchDeviceSubscribe(deviceIds: string[], messageTypeCodes: string[]) {
+    return this.post<{ code: string; success: boolean; data: null; msg: string }>("api-converter/message/batchDeviceSubscribe", {
+      json: { deviceIds, messageTypeCodes },
     });
   }
 

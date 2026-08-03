@@ -6,6 +6,7 @@ import { getSubOrgs } from "../db/queries/org";
 import { getSiteOrgId } from "../db/queries/sites";
 import { deepApiClient } from "../deepapi/client";
 import { DOLYNK_ACTIVATION_STATUS, dolynkClient, encryptDolynkPassword } from "../dolynk/client";
+import { syncDolynkCompanyIds } from "../dolynk/companyIds";
 import { decryptDolynkSecret } from "../dolynk/secrets";
 import type {
   MonitoringAcceptBody,
@@ -99,6 +100,9 @@ export class DolynkProvider implements MonitoringProvider {
       return { data: { errorMessage: "Internal server error" }, status: 500 };
     }
 
+    // Best-effort backfill: registration doesn't return companyId, so catch up on each poll.
+    await syncDolynkCompanyIds().catch(err => logger.error("Failed to sync Dolynk company IDs", { err }));
+
     const rows = await getDolynkLoginRows(params.orgId, params.includeSubOrgs);
     const groups = await Promise.all(
       rows.map(row =>
@@ -159,7 +163,9 @@ export class DolynkProvider implements MonitoringProvider {
       try {
         await deepApiClient.createSensor({
           siteId,
-          tag: `dolynk:${deviceId}`,
+          // site_id suffix keeps the tag unique when the same device is accepted onto multiple sites.
+          // Note the other sensor must be disabled.
+          tag: `dolynk:${deviceId}:${siteId}`,
           humanName: deviceId,
         });
         logger.debug("DeepAPI createSensor succeeded", { deviceId, siteId });
@@ -180,6 +186,15 @@ export class DolynkProvider implements MonitoringProvider {
     }
 
     const accepted = created.filter(deviceId => !failures.some(f => f.deviceId === deviceId));
+
+    if (accepted.length > 0) {
+      // ponytail: subscribe failure is logged, not fatal — devices are already activated.
+      const { data: subscribeData, ok } = await dolynkClient.batchDeviceSubscribe(accepted, ["videoMotion"]);
+      if (!ok || !subscribeData.success) {
+        logger.error("Dolynk batchDeviceSubscribe failed", { accepted, subscribeData });
+      }
+    }
+
     if (failures.length > 0) {
       return { data: { errorMessage: "Failed to accept some devices", accepted, failures }, status: 502 };
     }

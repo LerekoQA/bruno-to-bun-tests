@@ -24,6 +24,7 @@ import { getChat, getMe, getUpdates, sendMessage } from "../telegram/client";
 import { mapTelegramFailure } from "../telegram/errors";
 import { extractGroupChats, toBotDto, tokenHint } from "../telegram/logic";
 import { decryptTelegramSecret, encryptTelegramSecret } from "../telegram/secrets";
+import { isForeignKeyViolation, isUniqueViolation } from "../util/errors";
 import { logger as baseLogger } from "../util/logger";
 
 const logger = baseLogger.child({ label: "TELEGRAM-ROUTER" });
@@ -49,21 +50,6 @@ const requireAccessibleBot = createMiddleware<BotEnv>(async (c, next) => {
   c.set("bot", bot);
   return next();
 });
-
-// Drizzle wraps the driver error as `cause`, so the SQLSTATE lives one level down.
-function pgErrorCode(err: unknown): string | undefined {
-  let current = err;
-  while (typeof current === "object" && current !== null) {
-    if ("code" in current && typeof (current as { code: unknown }).code === "string") {
-      return (current as { code: string }).code;
-    }
-    current = (current as { cause?: unknown }).cause;
-  }
-  return undefined;
-}
-
-const isUniqueViolation = (err: unknown) => pgErrorCode(err) === "23505";
-const isForeignKeyViolation = (err: unknown) => pgErrorCode(err) === "23503";
 
 // A bot still referenced by enabled alert endpoints must not be disabled,
 // whether via DELETE or PATCH {enabled: false}.
