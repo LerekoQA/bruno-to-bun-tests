@@ -17,3 +17,4 @@ jobs:
       runs_on_arm: 'ubuntu-arm'
     secrets:
       gcp_provider: ${{ secrets.GCP_ID_PROVIDER_MAIN }}
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}

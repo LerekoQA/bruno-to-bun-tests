@@ -16,6 +16,7 @@ jobs:
       runs_on_arm: 'ubuntu-arm'
     secrets:
       gcp_provider: ${{ secrets.GCP_ID_PROVIDER_PREPROD }}
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
 
   deploy:
     needs: build
