@@ -57,16 +57,7 @@ alertThumbnailRouter.get("/", zQueryValidator(querySchema), async c => {
 
   const s3Key = `${payload.data.file_path}/${vaFilename}`;
 
-  try {
-    let s3File: S3File;
-    // Defer to secondary (GCP) alert bucket for thumbnails if it exists
-    if (secondaryAlertsS3Client && process.env.DA_S3_ALERT_BUCKET_SECONDARY) {
-      s3File = secondaryAlertsS3Client.file(s3Key, { bucket: process.env.DA_S3_ALERT_BUCKET_SECONDARY });
-    } else {
-      s3File = alertsS3Client.file(s3Key, { bucket: payload.data.s3_bucket });
-    }
-
-    // Start exists check in parallel with transform stream
+  async function readThumbnail(s3File: S3File): Promise<{ output: Buffer | null; exists: boolean }> {
     const existsPromise = s3File.exists();
     const transform = sharp().resize({ width, height, withoutEnlargement: true }).jpeg({ quality });
     const upstream = Readable.fromWeb(s3File.stream());
@@ -75,12 +66,33 @@ alertThumbnailRouter.get("/", zQueryValidator(querySchema), async c => {
     const output = await new Promise<Buffer | null>(resolve => {
       transform.toBuffer().then(resolve, () => resolve(null));
       existsPromise.then(exists => {
-        // Short-circuit to 404 if the file doesn't exist
+        // Short-circuit if the file doesn't exist
         if (!exists) {
           resolve(null);
         }
       });
     });
+
+    const exists = await existsPromise;
+    if (!output) {
+      upstream.destroy();
+      transform.destroy();
+    }
+
+    return { output, exists };
+  }
+
+  try {
+    let output: Buffer | null = null;
+    let exists = false;
+
+    if (secondaryAlertsS3Client && process.env.DA_S3_ALERT_BUCKET_SECONDARY) {
+      ({ output, exists } = await readThumbnail(secondaryAlertsS3Client.file(s3Key, { bucket: process.env.DA_S3_ALERT_BUCKET_SECONDARY })));
+    }
+
+    if (!exists) {
+      ({ output, exists } = await readThumbnail(alertsS3Client.file(s3Key, { bucket: payload.data.s3_bucket })));
+    }
 
     if (output) {
       return new Response(output, {
@@ -91,11 +103,7 @@ alertThumbnailRouter.get("/", zQueryValidator(querySchema), async c => {
       });
     }
 
-    // Stream failed — destroy both ends so the underlying S3 WebReadableStream
-    // is cancelled, then use the exists check to differentiate 404 vs 500
-    upstream.destroy();
-    transform.destroy();
-    if (!(await existsPromise)) {
+    if (!exists) {
       return c.json({ errorMessage: "Image not found" }, 404);
     }
     return c.json({ errorMessage: "Failed to process thumbnail" }, 500);
