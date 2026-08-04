@@ -21,6 +21,7 @@ export enum UserRole {
   WebAlertCameraFilter = "web_alert_camera_filter",
   WebBulkActions = "web_bulk_actions",
   WebMuteOneHour = "web_mute_one_hour",
+  WebSupervisor = "web_supervisor",
 }
 
 export const UserRoleEnum = z.enum(Object.values(UserRole) as [UserRole, ...UserRole[]]);
