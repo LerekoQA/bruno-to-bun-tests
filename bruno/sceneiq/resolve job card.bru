@@ -1,0 +1,33 @@
+meta {
+  name: resolve job card
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{BASE_URL}}/sceneiq/job-cards/:jobCardId/action
+  body: json
+  auth: inherit
+}
+
+params:path {
+  jobCardId: {{sceneIqHealthCardId}}
+}
+
+body:json {
+  {
+    "action": "resolve",
+    "note": "bruno test"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.card.status: eq done
+  res.body.auditEntry.action: eq resolved
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

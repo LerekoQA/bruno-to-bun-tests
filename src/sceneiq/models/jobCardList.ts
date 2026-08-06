@@ -94,9 +94,6 @@ export type JobCard = z.infer<typeof JobCardSchema>;
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
-// "resolve" stays deferred - apply already resolves zone-type cards on its own (see jobCards.ts),
-// and resolve's main use case (e.g. camera_health cards) has no design yet. Sending any action
-// value other than these three 400s via the discriminated union until resolve is added here.
 export const ApplyActionSchema = z.object({
   action: z.literal("apply"),
   zones: z.array(ZoneInputSchema),
@@ -115,7 +112,17 @@ export const RejectActionSchema = z.object({
   note: z.string().optional(),
 });
 
-export const JobCardActionRequestSchema = z.discriminatedUnion("action", [ApplyActionSchema, PauseActionSchema, RejectActionSchema]);
+export const ResolveActionSchema = z.object({
+  action: z.literal("resolve"),
+  note: z.string().optional(),
+});
+
+export const JobCardActionRequestSchema = z.discriminatedUnion("action", [
+  ApplyActionSchema,
+  PauseActionSchema,
+  RejectActionSchema,
+  ResolveActionSchema,
+]);
 
 export type JobCardActionRequest = z.infer<typeof JobCardActionRequestSchema>;
 

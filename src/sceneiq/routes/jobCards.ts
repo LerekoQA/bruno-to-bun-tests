@@ -92,9 +92,8 @@ jobCardsRouter.get(
   },
 );
 
-// Apply/pause/reject all write job_card.status directly - the team has confirmed this
+// All actions write job_card.status directly - the team has confirmed this
 // pipeline-owned Timescale hypertable is safe to update from here (see updateJobCardStatus).
-// "resolve" stays deferred: apply already resolves zone-type cards on its own.
 jobCardsRouter.post(
   "/:id/action",
   zValidator("param", z.object({ id: z.string() })),
@@ -192,6 +191,12 @@ jobCardsRouter.post(
           auditAction = "rejected";
           notes = action.note ?? null;
           activityDetail.rejectReasons = action.reasons;
+          break;
+        }
+        case "resolve": {
+          status = JobCardStatus.Done;
+          auditAction = "resolved";
+          notes = action.note ?? null;
           break;
         }
       }
