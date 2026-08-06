@@ -5,12 +5,16 @@ import packageDef from "~/package.json";
 import { VMS_SYSTEM_NAME } from "../constants/elastic";
 import { getUserById } from "../db/queries/user";
 import {
+  type AccountKeyholderActionDetail,
+  type AccountKeyholderActionOptions,
   ActionType,
   type AddUserActivityDetail,
   type BulkUpdateAlertsActivityDetail,
   type DeleteUserActivityDetail,
   type EditSensorActivityDetail,
   type EditSensorActivityOptions,
+  type EditSiteActivityDetail,
+  type EditSiteActivityOptions,
   type EditUserActivityDetail,
   type JobCardActionActivityDetail,
   type JobCardActionActivityOptions,
@@ -125,6 +129,58 @@ export async function logJobCardActionActivity(options: JobCardActionActivityOpt
     await indexUserActivity(...createJobCardActionActivity(options));
   } catch (err) {
     logger.warn(`Failed to log job-card-action activity: ${err}`);
+  }
+}
+
+export const createEditSiteActivity = (options: EditSiteActivityOptions): [UserActivityModel, EditSiteActivityDetail] => [
+  {
+    byUserId: options.byUserId,
+    byUsername: options.byUsername,
+    byEntryOrgId: options.byEntryOrgId,
+    siteId: options.siteId,
+    siteName: options.siteName,
+    orgId: options.orgId,
+    orgName: options.orgName,
+    system: SYSTEM_NAME,
+    actionType: ActionType.EditSite,
+    created: new Date().toISOString(),
+    strActivityDetail: JSON.stringify(convertCase(options.activityDetail, false)),
+  },
+  options.activityDetail,
+];
+
+// Fire-and-forget: errors are swallowed, never bubble into the request path.
+export async function logEditSiteActivity(options: EditSiteActivityOptions, logger: Logger): Promise<void> {
+  try {
+    await indexUserActivity(...createEditSiteActivity(options));
+  } catch (err) {
+    logger.warn(`Failed to log site-edit activity: ${err}`);
+  }
+}
+
+export const createAccountKeyholderActionActivity = (
+  options: AccountKeyholderActionOptions,
+): [UserActivityModel, AccountKeyholderActionDetail] => [
+  {
+    byUserId: options.byUserId,
+    byUsername: options.byUsername,
+    byEntryOrgId: options.byEntryOrgId,
+    siteId: options.siteId,
+    orgId: options.orgId,
+    system: SYSTEM_NAME,
+    actionType: ActionType.AccountKeyholderAction,
+    created: new Date().toISOString(),
+    strActivityDetail: JSON.stringify(convertCase(options.activityDetail, false)),
+  },
+  options.activityDetail,
+];
+
+// Fire-and-forget: errors are swallowed, never bubble into the request path.
+export async function logAccountKeyholderActionActivity(options: AccountKeyholderActionOptions, logger: Logger): Promise<void> {
+  try {
+    await indexUserActivity(...createAccountKeyholderActionActivity(options));
+  } catch (err) {
+    logger.warn(`Failed to log account-keyholder activity: ${err}`);
   }
 }
 

@@ -98,6 +98,7 @@ export const siteMetaDetails = z.object({
   alternativePhone: z.string().nullish(),
   policePhone: z.string().nullish(),
   firePhone: z.string().nullish(),
+  disableCloudHealthCheck: z.boolean().nullish(),
 });
 
 export const siteDetailsUpdateDtoSchema = siteMetaDetails.extend({

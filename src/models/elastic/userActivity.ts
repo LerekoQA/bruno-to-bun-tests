@@ -1,7 +1,14 @@
 import { z } from "@hono/zod-openapi";
+import {
+  accountKeyholderCreateDtoSchema,
+  accountKeyholderReorderDtoSchema,
+  accountKeyholderUpdateDtoSchema,
+} from "db/schemas/accountKeyholders.ts";
+import { siteDetailsUpdateDtoSchema } from "db/schemas/sites.ts";
 
 import type { WithOldFields } from "@/util/types";
 
+import { type ModelId, ModelIdSchema } from "../common/modelId";
 import type { ExclusionZone } from "../sensorExclusionZones";
 import type { UserRole } from "../user/userRole.enum";
 
@@ -15,6 +22,8 @@ export enum ActionType {
   // Matches the "edit_sensor" action_type the legacy V1 system already writes.
   EditSensor = "edit_sensor",
   SceneiqJobCardAction = "sceneiq_job_card_action",
+  EditSite = "edit_site",
+  AccountKeyholderAction = "account_keyholder_action",
   // VMS (Alerting Web Interface) actions; values match what legacy V1 alerting_rest_server writes.
   Login = "login",
   RevokeRefreshToken = "revoke_refresh_token",
@@ -123,6 +132,76 @@ export type JobCardActionActivityOptions = {
   byEntryOrgId?: number;
   orgId?: number;
   activityDetail: JobCardActionActivityDetail;
+};
+
+export enum EditSiteActivityField {
+  Details = "details",
+  AlertIq = "alert_iq",
+}
+
+export const editSiteActivityDetailSchema = z.discriminatedUnion("field", [
+  z.object({
+    field: z.literal(EditSiteActivityField.Details),
+    data: siteDetailsUpdateDtoSchema,
+  }),
+  z.object({
+    field: z.literal(EditSiteActivityField.AlertIq),
+    data: z.object({ enabled: z.boolean() }),
+  }),
+]);
+
+export type EditSiteActivityDetail = z.infer<typeof editSiteActivityDetailSchema>;
+
+export type EditSiteActivityOptions = {
+  byUserId: ModelId;
+  byUsername: string;
+  byEntryOrgId?: ModelId;
+  siteId: ModelId;
+  siteName?: string;
+  orgId?: ModelId;
+  orgName?: string;
+  activityDetail: EditSiteActivityDetail;
+};
+
+export enum AccountKeyholderActivityAction {
+  Create = "create",
+  Update = "update",
+  Delete = "delete",
+  Reorder = "reorder",
+}
+
+export const accountKeyholderActionDetailSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal(AccountKeyholderActivityAction.Create),
+    accountKeyholderId: ModelIdSchema.optional(),
+    data: accountKeyholderCreateDtoSchema,
+  }),
+  z.object({
+    action: z.literal(AccountKeyholderActivityAction.Update),
+    accountKeyholderId: ModelIdSchema.optional(),
+    data: accountKeyholderUpdateDtoSchema,
+  }),
+  z.object({
+    action: z.literal(AccountKeyholderActivityAction.Delete),
+    accountKeyholderId: ModelIdSchema.optional(),
+  }),
+  z.object({
+    action: z.literal(AccountKeyholderActivityAction.Reorder),
+    data: accountKeyholderReorderDtoSchema,
+  }),
+]);
+
+export type AccountKeyholderActionDetail = z.infer<typeof accountKeyholderActionDetailSchema>;
+
+export type AccountKeyholderActionOptions = {
+  byUserId: ModelId;
+  byUsername: string;
+  byEntryOrgId?: ModelId;
+  siteId: ModelId;
+  siteName?: string;
+  orgId?: ModelId;
+  orgName?: string;
+  activityDetail: AccountKeyholderActionDetail;
 };
 
 export type VmsUserActivityContext = Partial<

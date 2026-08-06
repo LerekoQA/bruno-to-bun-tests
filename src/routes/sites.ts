@@ -18,12 +18,15 @@ import {
   accountKeyholderReorderDtoSchema,
   accountKeyholderUpdateDtoSchema,
 } from "../db/schemas/accountKeyholders";
-import { siteDetailsUpdateDtoSchema } from "../db/schemas/sites";
+import { orgs } from "../db/schemas/orgs";
+import { siteDetailsUpdateDtoSchema, sites } from "../db/schemas/sites";
 import { wireguard } from "../db/schemas/wireguard";
+import { logAccountKeyholderActionActivity, logEditSiteActivity } from "../elastic/userActivity";
 import { canAccessSite } from "../guards/siteAccess";
 import { getInternalApiClient } from "../internalApi/client";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
+import { AccountKeyholderActivityAction, EditSiteActivityField } from "../models/elastic/userActivity";
 import { internalApiLoginResponseSchema } from "../models/internalApi/schema";
 import { Permissions, Resource } from "../models/user/permissions";
 import { cameraLoginResponseSchema } from "../models/wireguard/schema";
@@ -33,6 +36,16 @@ import { getWireguardClient } from "../wireguard/client";
 
 const logger = baseLogger.child({ label: "SITE-ROUTER" });
 const sitesRouter = new Hono<{ Variables: ValidatedVariables }>();
+
+// Group + name context for activity log entries; the FE derives its "group" column from orgId/orgName.
+async function getSiteOrgContext(siteId: number) {
+  const [site] = await db
+    .select({ siteName: sites.name, orgId: sites.orgId, orgName: orgs.name })
+    .from(sites)
+    .leftJoin(orgs, eq(sites.orgId, orgs.id))
+    .where(eq(sites.id, siteId));
+  return { siteName: site?.siteName, orgId: site?.orgId, orgName: site?.orgName ?? undefined };
+}
 
 sitesRouter.get(
   "/:siteId/details",
@@ -71,6 +84,7 @@ sitesRouter.put(
   async c => {
     const { siteId } = c.req.valid("param");
     const data = c.req.valid("json");
+    const { userId, username, entryOrgId } = c.var.user;
     addLogContext(c, { siteId });
 
     try {
@@ -87,6 +101,18 @@ sitesRouter.put(
       }
 
       logger.info(`Updated site details siteId=${siteId}`);
+      const siteOrgContext = await getSiteOrgContext(siteId);
+      await logEditSiteActivity(
+        {
+          siteId,
+          ...siteOrgContext,
+          byUserId: userId,
+          byUsername: username,
+          byEntryOrgId: entryOrgId,
+          activityDetail: { field: EditSiteActivityField.Details, data },
+        },
+        logger,
+      );
 
       return c.json(updated);
     } catch (err) {
@@ -104,6 +130,7 @@ sitesRouter.put(
   async c => {
     const { siteId } = c.req.valid("param");
     const { enabled } = c.req.valid("json");
+    const { userId, username, entryOrgId } = c.var.user;
     addLogContext(c, { siteId });
 
     try {
@@ -120,6 +147,18 @@ sitesRouter.put(
       }
 
       logger.info(`Updated alert IQ enabled=${enabled} siteId=${siteId}`);
+      const siteOrgContext = await getSiteOrgContext(siteId);
+      await logEditSiteActivity(
+        {
+          siteId,
+          ...siteOrgContext,
+          byUserId: userId,
+          byUsername: username,
+          byEntryOrgId: entryOrgId,
+          activityDetail: { field: EditSiteActivityField.AlertIq, data: { enabled } },
+        },
+        logger,
+      );
 
       return c.json(updated);
     } catch (err) {
@@ -161,6 +200,7 @@ sitesRouter.post(
   async c => {
     const { siteId } = c.req.valid("param");
     const data = c.req.valid("json");
+    const { userId, username, entryOrgId } = c.var.user;
     addLogContext(c, { siteId });
 
     try {
@@ -172,6 +212,18 @@ sitesRouter.post(
 
       const accountKeyholder = await createAccountKeyholder({ ...data, siteId });
       logger.info(`Created key account holder id=${accountKeyholder?.id} siteId=${siteId}`);
+      const siteOrgContext = await getSiteOrgContext(siteId);
+      await logAccountKeyholderActionActivity(
+        {
+          siteId,
+          ...siteOrgContext,
+          byUserId: userId,
+          byUsername: username,
+          byEntryOrgId: entryOrgId,
+          activityDetail: { accountKeyholderId: accountKeyholder?.id, action: AccountKeyholderActivityAction.Create, data },
+        },
+        logger,
+      );
       return c.json(accountKeyholder, 201);
     } catch (err) {
       logger.error(`Failed to create key account holder siteId=${siteId}:`, err);
@@ -188,6 +240,7 @@ sitesRouter.put(
   async c => {
     const { siteId } = c.req.valid("param");
     const { sourceId, targetId } = c.req.valid("json");
+    const { userId, username, entryOrgId } = c.var.user;
     addLogContext(c, { siteId });
 
     try {
@@ -208,6 +261,18 @@ sitesRouter.put(
 
       const accountKeyholders = await reorderAccountKeyholder(siteId, sourceId, targetId);
       logger.info(`Reordered key account holders siteId=${siteId} sourceId=${sourceId} targetId=${targetId}`);
+      const siteOrgContext = await getSiteOrgContext(siteId);
+      await logAccountKeyholderActionActivity(
+        {
+          siteId,
+          ...siteOrgContext,
+          byUserId: userId,
+          byUsername: username,
+          byEntryOrgId: entryOrgId,
+          activityDetail: { action: AccountKeyholderActivityAction.Reorder, data: { sourceId, targetId } },
+        },
+        logger,
+      );
       return c.json({ accountKeyholders });
     } catch (err) {
       logger.error(`Failed to reorder key account holders siteId=${siteId}:`, err);
@@ -224,6 +289,7 @@ sitesRouter.put(
   async c => {
     const { siteId, accountKeyholderId } = c.req.valid("param");
     const data = c.req.valid("json");
+    const { userId, username, entryOrgId } = c.var.user;
     addLogContext(c, { siteId, accountKeyholderId });
 
     try {
@@ -244,6 +310,18 @@ sitesRouter.put(
 
       const accountKeyholder = await updateAccountKeyholder(accountKeyholderId, data);
       logger.info(`Updated key account holder id=${accountKeyholderId} siteId=${siteId}`);
+      const siteOrgContext = await getSiteOrgContext(siteId);
+      await logAccountKeyholderActionActivity(
+        {
+          siteId,
+          ...siteOrgContext,
+          byUserId: userId,
+          byUsername: username,
+          byEntryOrgId: entryOrgId,
+          activityDetail: { accountKeyholderId, action: AccountKeyholderActivityAction.Update, data },
+        },
+        logger,
+      );
       return c.json(accountKeyholder);
     } catch (err) {
       logger.error(`Failed to update key account holder siteId=${siteId} accountKeyholderId=${accountKeyholderId}:`, err);
@@ -258,6 +336,7 @@ sitesRouter.delete(
   checkPermissions([Resource.Site, Permissions.Update]),
   async c => {
     const { siteId, accountKeyholderId } = c.req.valid("param");
+    const { userId, username, entryOrgId } = c.var.user;
     addLogContext(c, { siteId, accountKeyholderId });
 
     try {
@@ -278,6 +357,18 @@ sitesRouter.delete(
 
       await deleteAccountKeyholder(accountKeyholderId);
       logger.info(`Deleted key account holder id=${accountKeyholderId} siteId=${siteId}`);
+      const siteOrgContext = await getSiteOrgContext(siteId);
+      await logAccountKeyholderActionActivity(
+        {
+          siteId,
+          ...siteOrgContext,
+          byUserId: userId,
+          byUsername: username,
+          byEntryOrgId: entryOrgId,
+          activityDetail: { accountKeyholderId, action: AccountKeyholderActivityAction.Delete },
+        },
+        logger,
+      );
       return c.body(null, 204);
     } catch (err) {
       logger.error(`Failed to delete key account holder siteId=${siteId} accountKeyholderId=${accountKeyholderId}:`, err);
