@@ -47,13 +47,9 @@ export async function getOrgNamesByIds(ids: ModelId[], includeDisabled = false):
 
 export async function isUserInOrg(userId: ModelId, parentOrgId: ModelId, includeSubOrgs: boolean) {
   if (includeSubOrgs) {
-    // Select all roles for the user where the parent orgId is in the org tree
-    const conditions = [
-      // The org tree omits the root org, so we need to include it explicitly
-      or(arrayOverlaps(orgs.orgTree, [parentOrgId]), eq(orgs.id, ROOT_ORG_ID)),
-      eq(userOrgRoles.orgId, orgs.id),
-      eq(userOrgRoles.userId, userId),
-    ];
+    // Select roles for the target user in an org whose tree contains parentOrgId (i.e. a sub-org).
+    // Root-requester access ("root sees everyone") is handled upstream in canAccessUser.
+    const conditions = [arrayOverlaps(orgs.orgTree, [parentOrgId]), eq(userOrgRoles.orgId, orgs.id), eq(userOrgRoles.userId, userId)];
 
     const res = await db
       .select({ orgId: userOrgRoles.orgId })
