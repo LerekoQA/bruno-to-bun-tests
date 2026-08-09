@@ -142,8 +142,8 @@ authRouter.post(
   zValidator(
     "json",
     z.object({
-      username: z.string().min(1),
-      password: z.string().min(1),
+      username: z.string().min(1).max(256),
+      password: z.string().min(1).max(256),
     }),
   ),
   async c => {
