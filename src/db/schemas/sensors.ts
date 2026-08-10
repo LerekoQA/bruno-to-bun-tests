@@ -65,10 +65,10 @@ export const defaultReturningSensorColumns = {
   tag: sensors.tag,
   parentSensorId: sensors.parentSensorId,
   sensorType: sensors.sensorType,
-  // Cloud integrations (DoLynk, HikPartnerPro) stream via their platform;
+  // Cloud integrations (DoLynk, HikPartnerPro) and Nx Witness stream via their platform;
   // everything else needs a local RTSP IP so the
   // streaming server has something to proxy. Lets the UI disable "Watch live" up-front.
-  isRtspStreamable: sql<boolean>`(${sensors.tag} LIKE 'dolynk:%' OR (${sensors.config}->>'camera_rtsp_ip') <> '') IS TRUE`,
+  isRtspStreamable: sql<boolean>`(${sensors.tag} LIKE 'dolynk:%' OR ${sensors.tag} LIKE 'nx:%' OR (${sensors.config}->>'camera_rtsp_ip') <> '') IS TRUE`,
   // Separate from talkbackEnabled: Command needs both, the admin console needs only this.
   // jsonb_typeof, not IS NOT NULL — an absent backchannel is stored as JSON null.
   talkbackCapable: sql<boolean>`(jsonb_typeof(${sensors.rtspDescribe}->'backchannel') = 'object') IS TRUE`,
