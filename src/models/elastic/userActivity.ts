@@ -2,6 +2,7 @@ import { z } from "@hono/zod-openapi";
 import {
   accountKeyholderCreateDtoSchema,
   accountKeyholderReorderDtoSchema,
+  accountKeyholderSecretFieldSchema,
   accountKeyholderUpdateDtoSchema,
 } from "db/schemas/accountKeyholders.ts";
 import { siteDetailsUpdateDtoSchema } from "db/schemas/sites.ts";
@@ -168,6 +169,7 @@ export enum AccountKeyholderActivityAction {
   Update = "update",
   Delete = "delete",
   Reorder = "reorder",
+  Reveal = "reveal",
 }
 
 export const accountKeyholderActionDetailSchema = z.discriminatedUnion("action", [
@@ -188,6 +190,11 @@ export const accountKeyholderActionDetailSchema = z.discriminatedUnion("action",
   z.object({
     action: z.literal(AccountKeyholderActivityAction.Reorder),
     data: accountKeyholderReorderDtoSchema,
+  }),
+  z.object({
+    action: z.literal(AccountKeyholderActivityAction.Reveal),
+    accountKeyholderId: ModelIdSchema,
+    field: accountKeyholderSecretFieldSchema,
   }),
 ]);
 

@@ -21,3 +21,12 @@ export enum TunnelRole {
 export const TunnelRoleSchema = z.enum(TunnelRole);
 
 export const cameraLoginResponseSchema = z.object({ success: z.boolean(), reason: z.string().optional() });
+
+export const cameraLoginRequestSchema = z.object({
+  ip: z.ipv4(),
+  brand: z.string(),
+  username: z.string(),
+  password: z.string(),
+  // RTSP path to DESCRIBE (direct sites only); some cameras drop DESCRIBE on "/"
+  path: z.string().optional(),
+});

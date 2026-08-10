@@ -97,6 +97,10 @@ declare module "bun" {
     DA_TELEGRAM_ENCRYPTION_KEY?: string;
     DA_TELEGRAM_ENCRYPTION_KEY_SECRET_NAME?: string;
 
+    // Account keyholder (passcode / duress passcode)
+    DA_ACCOUNT_KEYHOLDER_ENCRYPTION_KEY?: string;
+    DA_ACCOUNT_KEYHOLDER_ENCRYPTION_KEY_SECRET_NAME?: string;
+
     // DeepAPI
     DA_DEEPAPI_BASE_URL?: string;
     DA_DEEPAPI_TOKEN?: string;

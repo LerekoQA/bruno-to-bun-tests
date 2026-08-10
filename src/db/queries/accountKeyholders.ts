@@ -23,6 +23,19 @@ export async function getAccountKeyholderById(id: ModelId) {
   return row;
 }
 
+export async function getAccountKeyholderSecrets(id: ModelId) {
+  const [row] = await db
+    .select({
+      id: accountKeyholders.id,
+      siteId: accountKeyholders.siteId,
+      passcode: accountKeyholders.passcode,
+      duressPasscode: accountKeyholders.duressPasscode,
+    })
+    .from(accountKeyholders)
+    .where(eq(accountKeyholders.id, id));
+  return row;
+}
+
 async function getMaxSitePriority(siteId: ModelId) {
   const [row] = await db
     .select({ max: max(accountKeyholders.priority) })

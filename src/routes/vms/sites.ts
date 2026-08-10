@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 
 import { getAccountKeyholders } from "@/db/queries/accountKeyholders";
@@ -7,6 +7,7 @@ import { getSensorById, updateSiteSensorsMuteUntil } from "@/db/queries/sensors"
 import { createSiteNote, getSiteNotes } from "@/db/queries/siteNotes";
 import { getSiteDetails, getSiteMetaBySiteId, getVmsSites } from "@/db/queries/sites";
 import { getSiteHealthBySiteIds } from "@/db/queries/timescale/siteHealth";
+import { AccountKeyholderSecretField } from "@/db/schemas/accountKeyholders";
 import { siteNoteCreateDtoSchema } from "@/db/schemas/siteNotes";
 import { escalateUnreviewedSiteAlerts } from "@/elastic/alert";
 import { logBulkUpdateAlertsActivity, logVmsUserActivity } from "@/elastic/userActivity";
@@ -22,6 +23,7 @@ import { SensorHealthStatus } from "@/models/sensorHealth";
 import { UserRole } from "@/models/user/userRole.enum";
 import { type BroadcastEvent, broadcast } from "@/realtime/broadcast";
 import { siteTopic } from "@/realtime/topics";
+import { revealAccountKeyholderSecret } from "@/sites/utils";
 import { clearAutoEscalateFlag, getAutoEscalatedUntil, setAutoEscalateFlag } from "@/util/autoEscalate";
 import { positiveEnv } from "@/util/config";
 import { logger as baseLogger } from "@/util/logger";
@@ -199,6 +201,42 @@ sitesRouter.get("/:siteId/account-keyholders", zValidator("param", z.object({ si
     return c.json({ errorMessage: "Failed to fetch key account holders" }, 500);
   }
 });
+
+async function handleVmsAccountKeyholderReveal(
+  c: Context<{ Variables: VmsValidatedVariables }>,
+  siteId: ModelId,
+  accountKeyholderId: ModelId,
+  field: AccountKeyholderSecretField,
+) {
+  const { userId } = c.get("user");
+  const { orgIds } = c.get("claims");
+
+  const hasAccess = await canVmsAccessSites([siteId], userId, orgIds);
+  if (!hasAccess) {
+    return c.json({ errorMessage: "Forbidden" }, 403);
+  }
+
+  // TODO: BAC-490: log VMS action once we have a separate audit logs for it
+  return revealAccountKeyholderSecret(c, siteId, accountKeyholderId, field, undefined, logger);
+}
+
+sitesRouter.post(
+  "/:siteId/account-keyholders/:accountKeyholderId/passcode/reveal",
+  zValidator("param", z.object({ siteId: zQueryId, accountKeyholderId: zQueryId })),
+  async c => {
+    const { siteId, accountKeyholderId } = c.req.valid("param");
+    return handleVmsAccountKeyholderReveal(c, siteId, accountKeyholderId, AccountKeyholderSecretField.Passcode);
+  },
+);
+
+sitesRouter.post(
+  "/:siteId/account-keyholders/:accountKeyholderId/duress-passcode/reveal",
+  zValidator("param", z.object({ siteId: zQueryId, accountKeyholderId: zQueryId })),
+  async c => {
+    const { siteId, accountKeyholderId } = c.req.valid("param");
+    return handleVmsAccountKeyholderReveal(c, siteId, accountKeyholderId, AccountKeyholderSecretField.DuressPasscode);
+  },
+);
 
 sitesRouter.get("/:siteId/sop", zValidator("param", z.object({ siteId: zQueryId })), async c => {
   const { userId } = c.get("user");

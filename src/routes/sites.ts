@@ -1,9 +1,5 @@
 import { z } from "@hono/zod-openapi";
 import { zValidator } from "@hono/zod-validator";
-import { eq } from "drizzle-orm";
-import { Hono } from "hono";
-
-import { db } from "../db";
 import {
   createAccountKeyholder,
   deleteAccountKeyholder,
@@ -11,41 +7,34 @@ import {
   getAccountKeyholders,
   reorderAccountKeyholder,
   updateAccountKeyholder,
-} from "../db/queries/accountKeyholders";
-import { getSiteDetails, updateSiteAlertIq, updateSiteDetails } from "../db/queries/sites";
+} from "db/queries/accountKeyholders";
+import { getSiteDetails, getSiteOrgContext, updateSiteAlertIq, updateSiteDetails } from "db/queries/sites";
+import { isWireguardSite } from "db/queries/wireguard";
 import {
+  AccountKeyholderSecretField,
   accountKeyholderCreateDtoSchema,
   accountKeyholderReorderDtoSchema,
   accountKeyholderUpdateDtoSchema,
-} from "../db/schemas/accountKeyholders";
-import { orgs } from "../db/schemas/orgs";
-import { siteDetailsUpdateDtoSchema, sites } from "../db/schemas/sites";
-import { wireguard } from "../db/schemas/wireguard";
-import { logAccountKeyholderActionActivity, logEditSiteActivity } from "../elastic/userActivity";
-import { canAccessSite } from "../guards/siteAccess";
-import { getInternalApiClient } from "../internalApi/client";
-import { checkPermissions } from "../middleware/checkPermissions";
-import type { ValidatedVariables } from "../middleware/decodeUser";
-import { AccountKeyholderActivityAction, EditSiteActivityField } from "../models/elastic/userActivity";
-import { internalApiLoginResponseSchema } from "../models/internalApi/schema";
-import { Permissions, Resource } from "../models/user/permissions";
-import { cameraLoginResponseSchema } from "../models/wireguard/schema";
-import { addLogContext, logger as baseLogger } from "../util/logger";
-import { zQueryId } from "../util/zodHelpers";
-import { getWireguardClient } from "../wireguard/client";
+} from "db/schemas/accountKeyholders";
+import { siteDetailsUpdateDtoSchema } from "db/schemas/sites";
+import { logAccountKeyholderActionActivity, logEditSiteActivity } from "elastic/userActivity";
+import { canAccessSite } from "guards/siteAccess";
+import { Hono } from "hono";
+import { checkPermissions } from "middleware/checkPermissions";
+import type { ValidatedVariables } from "middleware/decodeUser";
+import { AccountKeyholderActivityAction, EditSiteActivityField } from "models/elastic/userActivity";
+import { internalApiLoginResponseSchema } from "models/internalApi/schema";
+import { Permissions, Resource } from "models/user/permissions";
+import { cameraLoginRequestSchema, cameraLoginResponseSchema } from "models/wireguard/schema";
+import { encryptIncomingSecrets, handleAccountKeyholderReveal } from "sites/utils";
+import { addLogContext, logger as baseLogger } from "util/logger";
+import { zQueryId } from "util/zodHelpers";
+import { getWireguardClient } from "wireguard/client";
+
+import { getInternalApiClient } from "internalApi/client";
 
 const logger = baseLogger.child({ label: "SITE-ROUTER" });
 const sitesRouter = new Hono<{ Variables: ValidatedVariables }>();
-
-// Group + name context for activity log entries; the FE derives its "group" column from orgId/orgName.
-async function getSiteOrgContext(siteId: number) {
-  const [site] = await db
-    .select({ siteName: sites.name, orgId: sites.orgId, orgName: orgs.name })
-    .from(sites)
-    .leftJoin(orgs, eq(sites.orgId, orgs.id))
-    .where(eq(sites.id, siteId));
-  return { siteName: site?.siteName, orgId: site?.orgId, orgName: site?.orgName ?? undefined };
-}
 
 sitesRouter.get(
   "/:siteId/details",
@@ -210,9 +199,11 @@ sitesRouter.post(
         return c.json({ errorMessage: "Forbidden" }, 403);
       }
 
-      const accountKeyholder = await createAccountKeyholder({ ...data, siteId });
+      const encrypted = await encryptIncomingSecrets(data);
+      const accountKeyholder = await createAccountKeyholder({ ...encrypted, siteId });
       logger.info(`Created key account holder id=${accountKeyholder?.id} siteId=${siteId}`);
       const siteOrgContext = await getSiteOrgContext(siteId);
+      const { passcode: _loggedPasscode, duressPasscode: _loggedDuressPasscode, ...loggedData } = data;
       await logAccountKeyholderActionActivity(
         {
           siteId,
@@ -220,7 +211,7 @@ sitesRouter.post(
           byUserId: userId,
           byUsername: username,
           byEntryOrgId: entryOrgId,
-          activityDetail: { accountKeyholderId: accountKeyholder?.id, action: AccountKeyholderActivityAction.Create, data },
+          activityDetail: { accountKeyholderId: accountKeyholder?.id, action: AccountKeyholderActivityAction.Create, data: loggedData },
         },
         logger,
       );
@@ -308,9 +299,11 @@ sitesRouter.put(
         return c.json({ errorMessage: "Key account holder does not belong to this site" }, 400);
       }
 
-      const accountKeyholder = await updateAccountKeyholder(accountKeyholderId, data);
+      const encrypted = await encryptIncomingSecrets(data);
+      const accountKeyholder = await updateAccountKeyholder(accountKeyholderId, encrypted);
       logger.info(`Updated key account holder id=${accountKeyholderId} siteId=${siteId}`);
       const siteOrgContext = await getSiteOrgContext(siteId);
+      const { passcode: _loggedPasscode, duressPasscode: _loggedDuressPasscode, ...loggedData } = data;
       await logAccountKeyholderActionActivity(
         {
           siteId,
@@ -318,7 +311,7 @@ sitesRouter.put(
           byUserId: userId,
           byUsername: username,
           byEntryOrgId: entryOrgId,
-          activityDetail: { accountKeyholderId, action: AccountKeyholderActivityAction.Update, data },
+          activityDetail: { accountKeyholderId, action: AccountKeyholderActivityAction.Update, data: loggedData },
         },
         logger,
       );
@@ -377,24 +370,30 @@ sitesRouter.delete(
   },
 );
 
-const cameraLoginSchema = z.object({
-  ip: z.ipv4(),
-  brand: z.string(),
-  username: z.string(),
-  password: z.string(),
-  // RTSP path to DESCRIBE (direct sites only); some cameras drop DESCRIBE on "/"
-  path: z.string().optional(),
-});
+sitesRouter.post(
+  "/:siteId/account-keyholders/:accountKeyholderId/passcode/reveal",
+  zValidator("param", z.object({ siteId: zQueryId, accountKeyholderId: zQueryId })),
+  checkPermissions([Resource.Site, Permissions.Update]),
+  async c => {
+    const { siteId, accountKeyholderId } = c.req.valid("param");
+    return handleAccountKeyholderReveal(c, siteId, accountKeyholderId, AccountKeyholderSecretField.Passcode, logger);
+  },
+);
 
-async function isWireguardSite(siteId: number) {
-  const [row] = await db.select({ id: wireguard.id }).from(wireguard).where(eq(wireguard.siteId, siteId));
-  return !!row;
-}
+sitesRouter.post(
+  "/:siteId/account-keyholders/:accountKeyholderId/duress-passcode/reveal",
+  zValidator("param", z.object({ siteId: zQueryId, accountKeyholderId: zQueryId })),
+  checkPermissions([Resource.Site, Permissions.Update]),
+  async c => {
+    const { siteId, accountKeyholderId } = c.req.valid("param");
+    return handleAccountKeyholderReveal(c, siteId, accountKeyholderId, AccountKeyholderSecretField.DuressPasscode, logger);
+  },
+);
 
 sitesRouter.post(
   "/:siteId/login",
   zValidator("param", z.object({ siteId: zQueryId })),
-  zValidator("json", cameraLoginSchema),
+  zValidator("json", cameraLoginRequestSchema),
   checkPermissions([Resource.Site, Permissions.Update]),
   async c => {
     const { siteId } = c.req.valid("param");

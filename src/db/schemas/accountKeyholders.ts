@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import { index, integer, jsonb, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
 
 import { boundedString } from "@/models/common/string";
@@ -14,6 +14,12 @@ export enum AccountKeyholderPermission {
 }
 
 export const accountKeyholderPermissionSchema = z.enum(AccountKeyholderPermission);
+
+export enum AccountKeyholderSecretField {
+  Passcode = "passcode",
+  DuressPasscode = "duressPasscode",
+}
+export const accountKeyholderSecretFieldSchema = z.enum(AccountKeyholderSecretField);
 
 // null = always available
 export const availabilityScheduleSchema = z.array(scheduleSchema).nonempty().nullable();
@@ -35,6 +41,8 @@ export const accountKeyholders = pgTable(
     permissions: text().array().$type<AccountKeyholderPermission[]>(),
     created: timestamp({ withTimezone: true }).notNull().defaultNow(),
     lastUpdated: timestamp({ withTimezone: true }).$onUpdateFn(() => new Date()),
+    passcode: text(), // AES-256-GCM encrypted
+    duressPasscode: text(), // AES-256-GCM encrypted
   },
   table => [index("idx_account_keyholder_site_id").on(table.siteId)],
 );
@@ -51,6 +59,8 @@ export const accountKeyholderCreateDtoSchema = z.object({
   notes: boundedString(500).nullish(),
   availabilitySchedule: availabilityScheduleSchema.nullish(),
   permissions: z.array(accountKeyholderPermissionSchema).default([]),
+  passcode: boundedString(64).nullish(),
+  duressPasscode: boundedString(64).nullish(),
 });
 
 export const accountKeyholderUpdateDtoSchema = accountKeyholderCreateDtoSchema.partial().extend({
@@ -74,6 +84,8 @@ export const accountKeyholderReturnColumns = {
   priority: accountKeyholders.priority,
   availabilitySchedule: accountKeyholders.availabilitySchedule,
   permissions: accountKeyholders.permissions,
+  passcodeSet: sql<boolean>`${accountKeyholders.passcode} is not null`,
+  duressPasscodeSet: sql<boolean>`${accountKeyholders.duressPasscode} is not null`,
   created: accountKeyholders.created,
   lastUpdated: accountKeyholders.lastUpdated,
 };

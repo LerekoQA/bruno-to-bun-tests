@@ -133,6 +133,15 @@ export async function getSiteOrgId(siteId: ModelId): Promise<ModelId | undefined
   return site?.orgId;
 }
 
+export async function getSiteOrgContext(siteId: number) {
+  const [site] = await db
+    .select({ siteName: sites.name, orgId: sites.orgId, orgName: orgs.name })
+    .from(sites)
+    .leftJoin(orgs, eq(sites.orgId, orgs.id))
+    .where(eq(sites.id, siteId));
+  return { siteName: site?.siteName, orgId: site?.orgId, orgName: site?.orgName ?? undefined };
+}
+
 export async function userHasAnyVmsSite(userId: ModelId, orgIds: ModelId[]): Promise<boolean> {
   async function hasOrgAccess() {
     if (!orgIds.length) {
