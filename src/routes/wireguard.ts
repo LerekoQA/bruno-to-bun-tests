@@ -20,7 +20,7 @@ import { Permissions, Resource } from "../models/user/permissions";
 import { cameraScanSchema, TunnelRole, TunnelRoleSchema } from "../models/wireguard/schema";
 import { ForbiddenError, NotFoundError } from "../util/errors";
 import { addLogContext, logger as baseLogger } from "../util/logger";
-import { zQueryId } from "../util/zodHelpers";
+import { zPortNumber, zQueryId } from "../util/zodHelpers";
 import { getWireguardClient, type WireguardClient } from "../wireguard/client";
 
 const logger = baseLogger.child({ label: "WIREGUARD-ROUTER" });
@@ -107,7 +107,7 @@ const wireguardDeviceSchema = z.object({
   device_type: z.enum(["mikrotik", "teltonika"]),
   ip: z.string(),
   username: z.string(),
-  port: z.number().optional(),
+  port: zPortNumber.optional(),
   use_https: z.boolean().default(false),
 });
 

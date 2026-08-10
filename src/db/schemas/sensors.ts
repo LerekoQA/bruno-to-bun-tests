@@ -33,6 +33,9 @@ export const sensors = pgTable(
     sensorType: text().default("camera"),
     // UUID identity in the TIDEO registry (tideo_entity); links job_card/tideo_* hypertables back to this sensor.
     entityId: uuid(),
+    // What the camera advertised on its last RTSP DESCRIBE; null means never probed.
+    rtspDescribe: jsonb(),
+    talkbackEnabled: boolean().notNull().default(false),
   },
   table => [
     index("idx_sensor_hub_id").on(table.hubId),
@@ -66,4 +69,8 @@ export const defaultReturningSensorColumns = {
   // everything else needs a local RTSP IP so the
   // streaming server has something to proxy. Lets the UI disable "Watch live" up-front.
   isRtspStreamable: sql<boolean>`(${sensors.tag} LIKE 'dolynk:%' OR (${sensors.config}->>'camera_rtsp_ip') <> '') IS TRUE`,
+  // Separate from talkbackEnabled: Command needs both, the admin console needs only this.
+  // jsonb_typeof, not IS NOT NULL — an absent backchannel is stored as JSON null.
+  talkbackCapable: sql<boolean>`(jsonb_typeof(${sensors.rtspDescribe}->'backchannel') = 'object') IS TRUE`,
+  talkbackEnabled: sensors.talkbackEnabled,
 };

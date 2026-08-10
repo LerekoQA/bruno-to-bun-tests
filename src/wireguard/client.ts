@@ -65,6 +65,10 @@ export class WireguardClient {
   cameraLogin(siteId: number, payload: { ip: string; brand: string; username: string; password: string }) {
     return this.api.post(`camera/${siteId}/login`, { json: payload });
   }
+
+  rtspDescribe(siteId: number, payload: { ip: string; username: string; password: string; path?: string; port?: number }) {
+    return this.api.post(`camera/${siteId}/rtsp-describe`, { json: payload });
+  }
 }
 
 export function getWireguardClient(): WireguardClient | null {

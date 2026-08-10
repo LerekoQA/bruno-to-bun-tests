@@ -144,6 +144,27 @@ export function decodeExclusionZones(config: unknown): ExclusionZone[] {
     .filter(zone => zone.points.length >= 3);
 }
 
+export async function getSensorTalkbackState(sensorId: ModelId) {
+  const [sensor] = await db
+    .select({
+      siteId: sensors.siteId,
+      talkbackCapable: defaultReturningSensorColumns.talkbackCapable,
+    })
+    .from(sensors)
+    .where(and(eq(sensors.id, sensorId), eq(sensors.enabled, true)))
+    .limit(1);
+  return sensor ?? null;
+}
+
+export async function setSensorTalkbackEnabled(sensorId: ModelId, enabled: boolean) {
+  const [updated] = await db
+    .update(sensors)
+    .set({ talkbackEnabled: enabled })
+    .where(eq(sensors.id, sensorId))
+    .returning({ id: sensors.id, talkbackEnabled: sensors.talkbackEnabled });
+  return updated;
+}
+
 // Merges via jsonb ||, not a replace — config also holds camera credentials.
 export async function updateSensorExclusionZones(sensorId: ModelId, zones: ExclusionZone[]) {
   const motionExclusionZones = encodeExclusionZones(zones);

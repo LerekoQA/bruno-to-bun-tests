@@ -51,6 +51,14 @@ export const zLenientString = z.preprocess(val => {
   return val;
 }, z.string());
 
+// Cameras are addressed by IP or by DDNS/domain name. z.hostname() covers IPv4 literals too,
+// so only IPv6 needs adding. Note wireguard-server still validates `ip` only.
+export const zHostOrIp = z.union([z.hostname(), z.ipv6()], {
+  error: "Expected an IPv4 address, IPv6 address, or hostname",
+});
+
+export const zPortNumber = z.number().int().min(1).max(65535);
+
 const trackIdRegex = /^(?<sensorIdStr>\S+)_(?<timeString>\d{8}_\d{6}\.\d+)_\S+_(track|cross_camera)_(?<trackNum>\d+)$/;
 const trackIdTimestampFormat = "yyyyMMdd_HHmmss.SSSSSS";
 

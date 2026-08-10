@@ -17,20 +17,26 @@ import {
   accountKeyholderUpdateDtoSchema,
 } from "db/schemas/accountKeyholders";
 import { siteDetailsUpdateDtoSchema } from "db/schemas/sites";
-import { logAccountKeyholderActionActivity, logEditSiteActivity } from "elastic/userActivity";
-import { canAccessSite } from "guards/siteAccess";
 import { Hono } from "hono";
-import { checkPermissions } from "middleware/checkPermissions";
 import type { ValidatedVariables } from "middleware/decodeUser";
-import { AccountKeyholderActivityAction, EditSiteActivityField } from "models/elastic/userActivity";
 import { internalApiLoginResponseSchema } from "models/internalApi/schema";
 import { Permissions, Resource } from "models/user/permissions";
-import { cameraLoginRequestSchema, cameraLoginResponseSchema } from "models/wireguard/schema";
+import {
+  cameraLoginRequestSchema,
+  cameraLoginResponseSchema,
+  cameraRtspDescribeResponseSchema,
+  rtspTargetSchema,
+} from "models/wireguard/schema";
 import { encryptIncomingSecrets, handleAccountKeyholderReveal } from "sites/utils";
 import { addLogContext, logger as baseLogger } from "util/logger";
 import { zQueryId } from "util/zodHelpers";
 import { getWireguardClient } from "wireguard/client";
 
+import { logAccountKeyholderActionActivity, logEditSiteActivity } from "../elastic/userActivity";
+import { canAccessSite } from "../guards/siteAccess";
+import { checkPermissions } from "../middleware/checkPermissions";
+import { RtspCapabilitiesSchema } from "../models/camera/rtspCapabilities";
+import { AccountKeyholderActivityAction, EditSiteActivityField } from "../models/elastic/userActivity";
 import { getInternalApiClient } from "internalApi/client";
 
 const logger = baseLogger.child({ label: "SITE-ROUTER" });
@@ -390,6 +396,45 @@ sitesRouter.post(
   },
 );
 
+// Capability drift must not fail the credential result it rides along with, but it must
+// not vanish either — the producer lives in another repo and renames fields.
+function parseCapabilities(raw: unknown, source: string) {
+  // JSON null is "probe ran, nothing to report", same as an absent key — not drift worth warning about.
+  if (raw === undefined || raw === null) {
+    return undefined;
+  }
+  const parsed = RtspCapabilitiesSchema.safeParse(raw);
+  if (!parsed.success) {
+    logger.warn(`${source} returned unparseable capabilities: ${parsed.error.message}`);
+  }
+  return parsed.data;
+}
+
+// WireGuard's camera login is HTTP digest, which never speaks RTSP, so RTSP needs
+// a second call. Never throws — callers decide whether a failure matters.
+async function describeWireguardCamera(
+  client: NonNullable<ReturnType<typeof getWireguardClient>>,
+  siteId: number,
+  { ip, username, password, path, rtspPort }: z.infer<typeof rtspTargetSchema>,
+) {
+  try {
+    const res = await client.rtspDescribe(siteId, { ip, username, password, path, port: rtspPort });
+    if (!res.ok) {
+      logger.warn(`WireGuard rtspDescribe returned ${res.status} for site ${siteId}`);
+      return { ok: false, error: `WireGuard server returned ${res.status}` };
+    }
+    const body = cameraRtspDescribeResponseSchema.parse(await res.json());
+    return {
+      ok: body.ok,
+      error: body.error,
+      capabilities: parseCapabilities(body.capabilities, `WireGuard rtspDescribe for site ${siteId}`),
+    };
+  } catch (error) {
+    logger.warn(`WireGuard rtspDescribe failed for site ${siteId}: ${error}`);
+    return { ok: false, error: "RTSP describe failed" };
+  }
+}
+
 sitesRouter.post(
   "/:siteId/login",
   zValidator("param", z.object({ siteId: zQueryId })),
@@ -417,20 +462,72 @@ sitesRouter.post(
           return c.json({ errorMessage: "Camera login failed" }, 502);
         }
         const body = cameraLoginResponseSchema.parse(await res.json());
-        return c.json({ ok: body.success, error: body.reason || undefined });
+        // Only on success: RTSP would reject the same credentials, costing a 10s timeout for nothing.
+        const capabilities = body.success ? (await describeWireguardCamera(client, siteId, payload)).capabilities : undefined;
+        return c.json({ ok: body.success, error: body.reason || undefined, capabilities });
       }
 
       const client = getInternalApiClient();
       if (!client) {
         return c.json({ errorMessage: "Internal API is not configured" }, 501);
       }
-      const res = await client.cameraLogin(payload);
+      // rtsp/login-check IS the DESCRIBE, so the RTSP port belongs on it.
+      const { rtspPort, ...loginPayload } = payload;
+      const res = await client.cameraLogin({ ...loginPayload, port: rtspPort });
       if (!res.ok) {
         logger.error("Internal API cameraLogin failed", { siteId, status: res.status, body: await res.text() });
         return c.json({ errorMessage: "Camera login failed" }, 502);
       }
       const body = internalApiLoginResponseSchema.parse(await res.json());
-      return c.json({ ok: body.ok, error: body.error || undefined });
+      const capabilities = parseCapabilities(body.capabilities, "Internal API cameraLogin");
+      return c.json({ ok: body.ok, error: body.error || undefined, capabilities });
+    } catch (error) {
+      logger.error(error);
+      return c.json({ errorMessage: "Internal Server Error" }, 500);
+    }
+  },
+);
+
+// RTSP on its own: a camera can stream fine while its HTTP API is disabled, on another
+// port, or on different credentials, so streaming/talkback must be testable without it.
+sitesRouter.post(
+  "/:siteId/rtsp-check",
+  zValidator("param", z.object({ siteId: zQueryId })),
+  zValidator("json", rtspTargetSchema),
+  checkPermissions([Resource.Site, Permissions.Update]),
+  async c => {
+    const { siteId } = c.req.valid("param");
+    const payload = c.req.valid("json");
+    addLogContext(c, { siteId });
+
+    const siteAccess = await canAccessSite(siteId, c);
+    if (!siteAccess) {
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    try {
+      if (await isWireguardSite(siteId)) {
+        const client = getWireguardClient();
+        if (!client) {
+          return c.json({ errorMessage: "WireGuard server is not configured" }, 501);
+        }
+        const { ok, error, capabilities } = await describeWireguardCamera(client, siteId, payload);
+        return c.json({ ok, error: error || undefined, capabilities });
+      }
+
+      const client = getInternalApiClient();
+      if (!client) {
+        return c.json({ errorMessage: "Internal API is not configured" }, 501);
+      }
+      const { rtspPort, ...target } = payload;
+      const res = await client.cameraLogin({ ...target, port: rtspPort });
+      if (!res.ok) {
+        logger.error("Internal API rtsp-check failed", { siteId, status: res.status, body: await res.text() });
+        return c.json({ errorMessage: "RTSP check failed" }, 502);
+      }
+      const body = internalApiLoginResponseSchema.parse(await res.json());
+      const capabilities = parseCapabilities(body.capabilities, "Internal API rtsp-check");
+      return c.json({ ok: body.ok, error: body.error || undefined, capabilities });
     } catch (error) {
       logger.error(error);
       return c.json({ errorMessage: "Internal Server Error" }, 500);

@@ -22,7 +22,8 @@ export class InternalApiClient {
     });
   }
 
-  cameraLogin(payload: { ip: string; brand: string; username: string; password: string; path?: string }) {
+  // rtsp/login-check has no brand field — it is an RTSP DESCRIBE, not an HTTP login.
+  cameraLogin(payload: { ip: string; username: string; password: string; path?: string; port?: number; brand?: string }) {
     return this.api.post("rtsp/login-check", { json: payload });
   }
 }

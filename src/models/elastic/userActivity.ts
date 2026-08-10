@@ -101,8 +101,10 @@ export type BulkUpdateAlertsActivityDetail = {
   failed: number;
 };
 
+// Records whichever fields a sensor edit changed, so each is optional.
 export type EditSensorActivityDetail = {
-  motionExclusionZones: ExclusionZone[];
+  motionExclusionZones?: ExclusionZone[];
+  talkbackEnabled?: boolean;
   // Links back to the job card, when triggered by SceneIQ's Apply action.
   jobCardId?: string;
 };
