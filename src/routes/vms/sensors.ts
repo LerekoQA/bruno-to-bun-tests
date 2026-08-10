@@ -73,12 +73,12 @@ sensorsRouter.get("/:sensorId/sop", zValidator("param", z.object({ sensorId: zQu
 sensorsRouter.put(
   "/:sensorId/mute",
   zValidator("param", z.object({ sensorId: z.coerce.number().int().positive() })),
-  zValidator("json", z.object({ duration: z.number().int().positive() })),
+  zValidator("json", z.object({ duration: z.number().int().positive(), reason: z.string().optional() })),
   async c => {
     const { userId, username } = c.get("user");
     const { orgIds } = c.get("claims");
     const { sensorId } = c.req.valid("param");
-    const { duration } = c.req.valid("json");
+    const { duration, reason } = c.req.valid("json");
 
     try {
       const hasAccess = await canVmsAccessSensor(sensorId, userId, orgIds);
@@ -93,11 +93,11 @@ sensorsRouter.put(
       }
 
       const muteUntil = new Date(Date.now() + duration * 1000);
-      const updated = await updateSensorMuteUntil(sensorId, muteUntil);
+      const updated = await updateSensorMuteUntil(sensorId, muteUntil, reason);
       if (!updated) {
         return c.json({ errorMessage: "Sensor not found" }, 404);
       }
-      broadcast(getMuteEventData(updated.siteId, userId, muteUntil, sensorId));
+      broadcast(getMuteEventData(updated.siteId, userId, muteUntil, sensorId, reason));
       void logVmsUserActivity(
         {
           actionType: ActionType.Mute,
@@ -107,7 +107,7 @@ sensorsRouter.put(
           sensorIdStr: updated.sensorIdStr,
           sensorHumanName: updated.humanName,
           siteId: updated.siteId,
-          activityDetail: { muteUntil: muteUntil.toISOString() },
+          activityDetail: { muteUntil: muteUntil.toISOString(), reason },
         },
         logger,
       );

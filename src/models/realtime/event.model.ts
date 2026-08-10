@@ -85,9 +85,8 @@ export const BaseMuteEventSchema = z.object({
   topic: TopicSchema,
   siteId: ModelIdSchema,
   muted: z.boolean(),
-  // epoch ms the mute lifts; present only when muted.
   muteExpiry: z.number().optional(),
-  // user who changed the mute state.
+  reason: z.string().optional(),
   userId: ModelIdSchema,
 });
 

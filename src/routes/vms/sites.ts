@@ -269,6 +269,7 @@ function logSiteMuteActivity(
   byUserId: number,
   byUsername: string,
   muteUntil: Date | null,
+  reason?: string,
 ) {
   for (const sensor of affected) {
     void logVmsUserActivity(
@@ -280,7 +281,7 @@ function logSiteMuteActivity(
         sensorIdStr: sensor.sensorIdStr,
         sensorHumanName: sensor.humanName,
         siteId,
-        activityDetail: muteUntil ? { muteUntil: muteUntil.toISOString() } : {},
+        activityDetail: muteUntil ? { muteUntil: muteUntil.toISOString(), reason } : {},
       },
       logger,
     );
@@ -290,12 +291,12 @@ function logSiteMuteActivity(
 sitesRouter.put(
   "/:siteId/mute",
   zValidator("param", z.object({ siteId: zQueryId })),
-  zValidator("json", z.object({ duration: z.number().int().positive() })),
+  zValidator("json", z.object({ duration: z.number().int().positive(), reason: z.string().optional() })),
   async c => {
     const { userId, username } = c.get("user");
     const { orgIds } = c.get("claims");
     const { siteId } = c.req.valid("param");
-    const { duration } = c.req.valid("json");
+    const { duration, reason } = c.req.valid("json");
 
     try {
       const hasAccess = await canVmsAccessSites([siteId], userId, orgIds);
@@ -310,9 +311,9 @@ sitesRouter.put(
       }
 
       const muteUntil = new Date(Date.now() + duration * 1000);
-      const updated = await updateSiteSensorsMuteUntil(siteId, muteUntil);
-      broadcast(getMuteEventData(siteId, userId, muteUntil));
-      logSiteMuteActivity(updated, siteId, userId, username, muteUntil);
+      const updated = await updateSiteSensorsMuteUntil(siteId, muteUntil, reason);
+      broadcast(getMuteEventData(siteId, userId, muteUntil, undefined, reason));
+      logSiteMuteActivity(updated, siteId, userId, username, muteUntil, reason);
       return c.json({ muted: true, muteExpiry: muteUntil.toISOString(), sensorsAffected: updated.length });
     } catch (err) {
       logger.error(err);
