@@ -140,6 +140,7 @@ export type JobCardActionActivityOptions = {
 export enum EditSiteActivityField {
   Details = "details",
   AlertIq = "alert_iq",
+  NxCloudCredential = "nx_cloud_credential",
 }
 
 export const editSiteActivityDetailSchema = z.discriminatedUnion("field", [
@@ -150,6 +151,11 @@ export const editSiteActivityDetailSchema = z.discriminatedUnion("field", [
   z.object({
     field: z.literal(EditSiteActivityField.AlertIq),
     data: z.object({ enabled: z.boolean() }),
+  }),
+  // Never carries the refresh token or password, only what identifies the credential.
+  z.object({
+    field: z.literal(EditSiteActivityField.NxCloudCredential),
+    data: z.object({ cloudSystemId: z.string() }),
   }),
 ]);
 

@@ -101,6 +101,11 @@ declare module "bun" {
     DA_ACCOUNT_KEYHOLDER_ENCRYPTION_KEY?: string;
     DA_ACCOUNT_KEYHOLDER_ENCRYPTION_KEY_SECRET_NAME?: string;
 
+    // Nx Witness cloud (cdb OAuth)
+    DA_NX_CLOUD_URL?: string;
+    DA_NX_ENCRYPTION_KEY?: string;
+    DA_NX_ENCRYPTION_KEY_SECRET_NAME?: string;
+
     // DeepAPI
     DA_DEEPAPI_BASE_URL?: string;
     DA_DEEPAPI_TOKEN?: string;

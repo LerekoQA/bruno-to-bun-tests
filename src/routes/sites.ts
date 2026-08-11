@@ -1,5 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import { zValidator } from "@hono/zod-validator";
+import { db } from "db";
 import {
   createAccountKeyholder,
   deleteAccountKeyholder,
@@ -16,17 +17,21 @@ import {
   accountKeyholderReorderDtoSchema,
   accountKeyholderUpdateDtoSchema,
 } from "db/schemas/accountKeyholders";
+import { nxSiteLogin } from "db/schemas/nxSiteLogin";
 import { siteDetailsUpdateDtoSchema } from "db/schemas/sites";
 import { Hono } from "hono";
 import type { ValidatedVariables } from "middleware/decodeUser";
 import { internalApiLoginResponseSchema } from "models/internalApi/schema";
 import { Permissions, Resource } from "models/user/permissions";
+import { UserRole } from "models/user/userRole.enum";
 import {
   cameraLoginRequestSchema,
   cameraLoginResponseSchema,
   cameraRtspDescribeResponseSchema,
   rtspTargetSchema,
 } from "models/wireguard/schema";
+import { mintNxRefreshToken } from "nx/client";
+import { encryptNxSecret } from "nx/secrets";
 import { encryptIncomingSecrets, handleAccountKeyholderReveal } from "sites/utils";
 import { addLogContext, logger as baseLogger } from "util/logger";
 import { zQueryId } from "util/zodHelpers";
@@ -530,6 +535,62 @@ sitesRouter.post(
       return c.json({ ok: body.ok, error: body.error || undefined, capabilities });
     } catch (error) {
       logger.error(error);
+      return c.json({ errorMessage: "Internal Server Error" }, 500);
+    }
+  },
+);
+
+// username/password for a refresh token, which is the only credential we persist
+// third-party passwords must not be stored, and the streaming server re-mints
+// access tokens from the refresh token on demand.
+sitesRouter.post(
+  "/:siteId/nx-cloud-token",
+  zValidator("param", z.object({ siteId: zQueryId })),
+  zValidator("json", z.object({ username: z.string().min(1), password: z.string().min(1), cloudSystemId: z.uuid() })),
+  checkPermissions([Resource.Site, Permissions.Update]),
+  async c => {
+    const { siteId } = c.req.valid("param");
+    const { username, password, cloudSystemId } = c.req.valid("json");
+    const { userId, username: byUsername, entryOrgId } = c.var.user;
+    addLogContext(c, { siteId });
+
+    if (!c.var.claims.roles.includes(UserRole.SysAdmin) || !(await canAccessSite(siteId, c))) {
+      return c.json({ errorMessage: "Forbidden" }, 403);
+    }
+
+    try {
+      const mint = await mintNxRefreshToken(username, password, cloudSystemId);
+      if (!mint.ok) {
+        return c.json({ errorMessage: mint.message }, mint.status);
+      }
+
+      const refreshToken = await encryptNxSecret(mint.refreshToken);
+      const tokenLastRefreshed = new Date();
+
+      await db
+        .insert(nxSiteLogin)
+        .values({ siteId, cloudSystemId, refreshToken, tokenLastRefreshed })
+        .onConflictDoUpdate({
+          target: nxSiteLogin.siteId,
+          set: { cloudSystemId, refreshToken, tokenLastRefreshed, lastUpdated: tokenLastRefreshed },
+        });
+
+      const siteOrgContext = await getSiteOrgContext(siteId);
+      await logEditSiteActivity(
+        {
+          siteId,
+          ...siteOrgContext,
+          byUserId: userId,
+          byUsername,
+          byEntryOrgId: entryOrgId,
+          activityDetail: { field: EditSiteActivityField.NxCloudCredential, data: { cloudSystemId } },
+        },
+        logger,
+      );
+
+      return c.json({ ok: true, tokenLastRefreshed });
+    } catch (error) {
+      logger.error(`Nx cloud onboarding failed for site ${siteId}: ${error}`);
       return c.json({ errorMessage: "Internal Server Error" }, 500);
     }
   },
