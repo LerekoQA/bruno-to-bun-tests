@@ -10,6 +10,7 @@ import { db } from "..";
 import { alertEndPoints } from "../schemas/alertEndPoints";
 import { alertWebUserEndPoint } from "../schemas/alertWebUserEndPoint";
 import { billingRates } from "../schemas/billingRates";
+import { dataOrigin } from "../schemas/dataOrigin";
 import { orgs } from "../schemas/orgs";
 import { type SiteDetailsUpdateDto, sites, vmsSiteListColumns } from "../schemas/sites";
 import { arrayRemoveNulls } from "../utils";
@@ -128,18 +129,43 @@ export async function getSiteMetaBySiteIds(siteIds: ModelId[]) {
     .where(and(inArray(alertEndPoints.siteId, siteIds), eq(alertEndPoints.endPointType, "web"), eq(alertEndPoints.enabled, true)));
 }
 
-export async function getSiteOrgId(siteId: ModelId): Promise<ModelId | undefined> {
-  const [site] = await db.select({ orgId: sites.orgId }).from(sites).where(eq(sites.id, siteId));
-  return site?.orgId;
-}
-
-export async function getSiteOrgContext(siteId: number) {
+// Group + name context for activity log entries; the FE derives its "group" column from orgId/orgName.
+export async function getSiteOrgContext(siteId: ModelId) {
   const [site] = await db
     .select({ siteName: sites.name, orgId: sites.orgId, orgName: orgs.name })
     .from(sites)
     .leftJoin(orgs, eq(sites.orgId, orgs.id))
     .where(eq(sites.id, siteId));
   return { siteName: site?.siteName, orgId: site?.orgId, orgName: site?.orgName ?? undefined };
+}
+
+export async function getSiteBillingDataOriginName(siteId: ModelId): Promise<string | undefined> {
+  const [row] = await db
+    .select({ dataOriginName: dataOrigin.name })
+    .from(sites)
+    .leftJoin(billingRates, eq(sites.billingRateId, billingRates.id))
+    .leftJoin(dataOrigin, eq(billingRates.dataOriginId, dataOrigin.id))
+    .where(eq(sites.id, siteId));
+  return row?.dataOriginName ?? undefined;
+}
+
+export async function getSiteMeta(siteId: ModelId) {
+  const [site] = await db.select({ meta: sites.meta }).from(sites).where(eq(sites.id, siteId));
+  return site;
+}
+
+export async function setSiteWireguardDevice(siteId: ModelId, device: unknown) {
+  const [row] = await db
+    .update(sites)
+    .set({ meta: sql`coalesce(${sites.meta}, '{}'::jsonb) || ${JSON.stringify({ wireguard_device: device })}::jsonb` })
+    .where(eq(sites.id, siteId))
+    .returning({ id: sites.id });
+  return row;
+}
+
+export async function getSiteOrgId(siteId: ModelId): Promise<ModelId | undefined> {
+  const [site] = await db.select({ orgId: sites.orgId }).from(sites).where(eq(sites.id, siteId));
+  return site?.orgId;
 }
 
 export async function userHasAnyVmsSite(userId: ModelId, orgIds: ModelId[]): Promise<boolean> {

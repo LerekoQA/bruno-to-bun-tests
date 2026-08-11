@@ -1,6 +1,7 @@
 import ky, { type KyInstance } from "ky";
 
 import type { CameraScanParams, TunnelRole } from "../models/wireguard/schema";
+import { convertCase } from "../util/cases";
 import { afterResponse, beforeRequest } from "../util/hook";
 import { logger as baseLogger } from "../util/logger";
 
@@ -68,6 +69,14 @@ export class WireguardClient {
 
   rtspDescribe(siteId: number, payload: { ip: string; username: string; password: string; path?: string; port?: number }) {
     return this.api.post(`camera/${siteId}/rtsp-describe`, { json: payload });
+  }
+
+  issueActivationCode(hubIdStr: string, ttlSeconds?: number) {
+    return this.api.post("activation-codes", { json: convertCase({ hubIdStr, ttlSeconds }, false) });
+  }
+
+  reactivate(hubIdStr: string, ttlSeconds?: number) {
+    return this.api.post("reactivate", { json: convertCase({ hubIdStr, ttlSeconds }, false) });
   }
 }
 

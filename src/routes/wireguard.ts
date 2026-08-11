@@ -1,20 +1,17 @@
 import { zValidator } from "@hono/zod-validator";
-import { eq } from "drizzle-orm";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { db } from "../db";
+import { getHubBySiteId } from "../db/queries/hubs";
 import { getSensorsBySensorIdStrs } from "../db/queries/sensors";
-import { billingRates } from "../db/schemas/billingRates";
-import { dataOrigin } from "../db/schemas/dataOrigin";
-import { orgs } from "../db/schemas/orgs";
-import { sites } from "../db/schemas/sites";
+import { getSiteBillingDataOriginName, getSiteMeta, getSiteOrgContext, setSiteWireguardDevice } from "../db/queries/sites";
 import { indexUserActivity } from "../elastic";
 import { canAccessSite, canAccessSites } from "../guards/siteAccess";
 import { checkPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
 import { ModelIdSchema } from "../models/common/modelId";
+import { SecondSchema } from "../models/common/seconds";
 import { ActionType } from "../models/elastic/userActivity";
 import { Permissions, Resource } from "../models/user/permissions";
 import { cameraScanSchema, TunnelRole, TunnelRoleSchema } from "../models/wireguard/schema";
@@ -26,15 +23,12 @@ import { getWireguardClient, type WireguardClient } from "../wireguard/client";
 const logger = baseLogger.child({ label: "WIREGUARD-ROUTER" });
 const wireguardRouter = new Hono<{ Variables: ValidatedVariables }>();
 
+const allowedDataOrigins = ["alert_smtp_client", "wireguard_hub"];
+
 async function checkBillingRate(siteId: number) {
-  const [siteData] = await db
-    .select({ dataOriginName: dataOrigin.name })
-    .from(sites)
-    .leftJoin(billingRates, eq(sites.billingRateId, billingRates.id))
-    .leftJoin(dataOrigin, eq(billingRates.dataOriginId, dataOrigin.id))
-    .where(eq(sites.id, siteId));
-  logger.debug("Billing rate data origin", { siteId, dataOriginName: siteData?.dataOriginName });
-  return siteData?.dataOriginName === "alert_smtp_client";
+  const dataOriginName = await getSiteBillingDataOriginName(siteId);
+  logger.debug("Billing rate data origin", { siteId, dataOriginName });
+  return !!dataOriginName && allowedDataOrigins.includes(dataOriginName);
 }
 
 async function withWireguard(
@@ -69,21 +63,18 @@ async function withWireguard(
 }
 
 function logWireguardActivity(c: Context<{ Variables: ValidatedVariables }>, siteId: number, activityDetail: Record<string, unknown>) {
-  db.select({ siteName: sites.name, orgId: sites.orgId, orgName: orgs.name })
-    .from(sites)
-    .leftJoin(orgs, eq(sites.orgId, orgs.id))
-    .where(eq(sites.id, siteId))
-    .then(([site]) =>
+  getSiteOrgContext(siteId)
+    .then(site =>
       indexUserActivity(
         {
           actionType: ActionType.WireguardAction,
           byUserId: c.var.user.userId,
           byUsername: c.var.user.username,
           byEntryOrgId: c.var.user.entryOrgId,
-          orgId: site?.orgId ?? undefined,
-          orgName: site?.orgName ?? undefined,
+          orgId: site.orgId ?? undefined,
+          orgName: site.orgName,
           siteId,
-          siteName: site?.siteName,
+          siteName: site.siteName,
           created: new Date().toISOString(),
           strActivityDetail: JSON.stringify(activityDetail),
         },
@@ -94,6 +85,7 @@ function logWireguardActivity(c: Context<{ Variables: ValidatedVariables }>, sit
 }
 
 const siteIdParamSchema = z.object({ siteId: zQueryId });
+const ttlBodySchema = z.object({ ttlSeconds: SecondSchema.optional() });
 
 const peerBodySchema = z.object({
   siteId: ModelIdSchema,
@@ -144,7 +136,7 @@ wireguardRouter.get(
         throw new ForbiddenError("Forbidden");
       }
 
-      const [site] = await db.select({ meta: sites.meta }).from(sites).where(eq(sites.id, siteId));
+      const site = await getSiteMeta(siteId);
       if (!site) {
         throw new NotFoundError("Site not found");
       }
@@ -189,13 +181,11 @@ wireguardRouter.put(
       }
 
       const wireguardDeviceData = c.req.valid("json");
-      const [site] = await db.select({ meta: sites.meta }).from(sites).where(eq(sites.id, siteId));
-      if (!site) {
+      const updated = await setSiteWireguardDevice(siteId, wireguardDeviceData);
+      if (!updated) {
         throw new NotFoundError("Site not found");
       }
 
-      const updatedMeta = { ...(site.meta as Record<string, unknown>), wireguard_device: wireguardDeviceData };
-      await db.update(sites).set({ meta: updatedMeta }).where(eq(sites.id, siteId));
       return c.json({ wireguardDevice: wireguardDeviceData });
     } catch (err) {
       if (err instanceof ForbiddenError) {
@@ -281,6 +271,56 @@ wireguardRouter.put(
       const res = await client.setVxlanIp(siteId, vxlanIp);
       if (res.ok) {
         logWireguardActivity(c, siteId, { action: "set_vxlan_ip", vxlanIp });
+      }
+      return res;
+    });
+  },
+);
+
+wireguardRouter.post(
+  "/:siteId/activation-code",
+  zValidator("param", siteIdParamSchema),
+  zValidator("json", ttlBodySchema),
+  checkPermissions([Resource.Site, Permissions.Update]),
+  async c => {
+    const { siteId } = c.req.valid("param");
+    const { ttlSeconds } = c.req.valid("json");
+    addLogContext(c, { siteId });
+    return withWireguard(c, siteId, async client => {
+      const hub = await getHubBySiteId(siteId);
+      if (!hub) {
+        throw new NotFoundError("Hub not found for site");
+      }
+
+      const res = await client.issueActivationCode(hub.hubIdStr, ttlSeconds);
+      if (res.ok) {
+        logWireguardActivity(c, siteId, { action: "issue_activation_code" });
+      }
+      return res;
+    });
+  },
+);
+
+// Wipes the site's tunnel and mints a fresh activation code, for a device
+// that was deactivated locally or is moving to another site.
+wireguardRouter.post(
+  "/:siteId/reactivate",
+  zValidator("param", siteIdParamSchema),
+  zValidator("json", ttlBodySchema),
+  checkPermissions([Resource.Site, Permissions.Update]),
+  async c => {
+    const { siteId } = c.req.valid("param");
+    const { ttlSeconds } = c.req.valid("json");
+    addLogContext(c, { siteId });
+    return withWireguard(c, siteId, async client => {
+      const hub = await getHubBySiteId(siteId);
+      if (!hub) {
+        throw new NotFoundError("Hub not found for site");
+      }
+
+      const res = await client.reactivate(hub.hubIdStr, ttlSeconds);
+      if (res.ok) {
+        logWireguardActivity(c, siteId, { action: "reactivate" });
       }
       return res;
     });
