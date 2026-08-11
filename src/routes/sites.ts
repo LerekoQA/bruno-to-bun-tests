@@ -102,7 +102,7 @@ sitesRouter.put(
 
       logger.info(`Updated site details siteId=${siteId}`);
       const siteOrgContext = await getSiteOrgContext(siteId);
-      await logEditSiteActivity(
+      void logEditSiteActivity(
         {
           siteId,
           ...siteOrgContext,
@@ -148,7 +148,7 @@ sitesRouter.put(
 
       logger.info(`Updated alert IQ enabled=${enabled} siteId=${siteId}`);
       const siteOrgContext = await getSiteOrgContext(siteId);
-      await logEditSiteActivity(
+      void logEditSiteActivity(
         {
           siteId,
           ...siteOrgContext,
@@ -215,7 +215,7 @@ sitesRouter.post(
       logger.info(`Created key account holder id=${accountKeyholder?.id} siteId=${siteId}`);
       const siteOrgContext = await getSiteOrgContext(siteId);
       const { passcode: _loggedPasscode, duressPasscode: _loggedDuressPasscode, ...loggedData } = data;
-      await logAccountKeyholderActionActivity(
+      void logAccountKeyholderActionActivity(
         {
           siteId,
           ...siteOrgContext,
@@ -264,7 +264,7 @@ sitesRouter.put(
       const accountKeyholders = await reorderAccountKeyholder(siteId, sourceId, targetId);
       logger.info(`Reordered key account holders siteId=${siteId} sourceId=${sourceId} targetId=${targetId}`);
       const siteOrgContext = await getSiteOrgContext(siteId);
-      await logAccountKeyholderActionActivity(
+      void logAccountKeyholderActionActivity(
         {
           siteId,
           ...siteOrgContext,
@@ -315,7 +315,7 @@ sitesRouter.put(
       logger.info(`Updated key account holder id=${accountKeyholderId} siteId=${siteId}`);
       const siteOrgContext = await getSiteOrgContext(siteId);
       const { passcode: _loggedPasscode, duressPasscode: _loggedDuressPasscode, ...loggedData } = data;
-      await logAccountKeyholderActionActivity(
+      void logAccountKeyholderActionActivity(
         {
           siteId,
           ...siteOrgContext,
@@ -362,7 +362,7 @@ sitesRouter.delete(
       await deleteAccountKeyholder(accountKeyholderId);
       logger.info(`Deleted key account holder id=${accountKeyholderId} siteId=${siteId}`);
       const siteOrgContext = await getSiteOrgContext(siteId);
-      await logAccountKeyholderActionActivity(
+      void logAccountKeyholderActionActivity(
         {
           siteId,
           ...siteOrgContext,
@@ -576,7 +576,7 @@ sitesRouter.post(
         });
 
       const siteOrgContext = await getSiteOrgContext(siteId);
-      await logEditSiteActivity(
+      void logEditSiteActivity(
         {
           siteId,
           ...siteOrgContext,

@@ -70,7 +70,7 @@ sensorRouter.put(
     try {
       const updated = await updateSensorExclusionZones(sensorId, zones);
       const orgId = await getSiteOrgId(sensor.siteId);
-      await logEditSensorActivity(
+      void logEditSensorActivity(
         {
           sensorId,
           orgId,
@@ -120,7 +120,7 @@ sensorRouter.put(
     try {
       const updated = await setSensorTalkbackEnabled(sensorId, enabled);
       const orgId = await getSiteOrgId(sensor.siteId);
-      await logEditSensorActivity(
+      void logEditSensorActivity(
         {
           sensorId,
           orgId,

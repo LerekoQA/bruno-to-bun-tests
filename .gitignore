@@ -15,3 +15,6 @@ CLIENT_GUIDE.md
 .mcp.json
 # macOS junk
 .DS_Store
+
+# Harness-created git worktrees
+.claude/worktrees/
