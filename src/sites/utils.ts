@@ -44,6 +44,10 @@ export async function revealAccountKeyholderSecret(
   logContext: RevealLogContext | undefined,
   routeLogger: Logger,
 ) {
+  // This is a GET that returns decrypted secret material — override the default HTTP-cacheable
+  // behavior of GET so no browser/proxy/CDN in the request path ever stores the response.
+  c.header("Cache-Control", "no-store");
+
   try {
     const secrets = await getAccountKeyholderSecrets(accountKeyholderId);
     if (!secrets || secrets.siteId !== siteId) {

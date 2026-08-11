@@ -381,7 +381,7 @@ sitesRouter.delete(
   },
 );
 
-sitesRouter.post(
+sitesRouter.get(
   "/:siteId/account-keyholders/:accountKeyholderId/passcode/reveal",
   zValidator("param", z.object({ siteId: zQueryId, accountKeyholderId: zQueryId })),
   checkPermissions([Resource.Site, Permissions.Update]),
@@ -391,7 +391,7 @@ sitesRouter.post(
   },
 );
 
-sitesRouter.post(
+sitesRouter.get(
   "/:siteId/account-keyholders/:accountKeyholderId/duress-passcode/reveal",
   zValidator("param", z.object({ siteId: zQueryId, accountKeyholderId: zQueryId })),
   checkPermissions([Resource.Site, Permissions.Update]),

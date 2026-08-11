@@ -220,7 +220,7 @@ async function handleVmsAccountKeyholderReveal(
   return revealAccountKeyholderSecret(c, siteId, accountKeyholderId, field, undefined, logger);
 }
 
-sitesRouter.post(
+sitesRouter.get(
   "/:siteId/account-keyholders/:accountKeyholderId/passcode/reveal",
   zValidator("param", z.object({ siteId: zQueryId, accountKeyholderId: zQueryId })),
   async c => {
@@ -229,7 +229,7 @@ sitesRouter.post(
   },
 );
 
-sitesRouter.post(
+sitesRouter.get(
   "/:siteId/account-keyholders/:accountKeyholderId/duress-passcode/reveal",
   zValidator("param", z.object({ siteId: zQueryId, accountKeyholderId: zQueryId })),
   async c => {
