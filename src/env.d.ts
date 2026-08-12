@@ -46,6 +46,8 @@ declare module "bun" {
     // VMS Auth
     DA_VMS_ACCESS_TOKEN_EXPIRY_SECS?: string;
     DA_VMS_REFRESH_TOKEN_EXPIRY_SECS?: string;
+    // Workers verifying legacy sha512_crypt hashes off the main thread.
+    DA_SHA512_POOL_SIZE?: string;
 
     // Live streaming (mediamtx RTSP->HLS proxy)
     DA_STREAMING_SERVER_URL?: string;

@@ -18,9 +18,10 @@ import { logVmsRevokeRefreshToken, logVmsUserActivity } from "@/elastic/userActi
 import { ActionType } from "@/models/elastic/userActivity";
 import { lookupRefreshToken, revokeAllRefreshTokens, revokeRefreshToken, storeRefreshToken } from "@/util/cache/refreshTokenStore";
 import { apiPrefix } from "@/util/config";
+import { ApiError } from "@/util/errors";
 import { logger as baseLogger } from "@/util/logger";
 import { FIVE_MINUTES, ONE_DAY } from "@/util/time";
-import { verifyPassword } from "@/util/verifyPassword";
+import { hashPassword, isLegacyPasswordHash, verifyPassword } from "@/util/verifyPassword";
 
 const logger = baseLogger.child({ label: "VMS-AUTH" });
 
@@ -110,6 +111,22 @@ function clientIp(c: Context): string | undefined {
   return c.req.header("x-real-ip") ?? c.req.header("x-forwarded-for");
 }
 
+/** Best-effort: a failure leaves the user on the old scheme to retry next login. */
+async function migrateLegacyPasswordHash(user: { id: number; username: string; password: string }, plainPassword: string) {
+  const { id, username, password: legacyHash } = user;
+  try {
+    const bcryptHash = await hashPassword(plainPassword);
+    // Compare-and-swap on the hash we read, so a password changed in the meantime isn't clobbered.
+    await db
+      .update(users)
+      .set({ password: bcryptHash })
+      .where(and(eq(users.id, id), eq(users.password, legacyHash)));
+    logger.info(`migrated legacy password hash to bcrypt for user ${username}`);
+  } catch (error) {
+    logger.error(`failed to migrate legacy password hash for user ${username}`, error);
+  }
+}
+
 async function createAccessToken(identity: VmsUserModel, claims: VmsUserClaimsModel, now = Date.now()) {
   const iat = Math.floor(now / 1000);
   return sign(
@@ -174,6 +191,10 @@ authRouter.post(
         return c.json({ errorMessage: "invalid login credentials" }, 401);
       }
 
+      if (isLegacyPasswordHash(user.password)) {
+        void migrateLegacyPasswordHash(user, password);
+      }
+
       // Build token payload (roles, orgs, etc.)
       const payload = await buildTokenPayload(user.id);
       if (!payload) {
@@ -220,6 +241,10 @@ authRouter.post(
 
       return c.json({ accessToken });
     } catch (error) {
+      // Rethrow so a 503 keeps its status and reaches Sentry; catch-and-return swallows both.
+      if (error instanceof ApiError) {
+        throw error;
+      }
       logger.error("error encountered in user login", error);
       return c.json({ errorMessage: "error encountered in user login" }, 500);
     }

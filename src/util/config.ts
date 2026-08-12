@@ -20,9 +20,10 @@ export const positiveEnv = (name: string, fallback: number): number =>
   z.coerce
     .number()
     .positive()
-    .catch(ctx => {
-      if (ctx.input !== undefined) {
-        logger.warn(`ignoring invalid ${name}="${ctx.input}"; using ${fallback}`);
+    .catch(() => {
+      // Raw var, not ctx.input: zod passes the coerced value, so an unset var arrives as NaN and warns.
+      if (process.env[name] !== undefined) {
+        logger.warn(`ignoring invalid ${name}="${process.env[name]}"; using ${fallback}`);
       }
       return fallback;
     })

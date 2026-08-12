@@ -24,6 +24,7 @@ import { addLogContext, logger as baseLogger } from "../util/logger";
 import { passwordValidationMessage, validatePassword } from "../util/password";
 import { isWhitelistedTestEmail } from "../util/tests";
 import { getRecordDiff } from "../util/types";
+import { hashPassword } from "../util/verifyPassword";
 import { zQueryBool, zQueryId } from "../util/zodHelpers";
 
 const logger = baseLogger.child({ label: "USER-ROUTER" });
@@ -88,7 +89,7 @@ usersRouter.post(
       return c.json({ errorMessage: "User cannot assign roles they don't have" }, 403);
     }
 
-    const hashedPassword = await Bun.password.hash(password, { algorithm: "bcrypt" });
+    const hashedPassword = await hashPassword(password);
 
     const [user] = await db
       .insert(users)

@@ -45,6 +45,7 @@ import { apiPrefix, checkConfig } from "./util/config";
 import { ApiError, ForbiddenError, NotFoundError } from "./util/errors";
 import { addLogContext, logger as baseLogger, customHonoLogFunction } from "./util/logger";
 import { startSnapshotJob } from "./util/scheduledJob";
+import { shutdownSha512Pool } from "./util/sha512CryptPool";
 
 checkConfig();
 
@@ -202,6 +203,7 @@ async function shutdown(signal: string): Promise<void> {
   broadcastSubscriber.stop();
   auraCalloutPoller.stop();
   server.stop(true);
+  await shutdownSha512Pool();
   // Flush buffered Sentry events before exit — SIGTERM on a k8s rolling deploy would otherwise drop them.
   await Sentry.close(2000);
   process.exit(0);
