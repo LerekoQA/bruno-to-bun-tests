@@ -5,6 +5,7 @@ import packageDef from "~/package.json";
 
 import { createConnectionCheck } from "./connectionCheck";
 import { accountKeyholders, accountKeyholdersRelations } from "./schemas/accountKeyholders";
+import { ajax, ajaxRelations } from "./schemas/ajax";
 import { alertEndPoints, alertEndPointsRelations } from "./schemas/alertEndPoints";
 import { alertWebUserOrg, alertWebUserOrgRelations } from "./schemas/alertWebUserOrg";
 import { alertWebUserRole, alertWebUserRoleRelations } from "./schemas/alertWebUserRole";
@@ -62,6 +63,8 @@ export const db = drizzle(url.toString(), {
     accountKeyholdersRelations,
     hubs,
     hubsRelations,
+    ajax,
+    ajaxRelations,
     dynDnsConfig,
     dolynkOrgLogin,
     provisioningEvent,

@@ -9,6 +9,7 @@ export default defineConfig({
   schema: "./src/db/schemas",
   out: "./drizzle",
   tablesFilter: [
+    "ajax",
     "alert_end_point",
     "alert_web_user_org",
     "alert_web_user_role",

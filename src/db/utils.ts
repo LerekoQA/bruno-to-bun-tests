@@ -8,8 +8,8 @@ import type { ModelId } from "../models/common/modelId";
 export type PgTypedColumn<T> = AnyPgColumn & { _: { data: T } };
 export type PgArrayColumn<T> = PgTypedColumn<T[]>;
 
-export function lower(email: PgTypedColumn<string>): SQL<string> {
-  return sql<string>`lower(${email})`;
+export function lower(column: SQLWrapper): SQL<string> {
+  return sql<string>`lower(${column})`;
 }
 
 export function upper(email: PgTypedColumn<string>): SQL {
@@ -24,9 +24,14 @@ export function arrayRemoveNulls<T>(arrayColumn: PgArrayColumn<T | null>): SQL<T
   return sql<T[]>`array_remove(${arrayColumn}, null)`;
 }
 
-// Case-insensitive LIKE with backslash as the escape character. Pair with buildLikePattern (or otherwise escape the pattern).
-export function ilike(column: SQLWrapper, pattern: string): SQL {
-  return sql`${column} ILIKE ${pattern} ESCAPE '\\'`;
+// Case folding is done by lowering both the column and the pattern so the query hits the GiST trigram indexes, which are built on lower(...).
+export function like(column: SQLWrapper, pattern: string): SQL {
+  return sql`${column} LIKE ${pattern} ESCAPE '\\'`;
+}
+
+// pg_trgm trigram similarity (0 = no match, 1 = identical). Backed by the shared GiST trigram indexes.
+export function trigramSimilarity(column: SQLWrapper, value: string): SQL<number> {
+  return sql<number>`similarity(${column}, ${value})`;
 }
 
 // Scopes a query to the org subtree rooted at entryOrgId. Returns undefined for ROOT_ORG_ID (no filter — root sees everything).

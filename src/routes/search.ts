@@ -1,15 +1,14 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 
-import { searchHubs, searchOrgs, searchSensors, searchSites, searchUsers } from "../db/queries/search";
+import { type RankedResult, searchAjaxHubs, searchHubs, searchOrgs, searchSensors, searchSites, searchUsers } from "../db/queries/search";
 import { bypassResourceCheck } from "../middleware/authFailsafe";
 import { testPermissions } from "../middleware/checkPermissions";
 import type { ValidatedVariables } from "../middleware/decodeUser";
-import type { SearchResult } from "../models/search";
+import type { ModelId } from "../models/common/modelId";
 import { SearchEntityType, searchQuerySchema } from "../models/search";
 import { Permissions, Resource } from "../models/user/permissions";
 import { logger as baseLogger } from "../util/logger";
-import { similarity } from "../util/similarity";
 
 const logger = baseLogger.child({ label: "SEARCH-ROUTER" });
 
@@ -17,7 +16,7 @@ const QUERY_LIMIT_MULTIPLIER = 3;
 
 type EntityHandler = {
   permissions: [Resource, Permissions][];
-  query: (q: string, orgId: number, limit: number) => Promise<SearchResult[]>;
+  query: (q: string, orgId: ModelId, limit: number) => Promise<RankedResult[]>;
 };
 
 const entityHandlers: Record<SearchEntityType, EntityHandler> = {
@@ -25,6 +24,7 @@ const entityHandlers: Record<SearchEntityType, EntityHandler> = {
   [SearchEntityType.Site]: { permissions: [[Resource.Site, Permissions.Read]], query: searchSites },
   [SearchEntityType.Sensor]: { permissions: [[Resource.Sensor, Permissions.Read]], query: searchSensors },
   [SearchEntityType.Hub]: { permissions: [[Resource.Hub, Permissions.Read]], query: searchHubs },
+  [SearchEntityType.Ajax]: { permissions: [[Resource.Hub, Permissions.Read]], query: searchAjaxHubs },
   [SearchEntityType.User]: {
     permissions: [
       [Resource.User, Permissions.Read],
@@ -59,9 +59,9 @@ searchRouter.get(
     try {
       const queryResults = await Promise.all(permittedTypes.map(type => entityHandlers[type].query(q, entryOrgId, queryLimit)));
 
-      const scored = queryResults.flat().map(result => ({ result, score: getResultSimilarity(result, q) }));
-      scored.sort((a, b) => b.score - a.score);
-      const results = scored.slice(0, limit).map(s => s.result);
+      const ranked = queryResults.flat();
+      ranked.sort((a, b) => b.rank - a.rank);
+      const results = ranked.slice(0, limit).map(r => r.result);
 
       return c.json({ results });
     } catch (error) {
@@ -70,23 +70,5 @@ searchRouter.get(
     }
   },
 );
-
-function getResultSimilarity(result: SearchResult, searchString: string): number {
-  switch (result.type) {
-    case SearchEntityType.Org:
-    case SearchEntityType.Site:
-      return similarity(result.name, searchString);
-    case SearchEntityType.Sensor:
-      return Math.max(similarity(result.name, searchString), similarity(result.sensorIdStr, searchString));
-    case SearchEntityType.Hub:
-      return similarity(result.hubIdStr, searchString);
-    case SearchEntityType.User:
-      return Math.max(
-        similarity(result.username, searchString),
-        similarity(result.fullName, searchString),
-        similarity(result.email, searchString),
-      );
-  }
-}
 
 export default searchRouter;
