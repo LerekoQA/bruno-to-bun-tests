@@ -1,1 +1,6 @@
-bun run check:format && bun run check:lint && bun run check:imports
+before=$(git diff)
+bunx biome check --write
+[ "$before" = "$(git diff)" ] || {
+  echo "biome fixed files — review and 'git add' them, then commit again."
+  exit 1
+}
