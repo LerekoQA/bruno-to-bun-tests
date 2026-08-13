@@ -1,7 +1,6 @@
 import ky, { type KyInstance } from "ky";
 
 import type { CameraScanParams, TunnelRole } from "../models/wireguard/schema";
-import { convertCase } from "../util/cases";
 import { afterResponse, beforeRequest } from "../util/hook";
 import { logger as baseLogger } from "../util/logger";
 
@@ -60,7 +59,7 @@ export class WireguardClient {
   }
 
   pushSmtp(sensorIdStrs: string[]) {
-    return this.api.post("camera/push-smtp", { json: { sensor_id_strs: sensorIdStrs } });
+    return this.api.post("camera/push-smtp", { json: { sensorIdStrs } });
   }
 
   cameraLogin(siteId: number, payload: { ip: string; brand: string; username: string; password: string }) {
@@ -72,11 +71,11 @@ export class WireguardClient {
   }
 
   issueActivationCode(hubIdStr: string, ttlSeconds?: number) {
-    return this.api.post("activation-codes", { json: convertCase({ hubIdStr, ttlSeconds }, false) });
+    return this.api.post("activation-codes", { json: { hubIdStr, ttlSeconds } });
   }
 
   reactivate(hubIdStr: string, ttlSeconds?: number) {
-    return this.api.post("reactivate", { json: convertCase({ hubIdStr, ttlSeconds }, false) });
+    return this.api.post("reactivate", { json: { hubIdStr, ttlSeconds } });
   }
 }
 

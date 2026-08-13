@@ -25,6 +25,10 @@ export enum ActionType {
   SceneiqJobCardAction = "sceneiq_job_card_action",
   EditSite = "edit_site",
   AccountKeyholderAction = "account_keyholder_action",
+  // Match the action_types the legacy V1 manage_hub endpoint already writes.
+  AddHub = "add_hub",
+  EditHub = "edit_hub",
+  DeleteHub = "delete_hub",
   // VMS (Alerting Web Interface) actions; values match what legacy V1 alerting_rest_server writes.
   Login = "login",
   RevokeRefreshToken = "revoke_refresh_token",
@@ -170,6 +174,20 @@ export type EditSiteActivityOptions = {
   orgId?: ModelId;
   orgName?: string;
   activityDetail: EditSiteActivityDetail;
+};
+
+export type HubActivityOptions = {
+  actionType: ActionType.AddHub | ActionType.EditHub | ActionType.DeleteHub;
+  byUserId: ModelId;
+  byUsername: string;
+  byEntryOrgId?: ModelId;
+  hubId?: ModelId;
+  hubIdStr: string;
+  siteId: ModelId;
+  siteName?: string;
+  orgId?: ModelId;
+  orgName?: string;
+  activityDetail: Record<string, unknown>;
 };
 
 export enum AccountKeyholderActivityAction {

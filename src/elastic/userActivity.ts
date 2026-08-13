@@ -16,6 +16,7 @@ import {
   type EditSiteActivityDetail,
   type EditSiteActivityOptions,
   type EditUserActivityDetail,
+  type HubActivityOptions,
   type JobCardActionActivityDetail,
   type JobCardActionActivityOptions,
   type UserActivityModel,
@@ -155,6 +156,25 @@ export async function logEditSiteActivity(options: EditSiteActivityOptions, logg
     await indexUserActivity(...createEditSiteActivity(options));
   } catch (err) {
     logger.warn(`Failed to log site-edit activity: ${err}`);
+  }
+}
+
+// Fire-and-forget: errors are swallowed, never bubble into the request path.
+export async function logHubActivity(options: HubActivityOptions, logger: Logger): Promise<void> {
+  const { actionType, activityDetail, ...context } = options;
+  try {
+    await indexUserActivity(
+      {
+        ...context,
+        system: SYSTEM_NAME,
+        actionType,
+        created: new Date().toISOString(),
+        strActivityDetail: JSON.stringify(convertCase(activityDetail, false)),
+      },
+      activityDetail,
+    );
+  } catch (err) {
+    logger.warn(`Failed to log hub activity: ${err}`);
   }
 }
 

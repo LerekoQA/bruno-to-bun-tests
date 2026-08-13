@@ -26,7 +26,25 @@ export class InternalApiClient {
   cameraLogin(payload: { ip: string; username: string; password: string; path?: string; port?: number; brand?: string }) {
     return this.api.post("rtsp/login-check", { json: payload });
   }
+
+  createHub(payload: HubPayload) {
+    return this.api.post("hub", { json: payload });
+  }
+
+  updateHub(payload: HubPayload) {
+    return this.api.put("hub", { json: payload });
+  }
+
+  getHub(hubIdStr: string, siteId: number) {
+    return this.api.get("hub", { searchParams: { hubIdStr, siteId } });
+  }
+
+  deleteHub(hubIdStr: string, siteId: number) {
+    return this.api.delete("hub", { searchParams: { hubIdStr, siteId } });
+  }
 }
+
+type HubPayload = { orgId: number; siteId: number; hubIdStr: string; location: string };
 
 export function getInternalApiClient(): InternalApiClient | null {
   const baseUrl = baseUrlEnv("DA_INTERNAL_API_URL", "");
