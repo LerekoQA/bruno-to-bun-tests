@@ -20,7 +20,6 @@ export const inference = pgTable(
     startByte: integer(),
     endByte: integer(),
     objectDetections: jsonb(),
-    vehicleRecognitions: jsonb(),
     llmResult: jsonb(),
   },
   table => [

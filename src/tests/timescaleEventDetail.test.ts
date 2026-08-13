@@ -153,7 +153,6 @@ const inferenceRow = (over: Partial<InferenceRow> = {}): InferenceRow => ({
   startByte: 0,
   endByte: 10,
   objectDetections: [["person", 0.9, 1, 2, 3, 4]],
-  vehicleRecognitions: null,
   llmResult: null,
   ...over,
 });
