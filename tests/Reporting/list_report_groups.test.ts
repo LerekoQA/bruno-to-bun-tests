@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { getAccessToken } from "../helpers/auth";
+import { getAccessToken } from "../Login/auth";
 
 const DA_URL = process.env.DA_URL!;
 const TOP_ORG_ID = process.env.TOP_ORG_ID!;
