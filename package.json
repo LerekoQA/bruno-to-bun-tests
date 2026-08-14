@@ -15,6 +15,7 @@
     "fix:imports": "bunx biome check --formatter-enabled=false --linter-enabled=false --write",
     "bruno": "cd bruno; bunx -bun @usebruno/cli  run --env local",
     "test": "bun test",
+    "test:api": "bun test ./test/api",
     "pre-commit": "sh .husky/pre-commit",
     "prepare": "husky || true"
   },

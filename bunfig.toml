@@ -1,0 +1,5 @@
+# Scope the default `bun test` (used by CI and the `test` script) to unit tests in
+# src/tests only. The live HTTP integration suite under test/api/ talks to a real
+# deployed server and must be run explicitly via `bun run test:api`.
+[test]
+root = "src/tests"
